@@ -1,0 +1,27 @@
+{#- 어휘 시험지 — 빈칸형 + 동의어형, 마지막 쪽은 교사용 정답·해설 -#}
+{%- macro opts(lst) -%}
+<div class='opts'>{% for o in lst %}<span class='o'><span class='cir'>{{ circ[loop.index0] }}</span> {{ o }}</span>{% endfor %}</div>
+{%- endmacro -%}
+<!DOCTYPE html><html><head><meta charset='utf-8'><title>{{ t.book }} {{ t.range_label }}</title></head><body>
+<div class='runfoot'>{{ t.book }} · {{ t.range_label }} 어휘 평가 · 제{{ r }}회</div>
+<div class='exhead'><div class='top'><div class='date'>어휘 평가 · 제{{ r }}회</div><div class='title'>{{ t.book }} &nbsp; {{ t.range_label }}</div></div><div class='row'><div class='cell code'>범위: <b>{{ t.range_label }}</b> &nbsp;|&nbsp; 유형: 빈칸 · 동의어</div><div class='cell'>이름 __________ &nbsp; 점수 __________ / 100</div></div></div>
+<div class='rangebar'>[ 제{{ r }}회 · 총 {{ nb + ns }}문항 · 선택형 {{ nb + ns }} ]</div>
+<div class='cols'><div class='instr'>[1~{{ nb }}] 다음 빈칸에 들어갈 말로 가장 적절한 것을 고르시오.</div>
+{%- for q in t.blank -%}
+<div class='q'><span class='qno'>{{ loop.index }}.</span><span class='lv'>{{ q[0] }}</span><div class='stem'>{{ q[1] | vocab_stem }}</div>{{ opts(q[2]) }}</div>
+{%- endfor -%}
+{%- if ns -%}
+<div class='instr head2'>[{{ nb + 1 }}~{{ nb + ns }}] 밑줄 친 부분의 의미와 가장 가까운 것을 고르시오.</div>
+{%- for q in t.synonym -%}
+<div class='q'><span class='qno'>{{ nb + loop.index }}.</span><span class='lv'>{{ q[0] }}</span><div class='stem'>{{ q[1] | vocab_stem }}</div>{{ opts(q[2]) }}</div>
+{%- endfor -%}
+{%- endif -%}
+</div>
+<div class='anspage'><div class='anshead'>제{{ r }}회 정답 및 해설 <span>교사용 · 채점 후 학생 배부</span></div><div class='keyline'>
+{%- for q in allq %}<b>{{ loop.index }}</b>{{ circ[q[3]] }}{% if not loop.last %}&nbsp;&nbsp;{% endif %}{% endfor -%}
+</div><table class='ak'><tr><th>번호</th><th>정답</th><th>정답 단어</th><th>뜻</th><th>문장 속 단서</th></tr>
+{%- for q in allq -%}
+<tr{% if loop.index == nb + 1 %} class='div'{% endif %}><td class='n'>{{ loop.index }}</td><td class='c'>{{ circ[q[3]] }}</td><td class='w'>{{ q[2][q[3]] }}</td><td class='m'>{{ q[4] }}</td><td class='cl'>{{ q[5] }}</td></tr>
+{%- endfor -%}
+</table><div class='note'><b>범위</b> &nbsp; {{ t.book }} {{ t.range_label }}. 빈칸형은 선지 다섯 개가 모두 범위 단어이며, 동의어형은 밑줄 단어가 범위 단어입니다.</div></div>
+</body></html>

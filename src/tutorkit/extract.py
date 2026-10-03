@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """기출 PDF 추출 — 문제지(2단)·해설지(3단)에서 문항 블록, [해석], 정답표를 뽑는다.
 
 원칙
@@ -8,7 +7,8 @@
   * 정답 기호(①~⑤)가 이미지로 들어간 해설지가 있으므로, 정답은 반드시
     정답표 이미지를 눈으로 대조해 확정한다 → answer_key_image()로 크롭 이미지를 만든다.
 """
-import re, io, json
+import re
+
 import pdfplumber
 
 QNUM = re.compile(r'^\s*(\d{2})\s*\.\s?')          # 문제지 문항 시작 "21." / "21. "
@@ -30,7 +30,8 @@ def gutters(page, ncol):
         if cov[x] == 0:
             start = x if start is None else start
         elif start is not None:
-            gaps.append((x - start, start, x)); start = None
+            gaps.append((x - start, start, x))
+            start = None
     gaps.sort(reverse=True)
     picked = sorted((s + e) / 2 for _, s, e in gaps[:ncol - 1] if _ >= 4)
     if len(picked) < ncol - 1:                      # 빈 띠를 못 찾으면 균등 분할
@@ -44,7 +45,7 @@ def column_stream(path, ncol):
     with pdfplumber.open(path) as pdf:
         for pg in pdf.pages:
             xs = [0, *gutters(pg, ncol), pg.width]
-            for a, b in zip(xs[:-1], xs[1:]):
+            for a, b in zip(xs[:-1], xs[1:], strict=True):
                 out.append(pg.crop((a, 0, b, pg.height)).extract_text() or '')
     return "\n".join(out)
 
@@ -52,15 +53,16 @@ def column_stream(path, ncol):
 def question_blocks(mun_path, numbers=None):
     """문제지에서 문항 번호별 원문 블록. 묶음 지문([41~42])은 '41_passage' 키로 함께 준다."""
     lines = column_stream(mun_path, 2).split('\n')
-    starts = [(i, int(m.group(1))) for i, l in enumerate(lines)
-              for m in [QNUM.match(l)] if m and 18 <= int(m.group(1)) <= 45]
-    hdrs = [(i, int(m.group(1))) for i, l in enumerate(lines) for m in [SET_HDR.match(l)] if m]
+    starts = [(i, int(m.group(1))) for i, ln in enumerate(lines)
+              for m in [QNUM.match(ln)] if m and 18 <= int(m.group(1)) <= 45]
+    hdrs = [(i, int(m.group(1))) for i, ln in enumerate(lines) for m in [SET_HDR.match(ln)] if m]
     res = {}
     for k, (i, n) in enumerate(starts):
         end = starts[k + 1][0] if k + 1 < len(starts) else len(lines)
         for h, _ in hdrs:
             if i < h < end:
-                end = h; break
+                end = h
+                break
         res.setdefault(str(n), "\n".join(lines[i:end]).strip())
     for i, first in hdrs:                        # 장문 묶음 지문
         nxt = [s for s, _ in starts if s > i]
@@ -77,7 +79,7 @@ def explanation_blocks(hsj_path, numbers=None):
     """해설지에서 문항별 블록([해석] 포함)과, 텍스트로 읽히는 경우의 정답표."""
     text = column_stream(hsj_path, 3)
     lines = text.split('\n')
-    starts = sorted([(i, int(m.group(1))) for i, l in enumerate(lines) for m in [HNUM.match(l)] if m])
+    starts = sorted([(i, int(m.group(1))) for i, ln in enumerate(lines) for m in [HNUM.match(ln)] if m])
     res = {}
     for k, (i, n) in enumerate(starts):
         end = starts[k + 1][0] if k + 1 < len(starts) else len(lines)

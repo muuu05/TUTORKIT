@@ -1,28 +1,20 @@
 {
+ "schema": "tutorkit.passage/2",
  "exam": "2022년 6월 고1 전국연합학력평가",
  "exam_short": "2022.06 고1",
  "no": 29,
  "type": "어법 판단",
  "title": "첨단 기술 시대, 자원은 왜 더 많이 쓰일까",
  "sents": [
-  ["[[1|Despite]] all the high-tech devices that seem to deny the need for paper, paper use in the United States [[2|has]] nearly doubled recently.",
-   "종이의 필요성을 부정하는 것처럼 보이는 모든 첨단 기기들에도 불구하고, 미국에서 종이 사용은 최근 거의 두 배로 증가했다."],
-  ["We now consume more paper than ever: 400 million tons globally and growing.",
-   "우리는 그 어느 때보다도 더 많은 종이를 소비하고 있다. 전세계적으로 4억 톤을 소비하고 있으며 증가하고 있다."],
-  ["Paper is not the only resource [[3|that]] we are using more of.",
-   "우리가 더 많이 사용하고 있는 자원은 종이만이 아니다."],
-  ["Technological advances often come with the promise of using [[4|fewer]] materials.",
-   "기술의 발전은 흔히 더 적은 재료의 사용 가능성을 수반한다."],
-  ["However, the reality is that they have historically caused more materials use, making us [[5|<<dependent>>]] on more natural resources.",
-   "그러나, 현실은 그것들이 역사적으로 더 많은 재료 사용을 야기하여 우리가 더 많은 천연자원 사용에 의존하게 한다."],
-  ["The world now consumes far more “stuff” than it ever has.",
-   "세계는 이제 그 어느 때보다도 훨씬 더 많은 ‘것’을 소비한다."],
-  ["We use twenty-seven times more industrial minerals, such as gold, copper, and rare metals, than we [[6|did]] just over a century ago.",
-   "우리는 금, 구리, 희귀 금속과 같은 산업 광물을 1세기 이전보다 27배 더 많이 사용한다."],
-  ["We also each individually use more resources.",
-   "우리는 또한 각자 더 많은 자원을 사용한다."],
-  ["Much of that is due to our high-tech lifestyle.",
-   "그중 많은 부분은 우리의 첨단 생활방식 때문이다."]
+  ["[[1|Despite]] all the high-tech devices that seem to deny the need for paper, paper use in the United States [[2|has]] nearly doubled recently.", "종이의 필요성을 부정하는 것처럼 보이는 모든 첨단 기기들에도 불구하고, 미국에서 종이 사용은 최근 거의 두 배로 증가했다."],
+  ["We now consume more paper than ever: 400 million tons globally and growing.", "우리는 그 어느 때보다도 더 많은 종이를 소비하고 있다. 전세계적으로 4억 톤을 소비하고 있으며 증가하고 있다."],
+  ["Paper is not the only resource [[3|that]] we are using more of.", "우리가 더 많이 사용하고 있는 자원은 종이만이 아니다."],
+  ["Technological advances often come with the promise of using [[4|fewer]] materials.", "기술의 발전은 흔히 더 적은 재료의 사용 가능성을 수반한다."],
+  ["However, the reality is that they have historically caused more materials use, making us [[5|<<dependent>>]] on more natural resources.", "그러나, 현실은 그것들이 역사적으로 더 많은 재료 사용을 야기하여 우리가 더 많은 천연자원 사용에 의존하게 한다."],
+  ["The world now consumes far more “stuff” than it ever has.", "세계는 이제 그 어느 때보다도 훨씬 더 많은 ‘것’을 소비한다."],
+  ["We use twenty-seven times more industrial minerals, such as gold, copper, and rare metals, than we [[6|did]] just over a century ago.", "우리는 금, 구리, 희귀 금속과 같은 산업 광물을 1세기 이전보다 27배 더 많이 사용한다."],
+  ["We also each individually use more resources.", "우리는 또한 각자 더 많은 자원을 사용한다."],
+  ["Much of that is due to our high-tech lifestyle.", "그중 많은 부분은 우리의 첨단 생활방식 때문이다."]
  ],
  "foot": ["*copper: 구리"],
  "summary": {
@@ -33,25 +25,49 @@
    ["6~9", "근거: 산업 광물 사용이 27배로 늘었고 개인의 자원 사용도 늘었다. 첨단 생활방식 때문이다."]
   ]
  },
- "done": "④ <span class='en'>dependently</span> → <span class='en'>dependent</span> : make + 목적어 + 목적격 보어 자리이므로 형용사 dependent로 고친다.",
+ "done": "④ `dependently` → `dependent` : make + 목적어 + 목적격 보어 자리이므로 형용사 dependent로 고친다.",
  "points": [
-  {"kind":"어법","s":1,"target":"Despite",
-   "form":"[ {Despite} / Although ] all the high-tech devices that seem to deny the need for paper",
-   "why":"뒤에 동사가 없는 명사구(all the high-tech devices ...)가 오므로 전치사 despite. although는 주어와 동사를 갖춘 절을 이끈다."},
-  {"kind":"어법","s":1,"target":"has",
-   "form":"paper use in the United States [ {has} / have ] nearly doubled recently",
-   "why":"주어의 핵심은 paper use(단수)이므로 has. in the United States에 속지 않는다. recently와 함께 현재완료로 최근의 변화를 나타낸다. (기출 ①)"},
-  {"kind":"어법","s":3,"target":"that",
-   "form":"Paper is not the only resource [ {that} / what ] we are using more of",
-   "why":"선행사 the only resource가 있고 뒤 절에서 전치사 of의 목적어가 빠져 있으므로 관계대명사 that. 선행사가 있으면 what은 쓸 수 없다. (기출 ②)"},
-  {"kind":"어휘","s":4,"target":"fewer",
-   "form":"Technological advances often come with the promise of using [ {fewer} / more ] materials",
-   "why":"기술이 ‘약속’한 것은 재료를 ‘덜’ 쓰는 것이고, 다음 문장(However)에서 현실은 정반대(more materials use)라고 대조한다."},
-  {"kind":"어법","s":5,"target":"dependent",
-   "form":"making us [ {dependent} / dependently ] on more natural resources",
-   "why":"make + 목적어(us) + 목적격 보어 자리에는 형용사가 온다. be dependent on(~에 의존하다)도 함께 기억. (기출 ④ 정답)"},
-  {"kind":"어법","s":7,"target":"did",
-   "form":"than we [ {did} / were ] just over a century ago",
-   "why":"앞의 일반동사 use를 대신하는 대동사이고, 1세기 전의 일이므로 과거형 did. be동사 were는 쓸 수 없다. (기출 ⑤)"}
+  {
+   "kind": "어법",
+   "s": 1,
+   "target": "Despite",
+   "form": "[ {Despite} / Although ] all the high-tech devices that seem to deny the need for paper",
+   "why": "뒤에 동사가 없는 명사구(all the high-tech devices ...)가 오므로 전치사 despite. although는 주어와 동사를 갖춘 절을 이끈다."
+  },
+  {
+   "kind": "어법",
+   "s": 1,
+   "target": "has",
+   "form": "paper use in the United States [ {has} / have ] nearly doubled recently",
+   "why": "주어의 핵심은 paper use(단수)이므로 has. in the United States에 속지 않는다. recently와 함께 현재완료로 최근의 변화를 나타낸다. (기출 ①)"
+  },
+  {
+   "kind": "어법",
+   "s": 3,
+   "target": "that",
+   "form": "Paper is not the only resource [ {that} / what ] we are using more of",
+   "why": "선행사 the only resource가 있고 뒤 절에서 전치사 of의 목적어가 빠져 있으므로 관계대명사 that. 선행사가 있으면 what은 쓸 수 없다. (기출 ②)"
+  },
+  {
+   "kind": "어휘",
+   "s": 4,
+   "target": "fewer",
+   "form": "Technological advances often come with the promise of using [ {fewer} / more ] materials",
+   "why": "기술이 ‘약속’한 것은 재료를 ‘덜’ 쓰는 것이고, 다음 문장(However)에서 현실은 정반대(more materials use)라고 대조한다."
+  },
+  {
+   "kind": "어법",
+   "s": 5,
+   "target": "dependent",
+   "form": "making us [ {dependent} / dependently ] on more natural resources",
+   "why": "make + 목적어(us) + 목적격 보어 자리에는 형용사가 온다. be dependent on(~에 의존하다)도 함께 기억. (기출 ④ 정답)"
+  },
+  {
+   "kind": "어법",
+   "s": 7,
+   "target": "did",
+   "form": "than we [ {did} / were ] just over a century ago",
+   "why": "앞의 일반동사 use를 대신하는 대동사이고, 1세기 전의 일이므로 과거형 did. be동사 were는 쓸 수 없다. (기출 ⑤)"
+  }
  ]
 }

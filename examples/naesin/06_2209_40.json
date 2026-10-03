@@ -1,33 +1,23 @@
 {
+ "schema": "tutorkit.passage/2",
  "exam": "2022년 9월 고1 전국연합학력평가",
  "exam_short": "2022.09 고1",
  "no": 40,
  "type": "요약문 완성",
  "title": "설득의 이유, 합치면 더 강해질까?",
  "sents": [
-  ["My colleagues and I ran an experiment testing two different messages [[1|meant]] to convince thousands of resistant alumni [[2|to make]] a donation.",
-   "나의 동료들과 나는 수천 명의 저항하는 졸업생이 기부하도록 납득시키는 것을 의도한 두 개의 다른 메시지들을 실험하는 한 연구를 진행했다."],
-  ["One message emphasized the opportunity to do good: donating would benefit students, faculty, and staff.",
-   "하나의 메시지는 좋은 일을 할 기회를 강조했다. 기부하는 것은 학생들, 교직원, 그리고 직원들에게 이익을 줄 것이다."],
-  ["The other emphasized the opportunity to feel good: donors would enjoy the warm glow of giving.",
-   "나머지 하나는 좋은 기분을 느끼는 기회를 강조했다. 기부자들은 기부의 따뜻한 온기를 즐길 것이다."],
-  ["The two messages were equally effective: in both cases, 6.5 percent of the unwilling alumni ended up [[3|donating]].",
-   "그 두 개의 메시지들은 똑같이 효과적이었다. 두 경우 모두에서, 6.5%의 마음 내키지 않은 졸업생이 결국에는 기부했다."],
-  ["Then we combined them, because two reasons are better than one.",
-   "그러고 나서 우리는 그것들을 결합했는데, 왜냐하면 두 개의 이유가 한 개보다 더 낫기 때문이다."],
-  ["Except they weren’t.",
-   "그러나 그렇지 않았다."],
-  ["When we put the two reasons together, the giving rate dropped below 3 percent.",
-   "우리가 그 두 개의 이유들을 합쳤을 때, 기부율은 3% 아래로 떨어졌다."],
-  ["Each reason alone was more than [[4|twice as effective as]] the two combined.",
-   "각각의 이유가 단독으로는 그 두 개가 합쳐진 것보다 두 배 넘게 더 효과적이었다."],
-  ["The audience was already [[5|skeptical]].",
-   "청중은 이미 회의적이었다."],
-  ["When we gave them different kinds of reasons to donate, we triggered their awareness that someone was trying to persuade them―and they [[6|shielded]] themselves against it.",
-   "우리가 그들에게 기부해야 할 서로 다른 종류의 이유를 주었을 때, 우리는 누군가가 그들을 설득하려고 하는 중이라는 그들의 인식을 유발했고―그리고 그들은 그것에 맞서 스스로를 보호했다."]
+  ["My colleagues and I ran an experiment testing two different messages [[1|meant]] to convince thousands of resistant alumni [[2|to make]] a donation.", "나의 동료들과 나는 수천 명의 저항하는 졸업생이 기부하도록 납득시키는 것을 의도한 두 개의 다른 메시지들을 실험하는 한 연구를 진행했다."],
+  ["One message emphasized the opportunity to do good: donating would benefit students, faculty, and staff.", "하나의 메시지는 좋은 일을 할 기회를 강조했다. 기부하는 것은 학생들, 교직원, 그리고 직원들에게 이익을 줄 것이다."],
+  ["The other emphasized the opportunity to feel good: donors would enjoy the warm glow of giving.", "나머지 하나는 좋은 기분을 느끼는 기회를 강조했다. 기부자들은 기부의 따뜻한 온기를 즐길 것이다."],
+  ["The two messages were equally effective: in both cases, 6.5 percent of the unwilling alumni ended up [[3|donating]].", "그 두 개의 메시지들은 똑같이 효과적이었다. 두 경우 모두에서, 6.5%의 마음 내키지 않은 졸업생이 결국에는 기부했다."],
+  ["Then we combined them, because two reasons are better than one.", "그러고 나서 우리는 그것들을 결합했는데, 왜냐하면 두 개의 이유가 한 개보다 더 낫기 때문이다."],
+  ["Except they weren’t.", "그러나 그렇지 않았다."],
+  ["When we put the two reasons together, the giving rate dropped below 3 percent.", "우리가 그 두 개의 이유들을 합쳤을 때, 기부율은 3% 아래로 떨어졌다."],
+  ["Each reason alone was more than [[4|twice as effective as]] the two combined.", "각각의 이유가 단독으로는 그 두 개가 합쳐진 것보다 두 배 넘게 더 효과적이었다."],
+  ["The audience was already [[5|skeptical]].", "청중은 이미 회의적이었다."],
+  ["When we gave them different kinds of reasons to donate, we triggered their awareness that someone was trying to persuade them―and they [[6|shielded]] themselves against it.", "우리가 그들에게 기부해야 할 서로 다른 종류의 이유를 주었을 때, 우리는 누군가가 그들을 설득하려고 하는 중이라는 그들의 인식을 유발했고―그리고 그들은 그것에 맞서 스스로를 보호했다."]
  ],
- "sumline": ["In the experiment mentioned above, when the two different reasons to donate were given <<simultaneously>>, the audience was less likely to be <<convinced>> because they could recognize the intention to persuade them.",
-   "위에서 언급된 실험에서, 기부하라는 두 개의 다른 이유가 동시에 주어졌을 때, 청자는 자신을 설득시키려는 의도를 알아차릴 수 있었기 때문에 납득될 가능성이 더 작았다."],
+ "sumline": ["In the experiment mentioned above, when the two different reasons to donate were given <<simultaneously>>, the audience was less likely to be <<convinced>> because they could recognize the intention to persuade them.", "위에서 언급된 실험에서, 기부하라는 두 개의 다른 이유가 동시에 주어졌을 때, 청자는 자신을 설득시키려는 의도를 알아차릴 수 있었기 때문에 납득될 가능성이 더 작았다."],
  "foot": ["*alumni: 졸업생", "**skeptical: 회의적인"],
  "summary": {
   "gist": "설득하는 이유를 여러 개 한꺼번에 제시하면, 청중이 설득 의도를 알아차리고 방어하기 때문에 오히려 설득 효과가 떨어진다.",
@@ -37,25 +27,49 @@
    ["9~10", "원인: 이미 회의적인 청중이 설득 의도를 알아차리고 스스로를 방어했다."]
   ]
  },
- "done": "요약문 (A) <span class='en'>simultaneously</span>(동시에) · (B) <span class='en'>convinced</span>(납득된) — 정답 ①",
+ "done": "요약문 (A) `simultaneously`(동시에) · (B) `convinced`(납득된) — 정답 ①",
  "points": [
-  {"kind":"어법","s":1,"target":"meant",
-   "form":"two different messages [ {meant} / meaning ] to convince thousands of resistant alumni",
-   "why":"메시지는 졸업생을 납득시키도록 ‘의도된’ 대상이므로 과거분사. be meant to V(~하도록 의도되다)를 기억."},
-  {"kind":"어법","s":1,"target":"to make",
-   "form":"to convince thousands of resistant alumni [ {to make} / making ] a donation",
-   "why":"convince + 목적어 + to부정사(…가 ~하도록 납득시키다)."},
-  {"kind":"어법","s":4,"target":"donating",
-   "form":"6.5 percent of the unwilling alumni ended up [ {donating} / to donate ]",
-   "why":"end up + -ing = 결국 ~하게 되다. to부정사는 쓸 수 없다."},
-  {"kind":"어법","s":8,"target":"twice as effective as",
-   "form":"Each reason alone was more than [ {twice as effective as} / twice effective than ] the two combined",
-   "why":"배수사 + as + 원급 + as = ~보다 몇 배 …한. 배수사 뒤에 비교급을 쓸 때는 twice more effective than 형태가 된다."},
-  {"kind":"어휘","s":9,"target":"skeptical",
-   "form":"The audience was already [ {skeptical} / convinced ]",
-   "why":"청중은 처음부터 기부를 꺼리던(resistant, unwilling) 졸업생들이므로 ‘회의적’이었다. convinced(확신하는)는 정반대."},
-  {"kind":"어휘","s":10,"target":"shielded",
-   "form":"and they [ {shielded} / exposed ] themselves against it",
-   "why":"설득당한다는 것을 알아차리자 스스로를 ‘보호(방어)’했다. 그래서 기부율이 떨어졌다는 흐름. exposed(노출하다)는 정반대."}
+  {
+   "kind": "어법",
+   "s": 1,
+   "target": "meant",
+   "form": "two different messages [ {meant} / meaning ] to convince thousands of resistant alumni",
+   "why": "메시지는 졸업생을 납득시키도록 ‘의도된’ 대상이므로 과거분사. be meant to V(~하도록 의도되다)를 기억."
+  },
+  {
+   "kind": "어법",
+   "s": 1,
+   "target": "to make",
+   "form": "to convince thousands of resistant alumni [ {to make} / making ] a donation",
+   "why": "convince + 목적어 + to부정사(…가 ~하도록 납득시키다)."
+  },
+  {
+   "kind": "어법",
+   "s": 4,
+   "target": "donating",
+   "form": "6.5 percent of the unwilling alumni ended up [ {donating} / to donate ]",
+   "why": "end up + -ing = 결국 ~하게 되다. to부정사는 쓸 수 없다."
+  },
+  {
+   "kind": "어법",
+   "s": 8,
+   "target": "twice as effective as",
+   "form": "Each reason alone was more than [ {twice as effective as} / twice effective than ] the two combined",
+   "why": "배수사 + as + 원급 + as = ~보다 몇 배 …한. 배수사 뒤에 비교급을 쓸 때는 twice more effective than 형태가 된다."
+  },
+  {
+   "kind": "어휘",
+   "s": 9,
+   "target": "skeptical",
+   "form": "The audience was already [ {skeptical} / convinced ]",
+   "why": "청중은 처음부터 기부를 꺼리던(resistant, unwilling) 졸업생들이므로 ‘회의적’이었다. convinced(확신하는)는 정반대."
+  },
+  {
+   "kind": "어휘",
+   "s": 10,
+   "target": "shielded",
+   "form": "and they [ {shielded} / exposed ] themselves against it",
+   "why": "설득당한다는 것을 알아차리자 스스로를 ‘보호(방어)’했다. 그래서 기부율이 떨어졌다는 흐름. exposed(노출하다)는 정반대."
+  }
  ]
 }

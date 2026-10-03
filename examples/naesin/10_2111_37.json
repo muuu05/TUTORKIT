@@ -1,30 +1,26 @@
 {
+ "schema": "tutorkit.passage/2",
  "exam": "2021년 11월 고1 전국연합학력평가",
  "exam_short": "2021.11 고1",
  "no": 37,
  "type": "글의 순서",
  "title": "문학은 말하지 않고 암시한다",
- "para": [2, 4, 6],
- "plabel": {"2": "(C)", "4": "(B)", "6": "(A)"},
  "sents": [
-  ["Literary works, by their nature, suggest rather than explain; they imply rather than [[1|state]] their claims boldly and directly.",
-   "문학 작품들은 그 본질상 설명하기보다는 암시하는데, 그들은 그들의 주장을 뚜렷하고 직접적으로 진술하기보다는 함축한다."],
-  ["[[2|This broad generalization]], however, does not mean that works of literature do not include direct statements.",
-   "그러나 이 넓은 일반화는 문학 작품들이 직접적인 진술을 포함하지 않는다는 것을 의미하지는 않는다."],
-  ["Depending on when they were written and by whom, literary works may contain large amounts of direct telling and [[3|lesser]] amounts of suggestion and implication.",
-   "그들이 언제 그리고 누구에 의해 쓰였는지에 따라 문학 작품들은 많은 양의 직접적 말하기와 더 적은 양의 암시와 함축을 포함할 수도 있다."],
-  ["But [[4|whatever]] the proportion of a work’s showing to telling, there is always something for readers to interpret.",
-   "하지만 작품의 말하기 대 보여 주기의 비율이 어떻든지 간에 독자가 해석해야 하는 무언가가 항상 존재한다."],
-  ["Thus we ask the question “What does the text suggest?” as a way to approach literary interpretation, as a way to begin thinking about a text’s implications.",
-   "그러므로 우리는 문학적 해석에 접근하는 방법이자 텍스트의 함축에 대해 생각하는 것을 시작하는 방법으로써, “그 텍스트가 무엇을 암시하는가?”라는 질문을 한다."],
-  ["[[5|What]] a text implies is often of great interest to us.",
-   "텍스트가 무엇을 함축하는지는 종종 우리에게 매우 흥미롭다."],
-  ["And our work of figuring out a text’s implications [[6|tests]] our analytical powers.",
-   "그리고 텍스트의 함축을 알아내는 우리의 작업은 우리의 분석적 능력을 시험한다."],
-  ["In considering what a text suggests, we gain practice in making sense of texts.",
-   "텍스트가 무엇을 암시하는지를 고려하는 과정에서 우리는 텍스트를 이해하는 기량을 얻게 된다."]
+  ["Literary works, by their nature, suggest rather than explain; they imply rather than [[1|state]] their claims boldly and directly.", "문학 작품들은 그 본질상 설명하기보다는 암시하는데, 그들은 그들의 주장을 뚜렷하고 직접적으로 진술하기보다는 함축한다."],
+  ["[[2|This broad generalization]], however, does not mean that works of literature do not include direct statements.", "그러나 이 넓은 일반화는 문학 작품들이 직접적인 진술을 포함하지 않는다는 것을 의미하지는 않는다."],
+  ["Depending on when they were written and by whom, literary works may contain large amounts of direct telling and [[3|lesser]] amounts of suggestion and implication.", "그들이 언제 그리고 누구에 의해 쓰였는지에 따라 문학 작품들은 많은 양의 직접적 말하기와 더 적은 양의 암시와 함축을 포함할 수도 있다."],
+  ["But [[4|whatever]] the proportion of a work’s showing to telling, there is always something for readers to interpret.", "하지만 작품의 말하기 대 보여 주기의 비율이 어떻든지 간에 독자가 해석해야 하는 무언가가 항상 존재한다."],
+  ["Thus we ask the question “What does the text suggest?” as a way to approach literary interpretation, as a way to begin thinking about a text’s implications.", "그러므로 우리는 문학적 해석에 접근하는 방법이자 텍스트의 함축에 대해 생각하는 것을 시작하는 방법으로써, “그 텍스트가 무엇을 암시하는가?”라는 질문을 한다."],
+  ["[[5|What]] a text implies is often of great interest to us.", "텍스트가 무엇을 함축하는지는 종종 우리에게 매우 흥미롭다."],
+  ["And our work of figuring out a text’s implications [[6|tests]] our analytical powers.", "그리고 텍스트의 함축을 알아내는 우리의 작업은 우리의 분석적 능력을 시험한다."],
+  ["In considering what a text suggests, we gain practice in making sense of texts.", "텍스트가 무엇을 암시하는지를 고려하는 과정에서 우리는 텍스트를 이해하는 기량을 얻게 된다."]
  ],
- "foot": [],
+ "para": [2, 4, 6],
+ "plabel": {
+  "2": "(C)",
+  "4": "(B)",
+  "6": "(A)"
+ },
  "summary": {
   "gist": "문학 작품은 대체로 직접 말하기보다 암시하며, 직접 진술이 얼마나 있든 늘 해석할 것이 있으므로 ‘텍스트가 무엇을 암시하는가’를 묻는 것이 문학 해석의 출발점이다.",
   "flow": [
@@ -36,23 +32,47 @@
  },
  "done": "순서 = ⑤ (C) – (B) – (A)",
  "points": [
-  {"kind":"어법","s":1,"target":"state",
-   "form":"they imply rather than [ {state} / stating ] their claims boldly and directly",
-   "why":"A rather than B에서 A와 B는 같은 형태로 병렬. 앞의 동사 imply에 맞춰 동사원형 state."},
-  {"kind":"흐름","s":2,"target":"This broad generalization",
-   "form":"<span class='ko'>This broad generalization이 가리키는 것 → 순서의 단서</span>",
-   "why":"주어진 글의 ‘문학 작품은 설명보다 암시한다’는 일반화를 가리킨다. 그래서 (C)가 주어진 글 바로 뒤에 온다. however로 ‘그렇다고 직접 진술이 없는 건 아니다’라고 단서를 단다."},
-  {"kind":"어휘","s":3,"target":"lesser",
-   "form":"large amounts of direct telling and [ {lesser} / greater ] amounts of suggestion and implication",
-   "why":"직접 말하기가 ‘많으면’ 암시와 함축은 ‘더 적다’. large ↔ lesser가 대조를 이룬다."},
-  {"kind":"어법","s":4,"target":"whatever",
-   "form":"But [ {whatever} / however ] the proportion of a work’s showing to telling",
-   "why":"뒤에 명사(the proportion)가 오므로 ‘~이 무엇이든’의 whatever(뒤에 may be 생략). however는 형용사·부사와 함께 쓴다. 순서 단서: (B)의 But은 (C)의 ‘직접 진술이 많을 수도 있다’를 받아 ‘그래도 해석할 것은 있다’로 이어진다."},
-  {"kind":"어법","s":6,"target":"What",
-   "form":"[ {What} / That ] a text implies is often of great interest to us",
-   "why":"implies의 목적어가 빠진 불완전한 절이 주어 역할을 하므로 관계대명사 what(~하는 것). that은 완전한 절을 이끈다. of great interest = very interesting."},
-  {"kind":"어법","s":7,"target":"tests",
-   "form":"our work of figuring out a text’s implications [ {tests} / test ] our analytical powers",
-   "why":"주어의 핵심은 our work(단수)이고 of figuring out ~ implications는 수식어이므로 tests."}
+  {
+   "kind": "어법",
+   "s": 1,
+   "target": "state",
+   "form": "they imply rather than [ {state} / stating ] their claims boldly and directly",
+   "why": "A rather than B에서 A와 B는 같은 형태로 병렬. 앞의 동사 imply에 맞춰 동사원형 state."
+  },
+  {
+   "kind": "흐름",
+   "s": 2,
+   "target": "This broad generalization",
+   "form": "This broad generalization이 가리키는 것 → 순서의 단서",
+   "why": "주어진 글의 ‘문학 작품은 설명보다 암시한다’는 일반화를 가리킨다. 그래서 (C)가 주어진 글 바로 뒤에 온다. however로 ‘그렇다고 직접 진술이 없는 건 아니다’라고 단서를 단다."
+  },
+  {
+   "kind": "어휘",
+   "s": 3,
+   "target": "lesser",
+   "form": "large amounts of direct telling and [ {lesser} / greater ] amounts of suggestion and implication",
+   "why": "직접 말하기가 ‘많으면’ 암시와 함축은 ‘더 적다’. large ↔ lesser가 대조를 이룬다."
+  },
+  {
+   "kind": "어법",
+   "s": 4,
+   "target": "whatever",
+   "form": "But [ {whatever} / however ] the proportion of a work’s showing to telling",
+   "why": "뒤에 명사(the proportion)가 오므로 ‘~이 무엇이든’의 whatever(뒤에 may be 생략). however는 형용사·부사와 함께 쓴다. 순서 단서: (B)의 But은 (C)의 ‘직접 진술이 많을 수도 있다’를 받아 ‘그래도 해석할 것은 있다’로 이어진다."
+  },
+  {
+   "kind": "어법",
+   "s": 6,
+   "target": "What",
+   "form": "[ {What} / That ] a text implies is often of great interest to us",
+   "why": "implies의 목적어가 빠진 불완전한 절이 주어 역할을 하므로 관계대명사 what(~하는 것). that은 완전한 절을 이끈다. of great interest = very interesting."
+  },
+  {
+   "kind": "어법",
+   "s": 7,
+   "target": "tests",
+   "form": "our work of figuring out a text’s implications [ {tests} / test ] our analytical powers",
+   "why": "주어의 핵심은 our work(단수)이고 of figuring out ~ implications는 수식어이므로 tests."
+  }
  ]
 }

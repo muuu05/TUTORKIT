@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tutorkit"
+version = "2.0.0.dev0"
+description = "과외 자료 제작 툴킷 — 지문 데이터로 내신 자료·변형 문제·어휘 시험지를 만들고 규칙으로 검수한다"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Proprietary — 개인 수업용" }
+authors = [{ name = "김병무" }]
+dependencies = [
+  "weasyprint>=62",
+  "pdfplumber>=0.10",
+  "pydantic>=2.6",
+  "jinja2>=3.1",
+  "typer>=0.12",
+  "tinycss2>=1.2",
+  "lxml>=5",
+  "Pillow>=10",
+  "PyYAML>=6",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5", "pypdfium2>=4"]
+
+[project.scripts]
+tutorkit = "tutorkit.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+tutorkit = ["templates/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: PDF 렌더링이 필요한 느린 테스트 (pytest -m 'not slow'로 제외)"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["requirements-v1.txt"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["B008"]   # typer.Option 기본값 패턴

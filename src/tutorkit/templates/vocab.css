@@ -1,0 +1,40 @@
+/* 어휘 시험지 — 빈칸형 + 밑줄 동의어형, 교사용 답지 (흑백 인쇄용)
+ * v1.0 디자인을 그대로 옮겼다. 쪽 아래 가운데 문구는 .runfoot(string-set)로 넣는다.
+ * base.css(디자인 토큰)를 앞에 붙여 쓴다.
+ */
+@page { size:A4; margin:15mm 14mm 14mm 14mm;
+  @bottom-center{content:string(runfoot); font-family:var(--ko); font-size:7pt; color:#999;}
+  @bottom-right{content:counter(page); font-family:var(--ko); font-size:7pt; color:#999;} }
+*{box-sizing:border-box;}
+body{margin:0; font-family:var(--ko); color:#111; font-size:9.6pt; line-height:1.5;}
+.exhead{border:1.4pt solid #111; margin-bottom:4mm;}
+.exhead .top{text-align:center; padding:3mm 2mm 2mm; border-bottom:.8pt solid #111;}
+.exhead .top .date{font-size:9pt; letter-spacing:.05em; margin-bottom:1.5mm;}
+.exhead .top .title{font-size:15pt; font-weight:900;}
+.exhead .row{display:table; width:100%;}
+.exhead .cell{display:table-cell; padding:2.2mm 3mm; font-size:8.6pt; vertical-align:middle;}
+.exhead .code{border-right:.8pt solid #111; width:46%;}
+.rangebar{background:#111; color:#fff; text-align:center; font-weight:700; font-size:9pt; padding:1.8mm; margin-bottom:4mm;}
+.instr{font-weight:700; font-size:9pt; margin:0 0 4mm 0; break-after:avoid;}
+.cols{column-count:2; column-gap:8mm; column-rule:.6pt solid #C8C8C8;}
+.q{break-inside:avoid; margin-bottom:5mm;}
+.qno{font-weight:900; font-size:10.5pt; margin-right:1.5mm;}
+.lv{font-size:7.4pt; color:#666; border:.5pt solid #999; border-radius:3mm; padding:.3mm 1.8mm; margin-left:1mm;}
+.stem{border:.7pt solid #555; padding:3mm 3.5mm; margin:2mm 0 2.5mm 0; font-family:var(--en); font-size:9.2pt; line-height:1.62;}
+.stem u{text-underline-offset:2px;}
+.opts{font-family:var(--en); font-size:9pt; line-height:1.75;}
+.opts .o{display:inline-block; margin-right:4mm;}
+.cir{font-family:var(--ko);}
+.head2{break-before:column;}
+.anspage{page-break-before:always;}
+.anshead{font-size:14pt; font-weight:900; border-bottom:1.4pt solid #111; padding-bottom:2mm; margin-bottom:3mm;}
+.anshead span{font-size:8.4pt; font-weight:400; color:#666; margin-left:3mm;}
+.keyline{background:#111; color:#fff; border-radius:1.5mm; padding:3mm 4mm; font-size:9.5pt; font-weight:700; margin-bottom:5mm; line-height:1.7;}
+table.ak{width:100%; border-collapse:collapse; font-size:8.8pt;}
+table.ak th{border-top:1.2pt solid #111; border-bottom:.6pt solid #111; padding:2mm; text-align:left; font-size:8.2pt;}
+table.ak td{border-bottom:.4pt solid #DDD; padding:2mm; vertical-align:top;}
+table.ak .n{font-weight:900; width:9mm;} table.ak .c{width:9mm; font-weight:700;}
+table.ak .w{font-family:var(--en); font-weight:700; width:38mm;} table.ak .m{width:42mm;} table.ak .cl{color:#444;}
+table.ak tr.div td{border-top:1pt solid #111;}
+.note{margin-top:5mm; background:#F2F2F2; border-radius:2mm; padding:4mm 5mm; font-size:8.6pt; line-height:1.7; color:#333;}
+.runfoot{string-set:runfoot content(); height:0; overflow:hidden; font-size:1pt; color:transparent;}

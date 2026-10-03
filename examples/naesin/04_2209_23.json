@@ -1,22 +1,17 @@
 {
+ "schema": "tutorkit.passage/2",
  "exam": "2022년 9월 고1 전국연합학력평가",
  "exam_short": "2022.09 고1",
  "no": 23,
  "type": "주제 추론",
  "title": "소속 욕구는 왜 진화에 유리했을까",
  "sents": [
-  ["For creatures like us, evolution smiled upon [[1|those]] with a strong need to belong.",
-   "우리와 같은 창조물에게 있어 진화는 소속하려는 강한 욕구를 가진 것들에 미소를 지었다."],
-  ["Survival and reproduction are the criteria of success by natural selection, and [[2|forming]] relationships with other people can be useful for both survival and reproduction.",
-   "생존과 번식은 자연 선택에 의한 성공의 기준이고, 다른 사람들과 관계를 형성하는 것은 생존과 번식 모두에 유용할 수 있다."],
-  ["Groups can share resources, care for sick members, scare off predators, fight together against enemies, divide tasks [[3|so as to improve]] efficiency, and contribute to survival in many other ways.",
-   "집단은 자원을 공유하고, 아픈 구성원을 돌보고, 포식자를 쫓아버리고, 적에 맞서서 함께 싸우고, 효율성을 향상시키기 위해 일을 나누고, 많은 다른 방식에서 생존에 기여한다."],
-  ["In particular, if an individual and a group want the same resource, the group will generally [[4|prevail]], so competition for resources would especially favor a need to belong.",
-   "특히, 한 개인과 한 집단이 같은 자원을 원하면, 집단이 일반적으로 이기고, 그래서 자원에 대한 경쟁은 소속하려는 욕구를 특별히 좋아할 것이다."],
-  ["Belongingness will likewise [[5|promote]] reproduction, such as by bringing potential mates into contact with each other, and in particular by keeping parents together to care for their children, [[6|who]] are much more likely to survive if they have more than one caregiver.",
-   "마찬가지로 소속되어 있다는 것은 번식을 촉진시키는데, 이를테면 잠재적인 짝을 서로 만나게 해주거나, 특히 부모가 자녀를 돌보기 위해 함께 있도록 함으로써인데, 자녀들은 한 명보다 많은 돌보는 이가 있으면 훨씬 더 생존하기 쉬울 것이다."]
+  ["For creatures like us, evolution smiled upon [[1|those]] with a strong need to belong.", "우리와 같은 창조물에게 있어 진화는 소속하려는 강한 욕구를 가진 것들에 미소를 지었다."],
+  ["Survival and reproduction are the criteria of success by natural selection, and [[2|forming]] relationships with other people can be useful for both survival and reproduction.", "생존과 번식은 자연 선택에 의한 성공의 기준이고, 다른 사람들과 관계를 형성하는 것은 생존과 번식 모두에 유용할 수 있다."],
+  ["Groups can share resources, care for sick members, scare off predators, fight together against enemies, divide tasks [[3|so as to improve]] efficiency, and contribute to survival in many other ways.", "집단은 자원을 공유하고, 아픈 구성원을 돌보고, 포식자를 쫓아버리고, 적에 맞서서 함께 싸우고, 효율성을 향상시키기 위해 일을 나누고, 많은 다른 방식에서 생존에 기여한다."],
+  ["In particular, if an individual and a group want the same resource, the group will generally [[4|prevail]], so competition for resources would especially favor a need to belong.", "특히, 한 개인과 한 집단이 같은 자원을 원하면, 집단이 일반적으로 이기고, 그래서 자원에 대한 경쟁은 소속하려는 욕구를 특별히 좋아할 것이다."],
+  ["Belongingness will likewise [[5|promote]] reproduction, such as by bringing potential mates into contact with each other, and in particular by keeping parents together to care for their children, [[6|who]] are much more likely to survive if they have more than one caregiver.", "마찬가지로 소속되어 있다는 것은 번식을 촉진시키는데, 이를테면 잠재적인 짝을 서로 만나게 해주거나, 특히 부모가 자녀를 돌보기 위해 함께 있도록 함으로써인데, 자녀들은 한 명보다 많은 돌보는 이가 있으면 훨씬 더 생존하기 쉬울 것이다."]
  ],
- "foot": [],
  "summary": {
   "gist": "소속하려는 강한 욕구는 생존과 번식 모두에 유리했기 때문에 인간의 진화 과정에서 선택되었다.",
   "flow": [
@@ -25,25 +20,49 @@
    ["5", "번식: 소속은 짝을 만나게 하고 부모를 함께 있게 해 자녀의 생존을 돕는다."]
   ]
  },
- "done": "주제 = ② <span class='en'>usefulness of belonging for human evolution</span> (인간 진화에 있어 소속의 유용성)",
+ "done": "주제 = ② `usefulness of belonging for human evolution` (인간 진화에 있어 소속의 유용성)",
  "points": [
-  {"kind":"어법","s":1,"target":"those",
-   "form":"evolution smiled upon [ {those} / them ] with a strong need to belong",
-   "why":"those + 수식어(with ~) = ‘~한 사람들(것들)’. 인칭대명사 them은 뒤에서 수식을 받지 않는다."},
-  {"kind":"어법","s":2,"target":"forming",
-   "form":"and [ {forming} / form ] relationships with other people can be useful",
-   "why":"동사 can be의 주어 자리이므로 동명사 forming. 동사원형은 주어가 될 수 없다. 동명사 주어는 단수 취급."},
-  {"kind":"어법","s":3,"target":"so as to improve",
-   "form":"divide tasks so as [ {to improve} / improving ] efficiency",
-   "why":"so as to + 동사원형 = ‘~하기 위해’(목적). in order to와 같은 뜻."},
-  {"kind":"어휘","s":4,"target":"prevail",
-   "form":"if an individual and a group want the same resource, the group will generally [ {prevail} / fail ]",
-   "why":"같은 자원을 두고 다투면 집단이 개인을 ‘이긴다’. 그래서 자원 경쟁이 소속 욕구를 선호(favor)하게 된다는 흐름."},
-  {"kind":"어휘","s":5,"target":"promote",
-   "form":"Belongingness will likewise [ {promote} / hinder ] reproduction",
-   "why":"짝을 만나게 하고 부모를 함께 있게 해 자녀 생존을 돕는다는 예시가 이어지므로 번식을 ‘촉진한다’. hinder(방해하다)는 정반대."},
-  {"kind":"어법","s":5,"target":"who",
-   "form":"to care for their children, [ {who} / that ] are much more likely to survive",
-   "why":"콤마 뒤 계속적 용법의 관계대명사이므로 that은 쓸 수 없다. 선행사 children(복수)에 맞춰 동사도 are."}
+  {
+   "kind": "어법",
+   "s": 1,
+   "target": "those",
+   "form": "evolution smiled upon [ {those} / them ] with a strong need to belong",
+   "why": "those + 수식어(with ~) = ‘~한 사람들(것들)’. 인칭대명사 them은 뒤에서 수식을 받지 않는다."
+  },
+  {
+   "kind": "어법",
+   "s": 2,
+   "target": "forming",
+   "form": "and [ {forming} / form ] relationships with other people can be useful",
+   "why": "동사 can be의 주어 자리이므로 동명사 forming. 동사원형은 주어가 될 수 없다. 동명사 주어는 단수 취급."
+  },
+  {
+   "kind": "어법",
+   "s": 3,
+   "target": "so as to improve",
+   "form": "divide tasks so as [ {to improve} / improving ] efficiency",
+   "why": "so as to + 동사원형 = ‘~하기 위해’(목적). in order to와 같은 뜻."
+  },
+  {
+   "kind": "어휘",
+   "s": 4,
+   "target": "prevail",
+   "form": "if an individual and a group want the same resource, the group will generally [ {prevail} / fail ]",
+   "why": "같은 자원을 두고 다투면 집단이 개인을 ‘이긴다’. 그래서 자원 경쟁이 소속 욕구를 선호(favor)하게 된다는 흐름."
+  },
+  {
+   "kind": "어휘",
+   "s": 5,
+   "target": "promote",
+   "form": "Belongingness will likewise [ {promote} / hinder ] reproduction",
+   "why": "짝을 만나게 하고 부모를 함께 있게 해 자녀 생존을 돕는다는 예시가 이어지므로 번식을 ‘촉진한다’. hinder(방해하다)는 정반대."
+  },
+  {
+   "kind": "어법",
+   "s": 5,
+   "target": "who",
+   "form": "to care for their children, [ {who} / that ] are much more likely to survive",
+   "why": "콤마 뒤 계속적 용법의 관계대명사이므로 that은 쓸 수 없다. 선행사 children(복수)에 맞춰 동사도 are."
+  }
  ]
 }

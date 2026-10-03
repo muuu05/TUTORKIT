@@ -1,0 +1,12 @@
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+.venv/
+# 생성물 — PDF와 검사 보고서는 저장소에 넣지 않는다
+out/
+raw/
+*.pdf
+!tests/fixtures/*.pdf

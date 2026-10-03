@@ -1,26 +1,19 @@
 {
+ "schema": "tutorkit.passage/2",
  "exam": "2021년 11월 고1 전국연합학력평가",
  "exam_short": "2021.11 고1",
  "no": 33,
  "type": "빈칸 추론",
  "title": "아기는 소리의 통계로 언어를 배운다",
  "sents": [
-  ["Over time, babies construct expectations about what sounds they will hear when.",
-   "시간이 지나면서 아기는 자신이 어떤 소리를 언제 들을지에 대한 기대를 형성한다."],
-  ["They hold in memory the sound patterns that [[1|occur]] on a regular basis.",
-   "그들은 규칙적으로 발생하는 소리 패턴을 기억한다."],
-  ["They make hypotheses like, “If I hear this sound first, it probably will [[2|be followed]] by that sound.”",
-   "그들은 “내가 이 소리를 먼저 들으면 그것에 아마도 저 소리가 따라올 것이다”와 같은 가설을 세운다."],
-  ["Scientists conclude that much of babies’ skill in learning language is [[3|due to]] their <<ability to calculate statistics>>.",
-   "과학자들은 언어를 배우는 아기의 기술의 상당 부분이 그들의 통계를 계산하는 능력 때문이라고 결론짓는다."],
-  ["For babies, this means that they appear to pay close attention to the patterns that [[4|repeat]] in language.",
-   "아기에게 있어 이것은 그들이 언어에서 반복되는 패턴에 세심한 주의를 기울이는 것처럼 보인다는 것을 의미한다."],
-  ["They remember, in a [[5|systematic]] way, how often sounds occur, in what order, with what intervals, and with what changes of pitch.",
-   "그들은 소리가 얼마나 자주, 어떤 순서로, 어떤 간격으로 그리고 어떤 음조의 변화를 가지고 발생하는지를 체계적인 방식으로 기억한다."],
-  ["This memory store allows them to track, within the neural circuits of their brains, the frequency of sound patterns and [[6|to use]] this knowledge to make predictions about the meaning in patterns of sounds.",
-   "이 기억 저장소는 그들이 자신의 뇌의 신경 회로 내에서 소리 패턴의 빈도를 추적하고, 소리 패턴의 의미에 대한 예측을 하기 위해 이 지식을 사용하도록 해 준다."]
+  ["Over time, babies construct expectations about what sounds they will hear when.", "시간이 지나면서 아기는 자신이 어떤 소리를 언제 들을지에 대한 기대를 형성한다."],
+  ["They hold in memory the sound patterns that [[1|occur]] on a regular basis.", "그들은 규칙적으로 발생하는 소리 패턴을 기억한다."],
+  ["They make hypotheses like, “If I hear this sound first, it probably will [[2|be followed]] by that sound.”", "그들은 “내가 이 소리를 먼저 들으면 그것에 아마도 저 소리가 따라올 것이다”와 같은 가설을 세운다."],
+  ["Scientists conclude that much of babies’ skill in learning language is [[3|due to]] their <<ability to calculate statistics>>.", "과학자들은 언어를 배우는 아기의 기술의 상당 부분이 그들의 통계를 계산하는 능력 때문이라고 결론짓는다."],
+  ["For babies, this means that they appear to pay close attention to the patterns that [[4|repeat]] in language.", "아기에게 있어 이것은 그들이 언어에서 반복되는 패턴에 세심한 주의를 기울이는 것처럼 보인다는 것을 의미한다."],
+  ["They remember, in a [[5|systematic]] way, how often sounds occur, in what order, with what intervals, and with what changes of pitch.", "그들은 소리가 얼마나 자주, 어떤 순서로, 어떤 간격으로 그리고 어떤 음조의 변화를 가지고 발생하는지를 체계적인 방식으로 기억한다."],
+  ["This memory store allows them to track, within the neural circuits of their brains, the frequency of sound patterns and [[6|to use]] this knowledge to make predictions about the meaning in patterns of sounds.", "이 기억 저장소는 그들이 자신의 뇌의 신경 회로 내에서 소리 패턴의 빈도를 추적하고, 소리 패턴의 의미에 대한 예측을 하기 위해 이 지식을 사용하도록 해 준다."]
  ],
- "foot": [],
  "summary": {
   "gist": "아기는 소리가 얼마나 자주, 어떤 순서로 나타나는지를 체계적으로 기억해 통계를 계산하듯 패턴을 파악하며, 이 능력이 언어 학습의 핵심이다.",
   "flow": [
@@ -29,25 +22,49 @@
    ["5~7", "아기는 소리의 빈도·순서·간격·음조를 체계적으로 기억하고, 그 빈도로 의미를 예측한다."]
   ]
  },
- "done": "빈칸 = ② <span class='en'>ability to calculate statistics</span> (통계를 계산하는 능력)",
+ "done": "빈칸 = ② `ability to calculate statistics` (통계를 계산하는 능력)",
  "points": [
-  {"kind":"어법","s":2,"target":"occur",
-   "form":"the sound patterns that [ {occur} / occurs ] on a regular basis",
-   "why":"관계대명사 that의 선행사가 the sound patterns(복수)이므로 occur. 참고로 hold in memory 뒤에 긴 목적어(the sound patterns ...)가 놓인 구조이다."},
-  {"kind":"어법","s":3,"target":"be followed",
-   "form":"If I hear this sound first, it probably will [ {be followed} / follow ] by that sound",
-   "why":"it(이 소리) 뒤에 저 소리가 ‘따라오는’ 것이므로, 이 소리는 저 소리에 의해 ‘뒤따름을 받는’ 수동태. 뒤의 by that sound가 단서."},
-  {"kind":"어법","s":4,"target":"due to",
-   "form":"much of babies’ skill in learning language is [ {due to} / because ] their ability",
-   "why":"뒤에 명사구(their ability ...)가 오므로 전치사구 due to. because는 주어와 동사를 갖춘 절을 이끈다(because of는 가능)."},
-  {"kind":"어휘","s":5,"target":"repeat",
-   "form":"they appear to pay close attention to the patterns that [ {repeat} / vary ] in language",
-   "why":"‘통계 계산’은 무엇이 얼마나 자주 ‘반복되는지’를 세는 것. 규칙적 패턴(on a regular basis)과도 연결된다."},
-  {"kind":"어휘","s":6,"target":"systematic",
-   "form":"They remember, in a [ {systematic} / random ] way, how often sounds occur",
-   "why":"빈도·순서·간격·음조를 하나하나 기억하는 것은 ‘체계적인’ 방식. random(무작위의)은 통계 계산과 정반대."},
-  {"kind":"어법","s":7,"target":"to use",
-   "form":"allows them to track ... the frequency of sound patterns and [ {to use} / using ] this knowledge",
-   "why":"allow + 목적어 + to부정사. and로 앞의 to track과 병렬 연결되므로 to use."}
+  {
+   "kind": "어법",
+   "s": 2,
+   "target": "occur",
+   "form": "the sound patterns that [ {occur} / occurs ] on a regular basis",
+   "why": "관계대명사 that의 선행사가 the sound patterns(복수)이므로 occur. 참고로 hold in memory 뒤에 긴 목적어(the sound patterns ...)가 놓인 구조이다."
+  },
+  {
+   "kind": "어법",
+   "s": 3,
+   "target": "be followed",
+   "form": "If I hear this sound first, it probably will [ {be followed} / follow ] by that sound",
+   "why": "it(이 소리) 뒤에 저 소리가 ‘따라오는’ 것이므로, 이 소리는 저 소리에 의해 ‘뒤따름을 받는’ 수동태. 뒤의 by that sound가 단서."
+  },
+  {
+   "kind": "어법",
+   "s": 4,
+   "target": "due to",
+   "form": "much of babies’ skill in learning language is [ {due to} / because ] their ability",
+   "why": "뒤에 명사구(their ability ...)가 오므로 전치사구 due to. because는 주어와 동사를 갖춘 절을 이끈다(because of는 가능)."
+  },
+  {
+   "kind": "어휘",
+   "s": 5,
+   "target": "repeat",
+   "form": "they appear to pay close attention to the patterns that [ {repeat} / vary ] in language",
+   "why": "‘통계 계산’은 무엇이 얼마나 자주 ‘반복되는지’를 세는 것. 규칙적 패턴(on a regular basis)과도 연결된다."
+  },
+  {
+   "kind": "어휘",
+   "s": 6,
+   "target": "systematic",
+   "form": "They remember, in a [ {systematic} / random ] way, how often sounds occur",
+   "why": "빈도·순서·간격·음조를 하나하나 기억하는 것은 ‘체계적인’ 방식. random(무작위의)은 통계 계산과 정반대."
+  },
+  {
+   "kind": "어법",
+   "s": 7,
+   "target": "to use",
+   "form": "allows them to track ... the frequency of sound patterns and [ {to use} / using ] this knowledge",
+   "why": "allow + 목적어 + to부정사. and로 앞의 to track과 병렬 연결되므로 to use."
+  }
  ]
 }

@@ -1,24 +1,18 @@
 {
+ "schema": "tutorkit.passage/2",
  "exam": "2022년 9월 고1 전국연합학력평가",
  "exam_short": "2022.09 고1",
  "no": 31,
  "type": "빈칸 추론",
  "title": "로봇이 빼앗는 것은 일자리만이 아니다",
  "sents": [
-  ["We worry that the robots are taking our jobs, but just [[1|as common a problem]] is that the robots are taking our <<judgment>>.",
-   "우리는 로봇이 우리의 직업을 빼앗고 있다고 걱정하지만, 그만큼 흔한 문제는 로봇이 우리의 판단력을 빼앗고 있다는 것이다."],
-  ["In the large warehouses so common behind the scenes of today’s economy, human ‘pickers’ hurry around grabbing products off shelves and moving them to [[2|where]] they can be packed and dispatched.",
-   "오늘날의 경제 배후에서 아주 흔한 거대한 창고에서 인간 ‘집게’는 서둘러서 선반에서 상품을 집어내고 그것들이 포장되고 발송될 수 있는 곳으로 이동시킨다."],
-  ["In their ears [[3|are]] headpieces: the voice of ‘Jennifer’, a piece of software, tells them where to go and what to do, [[4|controlling]] the smallest details of their movements.",
-   "그들의 귀에는 헤드폰이 있는데, 한 소프트웨어 프로그램인 ‘Jennifer’의 목소리가 그들의 움직임의 가장 작은 세부 사항들을 조종하면서, 그들에게 어디로 갈지와 무엇을 할지를 말한다."],
-  ["Jennifer breaks down instructions into tiny chunks, to [[5|minimise error]] and maximise productivity ― for example, rather than picking eighteen copies of a book off a shelf, the human worker would be politely instructed to pick five.",
-   "Jennifer는 실수를 줄이고 생산성을 최대화하기 위해 지시사항을 아주 작은 덩어리로 쪼갠다―예를 들어, 인간 작업자는 선반에서 책 18권을 집어내기보다는, 5권을 집어내라고 정중하게 지시받을 것이다."],
-  ["Then another five. Then yet another five. Then another three.",
-   "그러고 나서 또 다른 5권을. 그러고 나서 다시 또 다른 5권을. 그러고 나서 또 다른 3권을."],
-  ["Working in such conditions [[6|reduces people to]] machines made of flesh.",
-   "그러한 조건에서 일하는 것은 사람을 살로 만들어진 기계로 격하시킨다."],
-  ["Rather than asking us to think or adapt, the Jennifer unit takes over the thought process and treats workers as an inexpensive source of some visual processing and a pair of opposable thumbs.",
-   "우리에게 생각하거나 적응하라고 요구하기보다는, Jennifer라는 장치는 사고 과정을 가져가고 작업자들을 약간의 시각적인 처리 과정과 한 쌍의 마주 볼 수 있는 엄지손가락을 가진 값싼 자원으로 취급한다."]
+  ["We worry that the robots are taking our jobs, but just [[1|as common a problem]] is that the robots are taking our <<judgment>>.", "우리는 로봇이 우리의 직업을 빼앗고 있다고 걱정하지만, 그만큼 흔한 문제는 로봇이 우리의 판단력을 빼앗고 있다는 것이다."],
+  ["In the large warehouses so common behind the scenes of today’s economy, human ‘pickers’ hurry around grabbing products off shelves and moving them to [[2|where]] they can be packed and dispatched.", "오늘날의 경제 배후에서 아주 흔한 거대한 창고에서 인간 ‘집게’는 서둘러서 선반에서 상품을 집어내고 그것들이 포장되고 발송될 수 있는 곳으로 이동시킨다."],
+  ["In their ears [[3|are]] headpieces: the voice of ‘Jennifer’, a piece of software, tells them where to go and what to do, [[4|controlling]] the smallest details of their movements.", "그들의 귀에는 헤드폰이 있는데, 한 소프트웨어 프로그램인 ‘Jennifer’의 목소리가 그들의 움직임의 가장 작은 세부 사항들을 조종하면서, 그들에게 어디로 갈지와 무엇을 할지를 말한다."],
+  ["Jennifer breaks down instructions into tiny chunks, to [[5|minimise error]] and maximise productivity ― for example, rather than picking eighteen copies of a book off a shelf, the human worker would be politely instructed to pick five.", "Jennifer는 실수를 줄이고 생산성을 최대화하기 위해 지시사항을 아주 작은 덩어리로 쪼갠다―예를 들어, 인간 작업자는 선반에서 책 18권을 집어내기보다는, 5권을 집어내라고 정중하게 지시받을 것이다."],
+  ["Then another five. Then yet another five. Then another three.", "그러고 나서 또 다른 5권을. 그러고 나서 다시 또 다른 5권을. 그러고 나서 또 다른 3권을."],
+  ["Working in such conditions [[6|reduces people to]] machines made of flesh.", "그러한 조건에서 일하는 것은 사람을 살로 만들어진 기계로 격하시킨다."],
+  ["Rather than asking us to think or adapt, the Jennifer unit takes over the thought process and treats workers as an inexpensive source of some visual processing and a pair of opposable thumbs.", "우리에게 생각하거나 적응하라고 요구하기보다는, Jennifer라는 장치는 사고 과정을 가져가고 작업자들을 약간의 시각적인 처리 과정과 한 쌍의 마주 볼 수 있는 엄지손가락을 가진 값싼 자원으로 취급한다."]
  ],
  "foot": ["*dispatch: 발송하다", "**chunk: 덩어리"],
  "summary": {
@@ -29,25 +23,49 @@
    ["6~7", "결과: 사람은 생각하지 않는 ‘살로 된 기계’가 되고, 사고 과정은 Jennifer가 대신한다."]
   ]
  },
- "done": "빈칸 = ② <span class='en'>judgment</span> (판단력)",
+ "done": "빈칸 = ② `judgment` (판단력)",
  "points": [
-  {"kind":"어법","s":1,"target":"as common a problem",
-   "form":"but just [ {as common a problem} / as a common problem ] is that ...",
-   "why":"as(so, too, how) + 형용사 + a + 명사의 어순. ‘그만큼 흔한 문제’라는 뜻."},
-  {"kind":"어법","s":2,"target":"where",
-   "form":"moving them to [ {where} / which ] they can be packed and dispatched",
-   "why":"뒤가 완전한 절(they can be packed)이고 ‘~하는 곳’이라는 장소의 의미이므로 관계부사 where(선행사 the place 생략). which는 불완전한 절을 이끈다."},
-  {"kind":"어법","s":3,"target":"are",
-   "form":"In their ears [ {are} / is ] headpieces",
-   "why":"장소 부사구(In their ears)가 문장 앞에 나와 주어와 동사가 도치된 문장. 진짜 주어는 headpieces(복수)이므로 are."},
-  {"kind":"어법","s":3,"target":"controlling",
-   "form":"tells them where to go and what to do, [ {controlling} / controlled ] the smallest details",
-   "why":"Jennifer의 목소리가 세부 사항을 ‘조종하는’ 능동의 관계이고 뒤에 목적어가 있으므로 현재분사 controlling."},
-  {"kind":"어휘","s":4,"target":"minimise error",
-   "form":"breaks down instructions into tiny chunks, to [ {minimise} / maximise ] error",
-   "why":"지시를 잘게 쪼개는 목적은 실수를 ‘최소화’하고 생산성을 ‘최대화’하는 것. 두 동사가 대조쌍이라 바꿔치기 출제에 대비."},
-  {"kind":"어휘","s":6,"target":"reduces people to",
-   "form":"Working in such conditions [ {reduces} / elevates ] people to machines made of flesh",
-   "why":"reduce A to B = A를 B로 격하시키다. 생각할 기회를 빼앗아 사람을 기계처럼 만든다는 부정적 흐름이므로 elevates(높이다)는 정반대."}
+  {
+   "kind": "어법",
+   "s": 1,
+   "target": "as common a problem",
+   "form": "but just [ {as common a problem} / as a common problem ] is that ...",
+   "why": "as(so, too, how) + 형용사 + a + 명사의 어순. ‘그만큼 흔한 문제’라는 뜻."
+  },
+  {
+   "kind": "어법",
+   "s": 2,
+   "target": "where",
+   "form": "moving them to [ {where} / which ] they can be packed and dispatched",
+   "why": "뒤가 완전한 절(they can be packed)이고 ‘~하는 곳’이라는 장소의 의미이므로 관계부사 where(선행사 the place 생략). which는 불완전한 절을 이끈다."
+  },
+  {
+   "kind": "어법",
+   "s": 3,
+   "target": "are",
+   "form": "In their ears [ {are} / is ] headpieces",
+   "why": "장소 부사구(In their ears)가 문장 앞에 나와 주어와 동사가 도치된 문장. 진짜 주어는 headpieces(복수)이므로 are."
+  },
+  {
+   "kind": "어법",
+   "s": 3,
+   "target": "controlling",
+   "form": "tells them where to go and what to do, [ {controlling} / controlled ] the smallest details",
+   "why": "Jennifer의 목소리가 세부 사항을 ‘조종하는’ 능동의 관계이고 뒤에 목적어가 있으므로 현재분사 controlling."
+  },
+  {
+   "kind": "어휘",
+   "s": 4,
+   "target": "minimise error",
+   "form": "breaks down instructions into tiny chunks, to [ {minimise} / maximise ] error",
+   "why": "지시를 잘게 쪼개는 목적은 실수를 ‘최소화’하고 생산성을 ‘최대화’하는 것. 두 동사가 대조쌍이라 바꿔치기 출제에 대비."
+  },
+  {
+   "kind": "어휘",
+   "s": 6,
+   "target": "reduces people to",
+   "form": "Working in such conditions [ {reduces} / elevates ] people to machines made of flesh",
+   "why": "reduce A to B = A를 B로 격하시키다. 생각할 기회를 빼앗아 사람을 기계처럼 만든다는 부정적 흐름이므로 elevates(높이다)는 정반대."
+  }
  ]
 }
