@@ -1,0 +1,58 @@
+# CLAUDE.md — 이 저장소에서 일하는 Claude를 위한 지침
+
+tutorkit은 김병무 선생님의 수능·내신 영어 과외 자료를 만드는 툴킷입니다.
+**선생님은 지문 데이터와 결정을, Claude는 데이터 작성·코드·검수를** 맡습니다.
+지금은 선생님 본인의 도구이고, 실사용으로 검증된 기능만 나중에 서비스로 올립니다.
+
+## 반드시 지킬 것
+
+1. **★ 확인 지점에서 멈춘다.** 구성 결정 · 샘플 1지문 · 변형 문제 확인 · 최종 배포 전에는 선생님 확인을 받는다.
+2. **디자인(`src/tutorkit/templates/`)은 선생님 확인 없이 바꾸지 않는다.** 바꿔야 하면 샘플 1지문 PDF로 먼저 보여 준다.
+3. **PDF는 `tutorkit check`를 통과한 데이터로만 만든다.** 규칙을 끄려면 지문의 `rules_ignore`에 ID를 넣고 `note`에 사유를 쓴다.
+4. **해석은 해설지 원본 그대로.** 다듬거나 새로 쓰지 않는다. 원문 영어는 `--source`로 대조(S201)한다.
+5. **데이터에 HTML을 쓰지 않는다.** 한국어 문장 속 영어 구절은 `백틱`, 그 밖의 표기는 마크업 4종만 (아래).
+6. **정답 표시는 교사용·풀이 쪽에만.** 학생용·문제 쪽에 정답이 보이면 안 된다 (L406).
+7. **시간표·제한 시간을 자료에 넣지 않는다.** 시간 감각은 학생이 직접 체득한다 (D115).
+8. 기출 원문이 담긴 결과물은 외부에 배포하지 않는다. 판매·공유용은 `--profile distribute`로 빌드 (P302).
+
+## 데이터 작성 요령 (지문 1개 = JSON 1개, 자세히: docs/DATA_FORMAT.md)
+
+| 표기 | 의미 |
+|---|---|
+| `[[n\|표현]]` | 출제 포인트 n번 위치 — 문장 순서대로 1부터, 포인트 개수와 같게 |
+| `<<표현>>` | 정답 반영 부분 (빈칸 정답, 고친 어법, 삽입 문장) |
+| `{정답}` | 출제 형태 안 정답 — `"helps [ {to reveal} / revealing ] our ..."` |
+| `` `영어` `` | 한국어 문장(근거·정답 설명 등) 속 영어 구절 |
+
+- 출제 포인트는 **지문당 핵심 5~6개**. `target`은 번호표 안 표현과 똑같이, `form`의 정답은 원문에 그대로 있는 표현으로.
+- 지문을 새로 만들면 `"license"`를 적는다: 기출·교과서 `restricted`, 자작 `original`, 이용 허락 `licensed`.
+- `tutorkit schema`로 JSON Schema를 볼 수 있다.
+
+## 변형 문제 데이터 (`variants`, 자세히: docs/VARIANTS.md)
+
+- 생성기가 `NotApplicable`로 알려 주는 안내(무엇을 몇 개 더)를 그대로 따라 채운다.
+- `extra_points`: 03에는 안 나오고 변형에만 쓰는 포인트. 어법 밑줄형은 어법 포인트 5개, 어휘 밑줄형은 어휘 포인트 5개가 필요하다.
+  오답은 **원문 자리에 넣었을 때 확실히 틀리는 것** 하나로 (정답이 둘이 되면 안 된다).
+- `blank`: 오답 4개는 정답과 길이·문법 형태를 비슷하게, 그럴듯하지만 근거 문장으로 분명히 배제되게.
+- `order.split`: (A)(B)(C) 경계는 지시어·연결어로 이어지는 단서가 있는 문장에서 자른다. 지정하지 않으면 자동 추정 + V505 경고(★).
+- `insert.s`: 앞뒤에 지시어·대명사·연결어 단서가 있는 문장. 지정하지 않으면 자동 선택 + V505 경고(★).
+
+## 명령
+
+```bash
+tutorkit check examples/naesin                    # 데이터 규칙
+tutorkit naesin DATA -o out --name 이름 [--source "raw/*.json"]
+tutorkit variant DATA -o out --name 이름 --types grammar,order,insert --seed 1 [--per-page 2] [--trial]
+tutorkit vocab TEST.json -o out/x.pdf
+tutorkit extract 문제지.pdf 해설지.pdf --q 21,29 --exam "2022.11 고1" -o raw/x.json --keyimg raw/x_key.png
+tutorkit migrate DATA --write                     # v1 JSON → v2
+tutorkit rules | types | schema | doctor
+```
+
+## 개발 규칙
+
+- 테스트: `pytest -m "not slow"`(빠름) → 렌더링을 건드렸으면 `pytest`(전체). 린트: `ruff check src tests`.
+- 규칙을 추가·수정하면 `tutorkit rules --md > docs/RULES.md` (CI가 일치 여부를 확인). 규칙 ID는 한 번 정하면 바꾸지 않는다.
+- 새 원칙을 선생님이 정하면: 규칙으로 만들 수 있는지 먼저 검토하고, 규칙 + 실패하는 데이터 테스트를 함께 추가한다.
+- 템플릿 수정 후에는 예시 12지문의 쪽수·자동 맞춤 결과가 그대로인지 확인한다 (`tests/test_render.py`의 V1_PAGES).
+- PDF·기출 PDF(`raw/`)·출력물(`out/`)은 커밋하지 않는다 (.gitignore). 저장소는 비공개 유지.
