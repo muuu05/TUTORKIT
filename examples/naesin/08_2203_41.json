@@ -1,0 +1,60 @@
+{
+ "exam": "2022년 3월 고1 전국연합학력평가",
+ "exam_short": "2022.03 고1",
+ "no": 41,
+ "type": "제목 추론 (41~42 장문)",
+ "title": "머리에서 가슴까지, 가장 긴 여정",
+ "para": [8],
+ "sents": [
+  ["The longest journey we will make is the eighteen inches between our head and heart.",
+   "우리가 갈 가장 긴 여정은 우리의 머리에서 가슴까지의 18인치이다."],
+  ["If we take this journey, it can shorten our [[1|misery]] in the world.",
+   "우리가 이 여행을 한다면, 그것은 세상에서 우리의 비참함을 줄일 수 있다."],
+  ["Impatience, judgment, frustration, and anger [[2|reside]] in our heads.",
+   "조급함, 비난, 좌절, 그리고 분노가 우리 머릿속에 있다."],
+  ["When we live in that place too long, it makes us [[3|unhappy]].",
+   "우리가 그 장소에서 너무 오래 살면, 그것은 우리를 불행하게 만든다."],
+  ["But when we take the journey from our heads to our hearts, something shifts inside.",
+   "그러나 우리가 머리부터 가슴까지의 여행을 하면, 내면에서 무엇인가 바뀐다."],
+  ["What if we were able to love everything that gets in our way?",
+   "만일 우리를 가로막는 모든 것을 우리가 사랑할 수 있다면 어떻게 될까?"],
+  ["What if we tried loving the shopper who unknowingly [[4|steps]] in front of us in line, the driver who cuts us off in traffic, the swimmer who splashes us with water during a belly dive, or the reader who pens a bad online review of our writing?",
+   "만일 줄을 서 있는 우리 앞에 무심코 들어온 그 쇼핑객을, 차량 흐름에서 우리 앞에 끼어든 그 운전자를, 배 쪽으로 다이빙하면서 우리에게 물을 튀게 한 수영하는 그 사람을, 우리의 글에 대해 나쁜 온라인 후기를 쓴 그 독자를 우리가 사랑하려고 노력한다면 어떨까?"],
+  ["Every person who makes us miserable is [[5|like us]]—a human being, most likely doing the best they can, deeply loved by their parents, a child, or a friend.",
+   "우리를 비참하게 만드는 모든 사람은 우리와 같다. 그들은 아마도 분명히 최선을 다하고 있으며, 부모로부터 깊이 사랑받는 인간, 자녀 혹은 친구일 것이다."],
+  ["And how many times have we unknowingly stepped in front of someone in line? Cut someone off in traffic? Splashed someone in a pool? Or made a negative statement about something we’ve read?",
+   "그리고 우리는 몇 번이나 무심코 줄을 서 있는 누군가의 앞에 들어갔을까? 차량 흐름에서 누군가에게 끼어든 적은? 수영장에서 누군가에게 물을 튀게 한 적은? 혹은 우리가 읽은 것에 대해 부정적인 진술을 한 적은 몇 번이었을까?"],
+  ["It helps to [[6|<<remember>>]] that a piece of us resides in every person we meet.",
+   "우리가 만나는 모든 사람 속에 우리의 일부가 있다는 것을 기억하는 것은 도움이 된다."]
+ ],
+ "foot": ["*reside: (어떤 장소에) 있다"],
+ "summary": {
+  "gist": "나를 힘들게 하는 사람들도 나와 같은 인간임을 이해하고 사랑하려 할 때, 머릿속 분노에서 벗어나 스스로를 불행에서 구할 수 있다.",
+  "flow": [
+   ["1~5", "가장 긴 여정은 머리에서 가슴까지. 분노와 좌절이 있는 머리에 머물면 불행해지고, 가슴으로 가면 내면이 바뀐다."],
+   ["6~7", "우리를 가로막는 사람들(새치기한 쇼핑객, 끼어든 운전자 등)을 사랑해 보면 어떨까?"],
+   ["8~10", "그들도 우리와 같은 인간이고 우리도 같은 실수를 한다. 모든 사람 속에 우리의 일부가 있음을 기억하자."]
+  ]
+ },
+ "done": "41번 제목 = ⑤ <span class='en'>Understand Others to Save Yourself from Unhappiness</span> · 42번 (e) <span class='en'>deny</span> → <span class='en'>remember</span>",
+ "points": [
+  {"kind":"어휘","s":2,"target":"misery",
+   "form":"If we take this journey, it can shorten our [ {misery} / happiness ] in the world",
+   "why":"머리에서 가슴으로 가는 여행은 ‘비참함’을 줄여 준다. happiness를 줄인다면 글의 방향과 정반대. (42번 (a))"},
+  {"kind":"어법","s":3,"target":"reside",
+   "form":"Impatience, judgment, frustration, and anger [ {reside} / resides ] in our heads",
+   "why":"주어가 and로 연결된 네 개의 명사이므로 복수 동사 reside. reside in = ~에 있다(존재하다)."},
+  {"kind":"어법","s":4,"target":"unhappy",
+   "form":"When we live in that place too long, it makes us [ {unhappy} / unhappily ]",
+   "why":"make + 목적어(us) + 목적격 보어 자리에는 형용사가 온다. 부사 unhappily는 쓸 수 없다. (42번 (b) 위치)"},
+  {"kind":"어법","s":7,"target":"steps",
+   "form":"the shopper who unknowingly [ {steps} / step ] in front of us in line",
+   "why":"관계대명사 who의 선행사가 the shopper(단수)이므로 동사도 단수 steps. 뒤의 cuts, splashes, pens도 같은 원리."},
+  {"kind":"어휘","s":8,"target":"like us",
+   "form":"Every person who makes us miserable is [ {like} / unlike ] us",
+   "why":"뒤에서 그들도 최선을 다하는, 사랑받는 ‘인간’이라고 설명하므로 우리와 ‘같다’. unlike는 정반대. (42번 (d))"},
+  {"kind":"어휘","s":10,"target":"remember",
+   "form":"It helps to [ {remember} / deny ] that a piece of us resides in every person we meet",
+   "why":"모든 사람이 우리와 같고 우리도 같은 실수를 한다는 흐름이므로, 우리의 일부가 모든 사람 속에 있음을 ‘기억하는’ 것이 도움이 된다. deny(부정하다)는 반대. (42번 정답 (e)) 가주어 It + 진주어 to remember 구문도 함께 확인."}
+ ]
+}

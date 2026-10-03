@@ -1,0 +1,122 @@
+{
+ "exam": "2022년 11월 고1 전국연합학력평가",
+ "exam_short": "2022.11 고1",
+ "no": 21,
+ "type": "함축 의미 추론",
+ "title": "언어 속에 숨은 ‘어려워야 옳다’는 전제",
+ "keys": [
+  "challenge this sacred cow"
+ ],
+ "sents": [
+  [
+   "Our language [[1|helps to reveal]] our deeper assumptions.",
+   "우리의 언어는 우리의 더 깊은 전제를 드러내는 것을 돕는다."
+  ],
+  [
+   "Think of these revealing phrases: When we accomplish something important, we say it took “blood, sweat, and tears.”",
+   "이것을 잘 드러내는 다음과 같은 문구들을 생각해 보라. 우리가 중요한 무언가를 성취할 때, 우리는 그것이 ‘피, 땀, 그리고 눈물’을 필요로 했다고 말한다."
+  ],
+  [
+   "We say important achievements are “hard-earned.”",
+   "우리는 중요한 성과는 ‘힘들게 얻은’ 것이라고 말한다."
+  ],
+  [
+   "We recommend a “hard day’s work” when “day’s work” would be enough.",
+   "우리는 ‘하루 동안의 일’이라는 말로도 충분할 때 ‘힘든 하루 동안의 일’이라는 말을 권한다."
+  ],
+  [
+   "When we talk of “easy money,” we are implying it [[2|was obtained]] through illegal or questionable means.",
+   "우리가 ‘쉬운 돈’이라는 말을 할 때, 우리는 그것이 불법적이거나 의심스러운 수단을 통해 얻어졌다는 것을 넌지시 드러내고 있다."
+  ],
+  [
+   "We use the phrase “That’s easy for you to say” as a criticism, usually when we are seeking to [[3|invalidate]] someone’s opinion.",
+   "우리는 보통 누군가의 의견이 틀렸음을 입증하려고 할 때, 우리는 ‘말은 쉽지’라는 문구를 비판으로 사용한다."
+  ],
+  [
+   "It’s like we all automatically accept that the “right” way is, inevitably, [[4|the harder one]].",
+   "이는 마치 우리 모두가 ‘올바른’ 방법은 반드시 더 어려운 방법이라는 것을 자동적으로 받아들이는 것과 같다."
+  ],
+  [
+   "In my experience this is hardly ever questioned.",
+   "나의 경험상 이것은 거의 한 번도 의문이 제기되지 않는다."
+  ],
+  [
+   "What would happen if you do challenge this sacred cow?",
+   "만약 여러분이 정말로 이 신성한 소에 맞선다면 무슨 일이 일어날까?"
+  ],
+  [
+   "We don’t even pause to consider that something important and valuable [[5|could be made easy]].",
+   "우리는 중요하고 가치 있는 무언가를 쉬운 것으로 만들 수 있다고 잠시 멈춰 생각해 보지도 않는다."
+  ],
+  [
+   "What if the biggest thing keeping us from doing [[6|what matters]] is the false assumption that it has to take huge effort?",
+   "만약 우리가 중요한 일을 하지 못하게 하는 가장 큰 것이 중요한 일은 엄청난 노력을 필요로 한다는 잘못된 전제라면 어떨까?"
+  ]
+ ],
+ "foot": [
+  "*invalidate: 틀렸음을 입증하다",
+  "*sacred cow: 지나치게 신성시되어 비판이나 의심이 허용되지 않는 관습이나 제도"
+ ],
+ "done": "밑줄 친 <i>challenge this sacred cow</i> = ③ <span class='en'>doubt the solid belief that only hard work is worthy</span> (오직 힘든 일만이 가치 있다는 굳은 믿음을 의심하다)",
+ "points": [
+  {
+   "kind": "어법",
+   "s": 1,
+   "target": "helps to reveal",
+   "form": "Our language helps [ {to reveal} / revealing ] our deeper assumptions.",
+   "why": "help는 목적어 없이 (to) 동사원형을 바로 취한다(reveal도 가능). 동명사 revealing은 쓸 수 없다."
+  },
+  {
+   "kind": "어법",
+   "s": 5,
+   "target": "was obtained",
+   "form": "we are implying it [ {was obtained} / obtained ] through illegal or questionable means",
+   "why": "it(= easy money)은 불법적 수단을 통해 ‘얻어지는’ 대상이므로 수동태. 뒤에 목적어가 없다는 점도 단서."
+  },
+  {
+   "kind": "어휘",
+   "s": 6,
+   "target": "invalidate",
+   "form": "when we are seeking to [ {invalidate} / validate ] someone’s opinion",
+   "why": "invalidate: 틀렸음을 입증하다. ‘That’s easy for you to say’는 비판(criticism)으로 쓰이므로, 상대 의견을 무효로 만들려는 상황이다. validate(인정하다)는 정반대."
+  },
+  {
+   "kind": "어휘",
+   "s": 7,
+   "target": "the harder one",
+   "form": "the “right” way is, inevitably, the [ {harder} / easier ] one",
+   "why": "글 전체의 전제는 ‘올바른 길 = 더 힘든 길’. blood·sweat·tears, hard-earned, hard day’s work가 모두 이 전제를 보여 준다. one은 앞의 way를 받는 단수 대명사."
+  },
+  {
+   "kind": "어법",
+   "s": 10,
+   "target": "could be made easy",
+   "form": "something important and valuable could be made [ {easy} / easily ]",
+   "why": "make O C(형용사)의 수동태이므로 be made 뒤에 형용사 보어가 그대로 남는다. 부사 easily는 쓸 수 없다. -thing 대명사는 형용사가 뒤에서 꾸민다(something important)."
+  },
+  {
+   "kind": "어법",
+   "s": 11,
+   "target": "what matters",
+   "form": "keeping us from doing [ {what} / that ] matters",
+   "why": "앞에 선행사가 없고 matters의 주어가 필요하므로 관계대명사 what(= the thing that). 함께 볼 구문: keep A from -ing(A가 ~하지 못하게 하다)."
+  }
+ ],
+ "summary": {
+  "gist": "우리는 ‘중요한 일은 힘들어야 한다’는 전제를 당연하게 여기지만, 바로 그 잘못된 전제가 중요한 일을 가로막는 가장 큰 걸림돌일 수 있다.",
+  "flow": [
+   [
+    "1~6",
+    "‘blood, sweat, and tears’, ‘hard-earned’, ‘easy money’ 같은 일상 표현이 ‘어려운 것이 옳다’는 우리의 깊은 전제를 드러낸다."
+   ],
+   [
+    "7~8",
+    "우리는 ‘올바른 길은 더 힘든 길’이라는 이 전제를 거의 의심하지 않는다."
+   ],
+   [
+    "9~11",
+    "이 ‘신성한 소’에 맞서, 중요한 일도 쉬워질 수 있다고 생각해 보자고 제안한다."
+   ]
+  ]
+ }
+}

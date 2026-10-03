@@ -1,0 +1,53 @@
+{
+ "exam": "2022년 11월 고1 전국연합학력평가",
+ "exam_short": "2022.11 고1",
+ "no": 29,
+ "type": "어법 판단",
+ "title": "스스로 배우는 AI와 우리가 인식해야 할 변화",
+ "sents": [
+  ["You may have seen headlines in the news about some of the things machines [[1|powered]] by artificial intelligence can do.",
+   "여러분은 인공 지능으로 구동되는 기계가 할 수 있는 몇 가지 일에 대한 헤드라인들을 뉴스에서 본 적이 있을 것이다."],
+  ["However, if you were to consider all the tasks that AI-powered machines could actually perform, it [[2|would be]] quite mind-blowing!",
+   "하지만, AI로 구동되는 기계가 실제로 수행할 수 있는 모든 작업을 고려한다면, 그것은 꽤 놀라울 것이다!"],
+  ["One of the key features of artificial intelligence [[3|is]] that it enables machines to learn new things, rather than requiring programming specific to new tasks.",
+   "인공 지능의 핵심 특징들 중 하나는 그것이 새로운 작업에 특화된 프로그래밍을 필요로 하기보다는 기계들이 새로운 것을 학습할 수 있게 한다는 것이다."],
+  ["Therefore, the core difference between computers of the future and [[4|those]] of the past is that future computers will be able to learn and self-improve.",
+   "그러므로, 미래의 컴퓨터들과 과거의 그것들 사이의 핵심적인 차이점은 미래의 컴퓨터가 학습하고 스스로 개선할 수 있을 것이라는 점이다."],
+  ["In the near future, smart virtual assistants will know more about you than your closest friends and family members [[5|<<do>>]].",
+   "가까운 미래에, 스마트 가상 비서는 여러분에 대해 여러분의 가장 가까운 친구나 가족이 아는 것보다 더 많이 알게 될 것이다."],
+  ["Can you imagine how that might change our lives?",
+   "그것이 우리의 삶을 어떻게 변화시킬지 상상할 수 있는가?"],
+  ["These kinds of changes are exactly why it is so important to [[6|recognize]] the implications that new technologies will have for our world.",
+   "왜 이러한 종류의 변화는 정확히 새로운 기술들이 우리 세계에 미칠 영향을 인식하는 것이 아주 중요한가에 대한 이유이다."]
+ ],
+ "foot": [],
+ "summary": {
+  "gist": "AI의 핵심은 기계가 스스로 학습하고 개선한다는 점이며, 이것이 가져올 큰 변화 때문에 신기술이 세상에 미칠 영향을 인식하는 것이 중요하다.",
+  "flow": [
+   ["1~2", "AI 기계가 실제로 할 수 있는 일은 상상 이상으로 놀랍다."],
+   ["3~4", "AI의 핵심 특징은 프로그래밍 없이 스스로 학습하는 것 — 미래의 컴퓨터는 스스로 배우고 개선한다."],
+   ["5~7", "가상 비서가 가족보다 나를 더 잘 알게 될 만큼 큰 변화가 온다. 그래서 신기술의 영향을 인식하는 것이 중요하다."]
+  ]
+ },
+ "done": "④ <span class='en'>are</span> → <span class='en'>do</span> : 앞의 일반동사 know를 대신하는 대동사이므로 do로 고친다.",
+ "points": [
+  {"kind":"어법","s":1,"target":"powered",
+   "form":"the things machines [ {powered} / powering ] by artificial intelligence can do",
+   "why":"machines는 인공 지능에 의해 ‘구동되는’ 대상이므로 과거분사. 뒤의 by artificial intelligence도 수동의 단서."},
+  {"kind":"어법","s":2,"target":"would be",
+   "form":"if you were to consider all the tasks ..., it [ {would} / will ] be quite mind-blowing",
+   "why":"if + 주어 + were to + 동사원형(가정법 미래)이면 주절에는 would + 동사원형이 온다."},
+  {"kind":"어법","s":3,"target":"is",
+   "form":"One of the key features of artificial intelligence [ {is} / are ] that ...",
+   "why":"주어의 핵심은 One(하나)이므로 단수 동사 is. features에 이끌려 are를 고르지 않도록 주의. (기출 ②)"},
+  {"kind":"어법","s":4,"target":"those",
+   "form":"between computers of the future and [ {those} / that ] of the past",
+   "why":"앞의 복수 명사 computers를 반복하지 않고 받는 대명사이므로 those. 단수 명사였다면 that. (기출 ③)"},
+  {"kind":"어법","s":5,"target":"do",
+   "form":"will know more about you than your closest friends and family members [ {do} / are ]",
+   "why":"앞의 일반동사 know를 대신하는 대동사이므로 do. be동사 are는 쓸 수 없다. (기출 ④ 정답)"},
+  {"kind":"어휘","s":7,"target":"recognize",
+   "form":"why it is so important to [ {recognize} / overlook ] the implications",
+   "why":"앞에서 말한 변화가 매우 크기 때문에 신기술의 영향을 ‘인식하는’ 것이 중요하다는 결론. overlook(간과하다)은 정반대."}
+ ]
+}
