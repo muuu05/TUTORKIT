@@ -82,3 +82,18 @@ def test_vocab_renders():
     r = render_test(prepared(t))
     assert layout(r, "vocab") == []
     assert r.pages >= 2
+
+
+def test_report_pdf_is_grayscale(tmp_path, original, examples):
+    from tutorkit import bank as B
+    from tutorkit import report as R
+
+    qset = build_set([original.passage], ["grammar", "grammar-abc", "order"], seed=2, name="리포트")
+    sid, _, _ = B.save_set(qset, tmp_path, "2026-10-01")
+    banked = B.load_set(tmp_path, sid)
+    B.record(tmp_path, "학생A", banked, [1, 2, 3], "2026-10-01")
+    con = B.open_index(tmp_path)
+    rep = R.build_report(con, "학생A")
+    r = R.render_pdf(rep, R.recommend(con, "학생A", examples))
+    assert layout(r, "report") == []
+    assert "학생A" in r.html and "다음 수업 제안" in r.html

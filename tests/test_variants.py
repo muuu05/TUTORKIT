@@ -16,9 +16,12 @@ def full_set(original):
     return build_set([original.passage], list(GENERATORS), seed=7, name="t")
 
 
-def test_all_types_from_original(full_set):
-    assert [q.vtype for q in full_set.questions] == list(GENERATORS)
+def test_all_types_from_original(full_set, original):
+    vtypes = [q.vtype for q in full_set.questions]
+    assert list(dict.fromkeys(vtypes)) == list(GENERATORS)          # 유형 순서 그대로
+    assert vtypes.count("mc") == len(original.passage.variants.mc)   # 작성형은 작성한 개수만큼
     assert full_set.skipped == []
+    assert len({q.qid for q in full_set.questions}) == len(full_set.questions)
 
 
 def test_questions_pass_variant_rules(full_set):
@@ -44,7 +47,7 @@ def test_grammar_underline_has_exactly_one_wrong(full_set, original):
     p = original.passage
     uls = [r for para in q.body for r in para.runs if r.kind == "ul"]
     assert [r.label for r in uls] == list(CIRCLED)
-    rights = [pt.split(":", 1)[1] for pt in q.meta["points"]]
+    rights = [pt["right"] for pt in q.meta["points"]]
     changed = [i for i, (r, right) in enumerate(zip(uls, rights, strict=True)) if r.text != right]
     assert changed == [q.answer]
     wrong_options = {w for pt in p.all_points() if pt.options for w in pt.options.wrongs}
@@ -53,7 +56,7 @@ def test_grammar_underline_has_exactly_one_wrong(full_set, original):
 
 def test_abc_answer_row_is_all_right_options(full_set, original):
     q = _q(full_set, "grammar-abc")
-    rights = [pt.split(":", 1)[1] for pt in q.meta["points"]]
+    rights = [pt["right"] for pt in q.meta["points"]]
     assert q.combos[q.answer] == rights
     assert sum(row == rights for row in q.combos) == 1
 

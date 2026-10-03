@@ -5,8 +5,9 @@
 {%- if r.kind == "text" %}{{ r.text }}
 {%- elif r.kind == "ul" %}<span class="ul"><span class="lb">{{ r.label }}</span><u>{{ r.text }}</u></span>
 {%- elif r.kind == "box" %}<span class="box"><span class="nb"><span class="lb">{{ r.label }}</span><span class="br">[</span>&nbsp;{{ r.options[0] }}</span> <span class="sl">/</span> <span class="nb">{{ r.options[1] }}&nbsp;<span class="br">]</span></span></span>
-{%- elif r.kind == "blank" %}<span class="blank"></span>
+{%- elif r.kind == "blank" %}{% if r.label %}<span class="blbl">{{ r.label }}</span>{% endif %}<span class="blank"{% if r.width %} style="width:{{ r.width }}mm"{% endif %}></span>
 {%- elif r.kind == "slot" %}<span class="slot">( {{ r.label }} )</span>
+{%- elif r.kind == "num" %}<span class="num"><span class="lb">{{ r.label }}</span>{{ r.text }}</span>
 {%- endif -%}
 {%- endfor -%}
 {%- endmacro -%}
@@ -15,11 +16,13 @@
 {%- if q.choice_style == "inline" -%}
 <div class="choices inline" id="q{{ i }}-end">{% for c in q.choices %}<span class="c">{{ c }}</span>{% endfor %}</div>
 {%- elif q.choice_style == "text" -%}
-<div class="choices text" id="q{{ i }}-end">{% for c in q.choices %}<div class="c"><span class="cn">{{ circled[loop.index0] }}</span>{{ c | rich }}</div>{% endfor %}</div>
+<div class="choices text" id="q{{ i }}-end">{% for c in q.choices %}<div class="c{{ ' ko' if c is hangul }}"><span class="cn">{{ circled[loop.index0] }}</span>{{ c | rich }}</div>{% endfor %}</div>
 {%- elif q.choice_style == "combo" -%}
 <table class="choices combo" id="q{{ i }}-end"><tr><th></th>{% for h in q.combo_header %}<th>{{ h }}</th>{% endfor %}</tr>
 {%- for row in q.combos %}<tr><td class="cn">{{ circled[loop.index0] }}</td>{% for v in row %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor -%}
 </table>
+{%- elif q.vtype == "arrange" -%}
+<div class="write" id="q{{ i }}-end">{% for k in range(q.write_rows) %}<div class="row"><span class="n">{{ "(가)" if loop.first }}</span><span class="line"></span></div>{% endfor %}</div>
 {%- else -%}
 <div class="write" id="q{{ i }}-end">{% for k in range(q.write_rows) %}<div class="row"><span class="n">({{ k + 1 }})</span><span class="line"></span><span class="arrow">→</span><span class="line"></span></div>{% endfor %}</div>
 {%- endif -%}
@@ -32,6 +35,7 @@
 {%- if q.given %}<div class="given">{% for p in q.given %}{{ runs(p.runs) }}{% endfor %}</div>{% endif %}
 <div class="vbody">{% for p in q.body %}<p{% if p.label %} class="chunk"{% endif %}>{% if p.label %}<span class="pl">{{ p.label }}</span>{% endif %}{{ runs(p.runs) }}</p>{% endfor %}</div>
 {%- if q.foot %}<div class="vfoot">{% for f in q.foot %}{{ f | rich }}{% if not loop.last %}<br/>{% endif %}{% endfor %}</div>{% endif %}
+{%- if q.after %}{% if q.vtype == "summary" %}<div class="arrow">↓</div>{% endif %}<div class="after">{% for p in q.after %}<div class="ap">{% if p.label %}<span class="al">{{ p.label }}</span>{% endif %}{{ runs(p.runs) }}</div>{% endfor %}</div>{% endif %}
 {{ choices(q, i) }}
 </section>
 {%- endmacro -%}

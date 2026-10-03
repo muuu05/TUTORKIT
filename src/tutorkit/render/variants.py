@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+import re
+
 from markupsafe import Markup, escape
 
 from .. import markup
@@ -25,9 +27,13 @@ def stem(s: str) -> Markup:
     return Markup("".join(out))
 
 
+_HANGUL = re.compile(r"[가-힣]")
+
+
 def html(qset: QuestionSet, teacher: bool, per_page: int = 1, trial: bool = False) -> str:
     e = env()
     e.filters.setdefault("stem", stem)
+    e.tests.setdefault("hangul", lambda s: bool(_HANGUL.search(s or "")))
     return e.get_template("variants.html.j2").render(
         qset=qset, teacher=teacher, per_page=per_page, trial=trial, circled=CIRCLED,
         sources=len({q.source for q in qset.questions}))

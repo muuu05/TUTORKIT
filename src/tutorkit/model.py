@@ -94,6 +94,8 @@ class Point(_Strict):
     target: str = Field(description="문장 속 표현 (번호표 [[n|표현]]의 표현과 같게)")
     form: str = Field(description="출제 형태: '… [ {정답} / 오답 ] …'")
     why: str = Field(description="근거")
+    tags: list[str] = Field(default_factory=list,
+                            description="어법 영역 태그 (예: 수일치, 관계사). 비우면 근거 문장으로 자동 추정")
 
     @property
     def options(self) -> FormOptions | None:
@@ -126,11 +128,51 @@ class InsertSpec(_Strict):
     s: int = Field(ge=2)
 
 
+MCKind = Literal["주제", "제목", "요지", "주장", "일치", "불일치"]
+
+
+class MCSpec(_Strict):
+    """작성형 객관식 — 주제·제목·요지·주장·내용 일치/불일치. choices[answer]가 정답."""
+
+    kind: MCKind
+    choices: list[str] = Field(min_length=5, max_length=5)
+    answer: int = Field(default=0, ge=0, le=4)
+    why: str = ""
+
+
+class SummarySpec(_Strict):
+    """요약문 완성 — sentence에 (A)와 (B)를 그대로 쓴다."""
+
+    sentence: str
+    answer: tuple[str, str]
+    distractors: list[tuple[str, str]] = Field(min_length=4, max_length=4)
+    why: str = ""
+
+
+class IrrelevantSpec(_Strict):
+    """무관한 문장 — after번 문장 뒤에 끼울, 흐름과 관계없는 문장."""
+
+    after: int = Field(ge=1)
+    sentence: str
+    why: str = ""
+
+
+class ArrangeSpec(_Strict):
+    """서술형 배열 영작 — s번 문장을 단어 배열 문제로 (ko를 비우면 그 문장의 해석을 쓴다)."""
+
+    s: int = Field(ge=1)
+    ko: str = ""
+
+
 class VariantData(_Strict):
     extra_points: list[Point] = Field(default_factory=list, description="변형 전용 포인트 (03에 표시 안 함)")
     blank: list[BlankSpec] = Field(default_factory=list)
     order: OrderSpec | None = None
     insert: InsertSpec | None = None
+    mc: list[MCSpec] = Field(default_factory=list)
+    summary: SummarySpec | None = None
+    irrelevant: IrrelevantSpec | None = None
+    arrange: list[ArrangeSpec] = Field(default_factory=list)
 
 
 class Passage(_Strict):

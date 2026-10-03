@@ -1,0 +1,71 @@
+{#- 학습 리포트 (교사용) — 판단 근거를 보여 주고, 결정은 선생님이 한다. -#}
+{%- macro bars(rows, threshold) -%}
+{%- if rows -%}
+<div class="bars">
+{%- for row in rows %}
+{%- set weak = row.total >= min_count and row.rate < threshold %}
+<div class="bar{{ ' weak' if weak }}"><div class="lab">{{ row.label }}{% if weak %}<span class="flag">약함</span>{% endif %}</div>
+<div class="plot"><div class="area"><div class="fill" style="width: {{ [row.pct, 1] | max }}%"></div><div class="ref" style="left: {{ (threshold * 100) | round | int }}%"></div></div></div>
+<div class="val">{{ row.score }} · {{ row.pct }}%</div></div>
+{%- endfor %}
+</div>
+<div class="legend">세로선: 기준 {{ (threshold * 100) | round | int }}% · 진한 막대와 '약함': 기준 미달(표본 {{ min_count }}개 이상)</div>
+{%- else -%}
+<div class="empty">아직 기록이 없습니다.</div>
+{%- endif -%}
+{%- endmacro -%}
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>{{ r.student }} 학습 리포트</title></head><body>
+<div class="runfoot">{{ r.student }} 학습 리포트 · {{ made }}</div>
+<div class="dochead"><div class="l"><div class="meta"><b>학습 리포트</b> &nbsp;·&nbsp; {{ r.period }} &nbsp;·&nbsp; 응시 {{ r.sessions | length }}회</div><h1>{{ r.student }}</h1></div><div class="r"><span class="badge tch">교사용</span></div></div>
+
+{%- set wt = r.weakest(r.by_type) %}{% set wg = r.weakest(r.by_tag) %}
+<div class="kpis">
+<div class="kpi"><div class="k">푼 문항</div><div class="v">{{ r.answered }}</div><div class="d">응시 {{ r.sessions | length }}회</div></div>
+<div class="kpi"><div class="k">정답률</div><div class="v">{{ (r.rate * 100) | round | int }}%</div><div class="d">서술형은 부분 점수 반영</div></div>
+<div class="kpi"><div class="k">가장 약한 유형</div><div class="v sm">{{ wt.label if wt else "—" }}</div><div class="d">{{ (wt.score ~ " · " ~ wt.pct ~ "%") if wt else "표본 부족" }}</div></div>
+<div class="kpi"><div class="k">가장 약한 영역</div><div class="v sm">{{ wg.label if wg else "—" }}</div><div class="d">{{ (wg.score ~ " · " ~ wg.pct ~ "%") if wg else "표본 부족" }}</div></div>
+</div>
+
+<section class="blk"><div class="sec"><span class="n">01</span>유형별 정답률<span class="sub">낮은 순</span></div>
+{{ bars(r.by_type, weak_type) }}
+</section>
+
+<section class="blk"><div class="sec"><span class="n">02</span>어법 · 어휘 영역별<span class="sub">포인트 단위{{ " · 일부 자동 분류" if r.auto_tags }}</span></div>
+{{ bars(r.by_tag, weak_tag) }}
+</section>
+
+<section class="blk"><div class="sec"><span class="n">03</span>놓친 포인트<span class="sub">최근 순 · 다음 수업 복습 후보</span></div>
+{%- if r.misses %}
+<table class="t miss"><colgroup><col style="width:11mm"><col style="width:27mm"><col style="width:24mm"><col style="width:21mm"><col style="width:14mm"><col></colgroup>
+<tr><th>날짜</th><th>지문</th><th>표현</th><th>영역</th><th>구분</th><th>근거</th></tr>
+{%- for m in r.misses[:12] %}
+<tr><td class="num">{{ m.date[5:] }}</td><td>{{ m.source }}<br/>{{ m.s }}번 문장</td><td class="en">{{ m.right }}</td><td>{{ m.tags | join(" · ") }}</td>
+<td><span class="kind {{ m.outcome }}">{{ "놓침" if m.outcome == "missed" else "헷갈림" }}</span></td><td class="why">{{ m.why | rich }}</td></tr>
+{%- endfor %}
+</table>
+<div class="legend">놓침: 틀린 곳을 찾지 못함 · 헷갈림: 맞는 곳을 틀렸다고 고름</div>
+{%- else %}<div class="empty">놓친 포인트가 없습니다.</div>{% endif %}
+</section>
+
+<section class="blk"><div class="sec"><span class="n">04</span>응시 기록</div>
+<table class="t"><tr><th>날짜</th><th>세트</th><th style="text-align:right">점수</th><th style="text-align:right">정답률</th></tr>
+{%- for s in r.sessions %}
+<tr><td class="num" style="text-align:left">{{ s.date }}</td><td>{{ s.name }}</td><td class="num">{{ "%g" | format(s.correct | round(1)) }}/{{ s.total }}</td><td class="num">{{ s.pct }}%</td></tr>
+{%- endfor %}
+</table>
+</section>
+
+{%- if sug %}
+<section class="blk"><div class="sec"><span class="n">05</span>다음 수업 제안<span class="sub">결정은 선생님이</span></div>
+<div class="sug">
+{%- if sug.weak_types %}<div>약한 유형 — {% for x in sug.weak_types %}{{ x.label }} {{ x.pct }}%{{ ", " if not loop.last }}{% endfor %}</div>{% endif %}
+{%- if sug.weak_tags %}<div>약한 영역 — {% for x in sug.weak_tags %}{{ x.label }} {{ x.pct }}%{{ ", " if not loop.last }}{% endfor %}</div>{% endif %}
+{%- if sug.note %}<div>{{ sug.note }}</div>{% endif %}
+<div>유형 — {{ sug.types | join(", ") }}</div>
+{%- for L, reasons in sug.passages %}<div>지문 — {{ L.passage.ref }} 「{{ L.passage.title }}」 ({{ reasons | join("; ") }})</div>{% endfor %}
+{%- if sug.passages %}<div class="cmd">{{ sug.command(r.student) }}</div>{% endif %}
+</div>
+</section>
+{%- endif %}
+</body></html>

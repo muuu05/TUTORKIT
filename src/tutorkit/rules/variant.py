@@ -63,6 +63,8 @@ _EXPECT = {
     "vocab-abc": ("box", 3, ("(A)", "(B)", "(C)")),
     "blank": ("blank", 1, None),
     "insert": ("slot", 5, CIRCLED),
+    "irrelevant": ("num", 5, CIRCLED),
+    "arrange": ("blank", 1, ("(가)",)),
 }
 
 
@@ -82,6 +84,14 @@ def marks_match(q, ctx):
             yield Finding("주어진 글 1개 + (A)(B)(C) 세 덩어리가 아님")
     if q.vtype == "insert" and len(q.given) != 1:
         yield Finding("주어진 문장이 없음")
+    if q.vtype == "summary":
+        labels = [r.label for p in q.after for r in p.runs if r.kind == "blank"]
+        if labels != ["(A)", "(B)"] or q.combo_header != ["(A)", "(B)"]:
+            yield Finding(f"요약문 빈칸 {labels} — (A)(B) 두 개여야 함")
+    if q.vtype == "arrange":
+        words = [r.text for p in q.after if p.label == "단어" for r in p.runs]
+        if not words:
+            yield Finding("배열할 단어가 없음")
 
 
 @rule("V505", "자동 추정한 부분은 선생님 확인 필요 (★)", severity=W, scope=Q,

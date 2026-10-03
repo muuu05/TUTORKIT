@@ -10,7 +10,7 @@ import random
 
 from ..model import Passage
 from .generators import GENERATORS, NotApplicable
-from .model import Question, QuestionSet, Skipped
+from .model import Question, QuestionSet, Skipped, question_id
 
 __all__ = ["GENERATORS", "AnswerPlanner", "NotApplicable", "Question", "QuestionSet", "build_set"]
 
@@ -53,6 +53,7 @@ def build_set(passages: list[Passage], types: list[str], seed: int = 1, name: st
                 if q.answer is not None:
                     planner.commit(q.answer)
                 q.meta = {"generator": t, "seed": seed, **q.meta}
+                q.qid = question_id(q)
                 questions.append(q)
     for i, q in enumerate(questions, 1):
         q.no = i

@@ -48,3 +48,27 @@ def test_variant_command_writes_outputs(tmp_path):
         assert (tmp_path / f).exists(), f
     data = json.loads((tmp_path / "샘플_questions.json").read_text(encoding="utf-8"))
     assert [q["vtype"] for q in data["questions"]] == ["grammar", "order", "blank"]
+
+
+@pytest.mark.slow
+def test_bank_record_report_flow(tmp_path):
+    data = tmp_path / "data"
+    r = runner.invoke(app, ["variant", str(ORIGINAL), "-o", str(tmp_path / "out"), "--name", "흐름",
+                            "--types", "grammar,order", "--seed", "3", "--bank", "--data", str(data),
+                            "--date", "2026-10-01"])
+    assert r.exit_code == 0, r.output
+    assert "문항 은행 저장: 2026-10-01_흐름_s3" in r.output
+    r = runner.invoke(app, ["record", "학생A", "2026-10-01_흐름_s3", "①②", "--data", str(data), "--date", "2026-10-01"])
+    assert r.exit_code == 0, r.output
+    assert "학생A · 2026-10-01_흐름_s3:" in r.output
+    r = runner.invoke(app, ["record", "학생A", "2026-10-01_흐름_s3", "①", "--data", str(data)])
+    assert r.exit_code == 1 and "응답 1개" in r.output
+    pdf = tmp_path / "out" / "리포트.pdf"
+    r = runner.invoke(app, ["report", "학생A", "--data", str(data), "--pdf", str(pdf),
+                            "--pool", str(EXAMPLES / "naesin")])
+    assert r.exit_code == 0, r.output
+    assert pdf.exists() and "응시 1회" in r.output
+    r = runner.invoke(app, ["recommend", "학생A", "--pool", str(EXAMPLES / "naesin"), "--data", str(data)])
+    assert r.exit_code == 0 and "tutorkit variant" in r.output
+    r = runner.invoke(app, ["bank", "stats", "--data", str(data)])
+    assert "세트 1 · 문항 2 · 학생 1 · 응시 1" in r.output

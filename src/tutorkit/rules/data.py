@@ -243,6 +243,31 @@ def variant_data(L, ctx):
     for i, pt in enumerate(v.extra_points, 1):
         if not 1 <= pt.s <= n:
             yield Finding(f"extra_points[{i}] 문장 번호 {pt.s}가 범위 밖")
+    for i, m in enumerate(v.mc):
+        if len({c.strip().lower() for c in m.choices}) != 5:
+            yield Finding(f"mc[{i}] ({m.kind}) 선지 중복")
+    if v.summary:
+        sm = v.summary
+        if sm.sentence.count("(A)") != 1 or sm.sentence.count("(B)") != 1:
+            yield Finding("summary.sentence에 (A)와 (B)가 한 번씩 있어야 함")
+        pairs = [tuple(x.strip().lower() for x in pr) for pr in [sm.answer, *sm.distractors]]
+        if len(set(pairs)) != 5:
+            yield Finding("summary 선지 쌍이 겹침 (정답 쌍과 같은 오답 쌍 포함)")
+    if v.irrelevant:
+        if not 1 <= v.irrelevant.after <= n:
+            yield Finding(f"irrelevant.after {v.irrelevant.after}가 범위 밖 (1~{n})")
+        if n < 5:
+            yield Finding(f"무관한 문장 문제는 5문장 이상 필요 (지금 {n}문장)")
+    for i, a in enumerate(v.arrange):
+        if not 1 <= a.s <= n:
+            yield Finding(f"arrange[{i}] 문장 번호 {a.s}가 범위 밖")
+            continue
+        try:
+            k = len(p.en_plain(a.s).split())
+        except markup.MarkupError:
+            continue
+        if not 6 <= k <= 20:
+            yield Finding(f"arrange[{i}] {a.s}번 문장 {k}단어 — 6~20단어만")
 
 
 @rule("D120", "같은 지문(시험·번호)이 두 번 들어가지 않음", severity=W, scope=Scope.PASSAGES)

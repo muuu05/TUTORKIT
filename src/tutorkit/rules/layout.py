@@ -23,7 +23,7 @@ MIN_PASSAGE_LINE_HEIGHT = 1.8
 # 지문을 감싸는 요소 (테두리 박스 금지 대상) — 문서 종류별
 PASSAGE_CONTAINERS = {
     "naesin": ("psg", "block", "full"),
-    "variants": ("q", "vbody", "vpsg", "given", "chunk"),
+    "variants": ("q", "vbody", "vpsg", "given", "chunk", "after"),
 }
 PASSAGE_TEXT = {"naesin": ("full",), "variants": ("vbody",)}
 

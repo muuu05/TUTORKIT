@@ -134,7 +134,10 @@ def variant(data: list[str] = typer.Argument(..., help="지문 파일·폴더·g
             trial: bool = typer.Option(False, help="시범 수업형: 교사용에서 문제 바로 뒤에 풀이"),
             profile: str = typer.Option("personal"),
             ignore: str = typer.Option(""),
-            force: bool = typer.Option(False)):
+            force: bool = typer.Option(False),
+            bank: bool = typer.Option(False, "--bank", help="수업에 쓸 세트면 문항 은행(data/sets)에 저장"),
+            data_dir: Path = typer.Option(Path("data"), "--data", help="문항 은행·학생 기록 폴더"),
+            date: str = typer.Option("", help="수업 날짜 YYYY-MM-DD (기본: 오늘)")):
     """변형 문제 — 학생용(문제)·교사용(문제+정답·해설) PDF와 문항 JSON."""
     from .render.variants import render_set
     from .variants import build_set
@@ -171,7 +174,153 @@ def variant(data: list[str] = typer.Argument(..., help="지문 파일·폴더·g
     _echo(qrep.format("문항·레이아웃 검사"))
     rep.extend(qrep.violations)
     _save_report(rep, out, name)
+    if bank and rep.ok:
+        from . import bank as B
+
+        set_id, path, created = B.save_set(qset, data_dir, date or None)
+        state = "저장" if created else "이미 있음"
+        _echo(f"문항 은행 {state}: {set_id}  → 기록: tutorkit record 학생 {set_id} \"응답\"")
+    elif bank:
+        _echo("검사 오류가 있어 문항 은행에 저장하지 않았습니다.")
     raise typer.Exit(0 if rep.ok else 1)
+
+
+# ---------------------------------------------------------------------------
+# 문항 은행 · 학생 기록 · 리포트
+# ---------------------------------------------------------------------------
+bank_app = typer.Typer(no_args_is_help=True, rich_markup_mode=None,
+                       help="문항 은행 — 수업에 쓴 세트를 data/sets에 쌓는다")
+app.add_typer(bank_app, name="bank")
+DATA_OPT = typer.Option(Path("data"), "--data", help="문항 은행·학생 기록 폴더")
+
+
+def _bank_error(e: Exception) -> typer.Exit:
+    _echo(f"✗ {e}")
+    return typer.Exit(1)
+
+
+@bank_app.command("add")
+def bank_add(questions: Path = typer.Argument(..., help="variant가 만든 이름_questions.json"),
+             data: Path = DATA_OPT,
+             date: str = typer.Option("", help="수업 날짜 YYYY-MM-DD (기본: 오늘)")):
+    """문항 세트를 은행에 저장 (같은 내용이면 다시 저장하지 않음)."""
+    from . import bank as B
+    from .variants.model import QuestionSet
+
+    qset = QuestionSet.model_validate_json(questions.read_text(encoding="utf-8"))
+    set_id, path, created = B.save_set(qset, data, date or None)
+    _echo(f"{'저장' if created else '이미 있음'}: {set_id} ({len(qset.questions)}문항) → {path}")
+
+
+@bank_app.command("list")
+def bank_list(data: Path = DATA_OPT):
+    """은행에 있는 세트."""
+    from . import bank as B
+
+    sets = B.list_sets(data)
+    if not sets:
+        _echo("은행이 비어 있습니다. variant --bank 또는 bank add로 저장하세요.")
+    for qs in sets:
+        kinds = sorted({q.type_label for q in qs.questions})
+        _echo(f"{qs.set_id}  {len(qs.questions)}문항  {', '.join(kinds)}")
+
+
+@bank_app.command("stats")
+def bank_stats(data: Path = DATA_OPT):
+    """세트·문항·학생·응시 수와 유형별 문항 수."""
+    from . import bank as B
+
+    con = B.open_index(data)
+    n = {t: con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("sets", "questions", "attempts")}
+    _echo(f"세트 {n['sets']} · 문항 {n['questions']} · 학생 {len(B.students(con))} · 응시 {n['attempts']}")
+    for label, c in con.execute("SELECT type_label, COUNT(*) FROM questions GROUP BY type_label ORDER BY 2 DESC"):
+        _echo(f"  {label:<14} {c}")
+
+
+@bank_app.command("rebuild")
+def bank_rebuild(data: Path = DATA_OPT):
+    """색인(data/.index.sqlite)을 원본 파일에서 다시 만든다."""
+    from . import bank as B
+
+    B.rebuild(data)
+    _echo(f"색인을 다시 만들었습니다 → {data / B.INDEX_NAME}")
+
+
+@app.command()
+def record(student: str = typer.Argument(..., help="학생 별칭 (실명 대신 별칭 권장)"),
+           set_ref: str = typer.Argument(..., help="세트 ID (bank list) 또는 이름_questions.json 경로"),
+           responses: str = typer.Argument(..., help='학생 답: "③①④②" 또는 "3 1 4 2/3" (서술형 점수/만점, 무응답 -)'),
+           data: Path = DATA_OPT,
+           date: str = typer.Option("", help="푼 날짜 YYYY-MM-DD (기본: 오늘)")):
+    """학생 답을 기록하고 바로 채점한다."""
+    from . import bank as B
+    from .variants.model import CIRCLED, QuestionSet
+
+    try:
+        if set_ref.endswith(".json") and Path(set_ref).exists():
+            qset = QuestionSet.model_validate_json(Path(set_ref).read_text(encoding="utf-8"))
+            set_id, _, _ = B.save_set(qset, data, date or None)
+            qset = B.load_set(data, set_id)
+        else:
+            qset = B.load_set(data, set_ref)
+        resp = B.parse_responses(responses, qset)
+        path = B.record(data, student, qset, resp, date or None)
+    except B.BankError as e:
+        raise _bank_error(e) from e
+    graded = B.grade(qset, resp)
+    total = sum(g.correct or 0 for g in graded)
+    wrong = []
+    for q, r, g in zip(qset.questions, resp, graded, strict=True):
+        if g.correct is not None and g.correct < 1:
+            if q.choice_style == "write":
+                wrong.append(f"{q.no}번 {r[0]:g}/{r[1]:g}" if isinstance(r, list) else f"{q.no}번 무응답")
+            else:
+                mine = CIRCLED[r - 1] if r else "무응답"
+                wrong.append(f"{q.no}번({mine}→{CIRCLED[q.answer]})")
+    from .report import num
+
+    _echo(f"{student} · {qset.set_id}: {num(total)}/{len(graded)} ({round(total / len(graded) * 100)}%)")
+    if wrong:
+        _echo("  틀린 문항: " + ", ".join(wrong))
+    _echo(f"  기록 → {path}")
+
+
+@app.command()
+def report(student: str = typer.Argument(...),
+           data: Path = DATA_OPT,
+           since: str = typer.Option("", help="이 날짜 이후만 (YYYY-MM-DD)"),
+           pdf: Path = typer.Option(None, "--pdf", help="교사용 PDF 리포트 저장 경로"),
+           pool: list[str] = typer.Option(None, "--pool", help="다음 수업 제안에 쓸 지문 폴더·파일 (PDF에 포함)")):
+    """학생 리포트 — 유형·어법 영역별 정답률, 놓친 포인트, 응시 기록."""
+    from . import bank as B
+    from . import report as R
+
+    con = B.open_index(data)
+    rep = R.build_report(con, B.safe_student(student), since or None)
+    _echo(R.format_text(rep))
+    if pdf:
+        sug = R.recommend(con, B.safe_student(student), _load(pool), since=since or None) if pool else None
+        r = R.render_pdf(rep, sug)
+        r.pdf = r.document.write_pdf()
+        vs = run(Scope.DOCUMENT, r, Context(doc_kind="report"), where="리포트")
+        if vs:
+            _echo(Report(vs).format("리포트 검사"))
+        _echo(f"PDF → {r.write(pdf)}")
+
+
+@app.command()
+def recommend(student: str = typer.Argument(...),
+              pool: list[str] = typer.Option(..., "--pool", help="후보 지문 폴더·파일"),
+              data: Path = DATA_OPT,
+              n: int = typer.Option(3, help="지문 수"),
+              since: str = typer.Option("", help="이 날짜 이후 기록만 반영")):
+    """다음 수업 제안 — 약한 유형·영역 + 아직 안 푼 지문, 실행할 명령까지 (결정은 선생님이)."""
+    from . import bank as B
+    from . import report as R
+
+    con = B.open_index(data)
+    sug = R.recommend(con, B.safe_student(student), _load(pool), n, since or None)
+    _echo(R.format_suggestion(sug, student))
 
 
 @app.command()
