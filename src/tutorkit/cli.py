@@ -249,7 +249,7 @@ def bank_rebuild(data: Path = DATA_OPT):
 @app.command()
 def record(student: str = typer.Argument(..., help="학생 별칭 (실명 대신 별칭 권장)"),
            set_ref: str = typer.Argument(..., help="세트 ID (bank list) 또는 이름_questions.json 경로"),
-           responses: str = typer.Argument(..., help='학생 답: "③①④②" 또는 "3 1 4 2/3" (서술형 점수/만점, 무응답 -)'),
+           responses: str = typer.Argument(..., help='학생 답: "③①④ 2/3 ⑤" (서술형은 점수/만점을 띄어서, 무응답 -)'),
            data: Path = DATA_OPT,
            date: str = typer.Option("", help="푼 날짜 YYYY-MM-DD (기본: 오늘)")):
     """학생 답을 기록하고 바로 채점한다."""

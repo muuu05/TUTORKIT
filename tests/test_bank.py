@@ -118,3 +118,11 @@ def test_student_alias_is_sanitized():
     assert B.safe_student("학생 A/1") == "학생-A-1"
     with pytest.raises(B.BankError):
         B.safe_student("///")
+
+
+def test_parse_mixed_compact_and_written(original):
+    qs = build_set([original.passage], ["grammar", "order", "grammar-fix", "insert"], seed=1, name="x")
+    assert B.parse_responses("③① 2/3 ④", qs) == [3, 1, [2.0, 3.0], 4]
+    with pytest.raises(B.BankError) as e:
+        B.parse_responses("③① 2/3 ④a", qs)
+    assert "'④a'" in str(e.value)

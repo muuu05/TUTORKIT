@@ -10,12 +10,16 @@
                          ▼                               ▼                      ▼
                   내신 대비 자료 PDF               변형 문제 PDF + 문항 JSON    어휘 시험지 PDF
                   (학생용 · 교사용)                (학생용 · 교사용)
+                                                         │ --bank
+                                                         ▼
+                                  문항 은행 → 학생 답 기록 → 리포트 → 다음 수업 제안
 ```
 
 | 명령 | 결과물 |
 |---|---|
 | `tutorkit naesin` | 내신 대비 지문 분석 자료 — 01 완성 지문 + 핵심 정리 / 02 문장별 원문·해석 / 03 어법·어휘 출제 포인트 |
-| `tutorkit variant` | 변형 문제 — 어법·어휘(밑줄·네모), 글의 순서, 문장 삽입, 빈칸, 서술형 어법 고치기 |
+| `tutorkit variant` | 변형 문제 12유형 — 어법·어휘(밑줄·네모), 순서, 삽입, 빈칸, 주제·제목·요지 등, 요약문, 무관한 문장, 서술형(어법 고치기·배열 영작) |
+| `tutorkit record` · `report` · `recommend` | 학생 답 기록 → 자동 채점 → 유형·어법 영역별 리포트(PDF) → 다음 수업 제안 |
 | `tutorkit vocab` | 어휘 시험지 — 빈칸형·동의어형 + 교사용 정답 쪽 |
 | `tutorkit check` | 데이터 규칙 검사만 (PDF 없음) |
 | `tutorkit extract` | 기출 문제지(2단)·해설지(3단) PDF에서 문항 원문·[해석]·정답표 추출 |
@@ -58,6 +62,11 @@ tutorkit vocab examples/vocab/day29-39_t1.json -o out/vocab_t1.pdf
 # 기출 PDF에서 필요한 문항만 추출 (정답표는 이미지로 눈으로 확정)
 tutorkit extract 문제지.pdf 해설지.pdf --q 21,29,32 --exam "2022.11 고1" -o raw/2211.json --keyimg raw/2211_key.png
 tutorkit naesin data/ -o out --source "raw/*.json"     # 원문 대조(S201)까지
+
+# 문항 은행 · 학생 기록 (자세히: docs/BANK.md)
+tutorkit variant data/2학기/ -o out --name 민지-10월1주 --types grammar-abc,order --seed 1 --bank
+tutorkit record 민지 2026-10-03_민지-10월1주_s1 "③① 2/3"
+tutorkit report 민지 --pdf out/민지_리포트.pdf --pool examples/naesin
 ```
 
 출력 폴더에는 PDF와 함께 `이름_report.json`(규칙 검사 결과), 변형 문제는 `이름_questions.json`(생성 문항 데이터)이 저장됩니다.
@@ -103,29 +112,44 @@ tutorkit naesin data/ -o out --source "raw/*.json"     # 원문 대조(S201)까�
 | `order` | 주어진 글 + (A)(B)(C) 순서 | 문장 4개 이상 (경계 지정 권장) |
 | `insert` | 주어진 문장 + ( ① )~( ⑤ ) | 문장 6개 이상 (뺄 문장 지정 권장) |
 | `blank` | 빈칸 5지선다 | 정답 표현 + 오답 4개 (직접 작성) |
+| `mc` | 주제·제목·요지·주장·내용 일치/불일치 | 선지 5개 (직접 작성) |
+| `summary` | 요약문 완성 (A)(B) | 요약문 + 정답 쌍 + 오답 쌍 4개 (직접 작성) |
+| `irrelevant` | 전체 흐름과 관계없는 문장 | 끼울 위치 + 무관한 문장 (직접 작성) |
 | `grammar-fix` | 서술형: 어법상 틀린 부분 찾아 고치기 | 어법 포인트 2개 이상 |
+| `arrange` | 서술형: 우리말에 맞게 단어 배열 | 6~20단어 문장 (지정 권장) |
 
-## 6. 폴더 구조
+## 6. 문항 은행 · 학생 기록
+
+수업에 쓴 세트를 `--bank`로 저장하고, 수업 후 학생 답을 `record`로 기록하면 바로 채점됩니다.
+`report`는 유형·어법 영역(수일치·관계사 등)별 정답률과 놓친 포인트를 보여 주고(교사용 PDF 포함),
+`recommend`는 약한 유형·영역과 아직 안 푼 지문을 골라 실행할 명령까지 제안합니다. 결정은 선생님이 합니다.
+
+원본은 `data/sets/*.json`(세트)과 `data/records/*.jsonl`(학생 답)이라는 텍스트 파일이고 git으로 관리됩니다.
+조회용 SQLite 색인은 그 파일들에서 자동으로 다시 만듭니다. 자세히: [docs/BANK.md](docs/BANK.md)
+
+## 7. 폴더 구조
 
 ```
 src/tutorkit/
   model.py  markup.py  io.py      데이터 모델 · 마크업 파서 · 읽기/쓰기/v1 변환
   rules/                          규칙 엔진 (data · source · license · layout · variant · vocab)
   render/   templates/            Jinja2 템플릿 + CSS → WeasyPrint
-  variants/                       변형 문제 생성기
+  variants/                       변형 문제 생성기 (12유형)
+  tags.py  bank.py  report.py     어법 영역 태그 · 문항 은행·학생 기록 · 리포트·제안
   extract.py  vocab.py  cli.py
 examples/naesin/                  실제 수업에 쓴 내신 12지문 (2021~2022 고1 학평)
 examples/original/                자작 지문 (저작권 걱정 없는 예시 · 변형 데이터 포함)
 examples/vocab/                   어휘 시험지 7회분 (DAY 29~39)
-docs/                             설계 · 데이터 형식 · 규칙 · 변형 문제 · 로드맵
+data/                             문항 은행·학생 기록 (수업에 쓰면서 쌓임, 비공개 저장소 전제)
+docs/                             설계 · 데이터 형식 · 규칙 · 변형 문제 · 문항 은행 · 로드맵
 tests/                            pytest (빠른 테스트 + 렌더링 테스트)
 ```
 
-## 7. 개발
+## 8. 개발
 
 ```bash
 pytest -m "not slow"        # 빠른 테스트 (약 1초)
-pytest                      # 렌더링 포함 전체 (약 2분)
+pytest                      # 렌더링 포함 전체 (약 2~3분)
 ruff check src tests
 tutorkit rules --md > docs/RULES.md   # 규칙을 바꾸면 문서도 다시 생성 (CI가 확인)
 ```
@@ -133,7 +157,7 @@ tutorkit rules --md > docs/RULES.md   # 규칙을 바꾸면 문서도 다시 생
 GitHub Actions가 push마다 테스트·린트·예시 데이터 검사를 돌립니다. 설계 배경은 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 앞으로의 계획은 [docs/ROADMAP.md](docs/ROADMAP.md)에 있습니다.
 
-## 8. 저작권 메모 (법률 자문 아님)
+## 9. 저작권 · 개인정보 메모 (법률 자문 아님)
 
 - 저작권법 제32조는 시험을 위한 복제를 허용하지만 **영리 목적은 제외**합니다. 기출 문제를 문제집·참고서 등에
   싣는 것은 이 면책에 해당하지 않는다는 것이 정부 법령정보(찾기쉬운 생활법령) 설명입니다.
@@ -141,7 +165,8 @@ GitHub Actions가 push마다 테스트·린트·예시 데이터 검사를 돌�
 - 그래서 이 툴킷은 지문마다 `license`를 둡니다. 기출·교과서 지문(`restricted`)은 **본인 수업용 가공**에만 쓰고,
   판매·공유용은 `--profile distribute`로 빌드해 자작(`original`)·이용 허락(`licensed`) 지문만 통과시킵니다 (규칙 P302).
 - 정식 서비스 전에는 출판사·출제 기관과의 이용 허락과 법률 검토가 필요합니다.
-- **이 저장소는 기출 원문을 담고 있으므로 비공개(private)로 유지합니다.**
+- 학생 기록에는 실명 대신 **별칭**을 씁니다.
+- **이 저장소는 기출 원문과 학생 기록을 담고 있으므로 비공개(private)로 유지합니다.**
 
 ---
-버전 2.0.0.dev0 · [변경 기록](CHANGELOG.md)
+버전 2.0.0.dev1 · [변경 기록](CHANGELOG.md)

@@ -36,6 +36,16 @@ tutorkit은 김병무 선생님의 수능·내신 영어 과외 자료를 만드
 - `blank`: 오답 4개는 정답과 길이·문법 형태를 비슷하게, 그럴듯하지만 근거 문장으로 분명히 배제되게.
 - `order.split`: (A)(B)(C) 경계는 지시어·연결어로 이어지는 단서가 있는 문장에서 자른다. 지정하지 않으면 자동 추정 + V505 경고(★).
 - `insert.s`: 앞뒤에 지시어·대명사·연결어 단서가 있는 문장. 지정하지 않으면 자동 선택 + V505 경고(★).
+- `mc`·`summary`·`irrelevant`는 작성형 — 정답이 하나로 확실해야 하고, 오답마다 '왜 틀렸는지'를 근거 문장 번호로 댈 수 있어야 한다.
+- `arrange.s`: 핵심 구문(관계사·분사구문 등)이 들어 있는 6~20단어 문장.
+- 포인트의 어법 영역이 자동 추정과 다르면 `tags`를 직접 적는다 (리포트의 영역별 정답률이 이것을 쓴다).
+
+## 문항 은행 · 학생 기록 (자세히: docs/BANK.md)
+
+- 수업에 실제로 쓰는 세트만 `--bank`로 저장한다 (시험 삼아 만든 세트는 저장하지 않는다).
+- 수업 후 `tutorkit record 별칭 세트ID "③① 2/3"` — 학생 실명 대신 별칭. 기록 파일은 git에 들어가므로 저장소는 비공개.
+- `data/records/*.jsonl`은 학생이 고른 답만 담는다. 직접 고치지 말고, 잘못 기록했으면 선생님께 확인 후 그 줄만 지운다.
+- 리포트·제안은 판단 근거일 뿐이다. 다음 수업 구성은 선생님이 정한다 (★).
 
 ## 명령
 
@@ -46,6 +56,10 @@ tutorkit variant DATA -o out --name 이름 --types grammar,order,insert --seed 1
 tutorkit vocab TEST.json -o out/x.pdf
 tutorkit extract 문제지.pdf 해설지.pdf --q 21,29 --exam "2022.11 고1" -o raw/x.json --keyimg raw/x_key.png
 tutorkit migrate DATA --write                     # v1 JSON → v2
+tutorkit record 별칭 세트ID "③① 2/3"              # 학생 답 기록 → 채점
+tutorkit report 별칭 --pdf out/리포트.pdf --pool examples/naesin
+tutorkit recommend 별칭 --pool examples/naesin
+tutorkit bank list | stats | rebuild
 tutorkit rules | types | schema | doctor
 ```
 

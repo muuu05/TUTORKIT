@@ -103,11 +103,17 @@ Response = int | None | list   # 선택형 1~5, 무응답 None, 서술형 [점�
 def parse_responses(text: str, qset: QuestionSet) -> list[Response]:
     """'③①④ 2/3' 또는 '3 1 4 2/3' 같은 입력을 문항별 응답으로.
 
-    선택형: 1~5 또는 ①~⑤ · 무응답: - · 서술형: 점수/만점 (예: 2/3).
-    서술형이 섞여 있으면 띄어쓰기나 쉼표로 구분한다.
+    선택형: 1~5 또는 ①~⑤ (붙여 써도 됨) · 무응답: - · 서술형: 점수/만점 (예: 2/3, 앞뒤를 띄어 쓴다).
+    예: "③①④ 2/3 ⑤②①"
     """
-    raw = text.strip()
-    tokens = [t for t in re.split(r"[\s,]+", raw) if t] if re.search(r"[\s,]", raw) else list(raw)
+    tokens: list[str] = []
+    for chunk in (c for c in re.split(r"[\s,]+", text.strip()) if c):
+        if _SCORE.match(chunk):
+            tokens.append(chunk)                 # 서술형 점수는 한 덩어리
+        elif all(ch in _CIRC or ch in "12345" or ch in _BLANK for ch in chunk):
+            tokens += list(chunk)                # '③①④', '314'처럼 붙여 쓴 선택형
+        else:
+            raise BankError(f"'{chunk}'를 읽을 수 없음 — 선택형 1~5·①~⑤, 무응답 -, 서술형 점수/만점")
     qs = qset.questions
     if len(tokens) != len(qs):
         kinds = " ".join("서" if q.choice_style == "write" else "객" for q in qs)
