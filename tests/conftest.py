@@ -1,0 +1,42 @@
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+from tutorkit.io import Loaded, load_passage, load_passages
+
+ROOT = Path(__file__).resolve().parent.parent
+EXAMPLES = ROOT / "examples"
+ORIGINAL = EXAMPLES / "original" / "01_forgetting.json"
+
+
+@pytest.fixture(scope="session")
+def original() -> Loaded:
+    """저작권 문제가 없는 자작 지문 (변형 데이터까지 모두 작성됨)."""
+    return load_passage(ORIGINAL)
+
+
+@pytest.fixture(scope="session")
+def examples() -> list[Loaded]:
+    """실제 수업에 쓴 내신 12지문 (2021~2022 고1 학평)."""
+    return load_passages([str(EXAMPLES / "naesin")])
+
+
+@pytest.fixture()
+def raw_original() -> dict:
+    return json.loads(ORIGINAL.read_text(encoding="utf-8"))
+
+
+@pytest.fixture()
+def make(tmp_path):
+    """dict → 임시 파일 → Loaded (규칙 테스트용으로 데이터를 일부러 망가뜨릴 때)."""
+
+    def _make(data: dict, name: str = "p.json") -> Loaded:
+        path = tmp_path / name
+        path.write_text(json.dumps(copy.deepcopy(data), ensure_ascii=False), encoding="utf-8")
+        return load_passage(path)
+
+    return _make

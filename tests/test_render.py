@@ -1,0 +1,84 @@
+"""렌더링 + 레이아웃 규칙 (느림: WeasyPrint)."""
+
+import pytest
+
+from tutorkit.render import css, naesin, render
+from tutorkit.render.variants import render_set
+from tutorkit.render.vocab import render_test
+from tutorkit.rules import Context, Scope, run
+from tutorkit.variants import GENERATORS, build_set
+
+pytestmark = pytest.mark.slow
+
+# v1.0으로 만든 PDF의 지문별 쪽수 — 디자인이 그대로인지 보는 회귀 기준
+V1_PAGES = [4, 3, 3, 3, 4, 4, 4, 4, 3, 4, 4, 4]
+V1_MODES = ["normal"] * 5 + ["sum02", "normal", "tight"] + ["normal"] * 4
+
+
+def layout(r, kind):
+    r.pdf = r.document.write_pdf()
+    return run(Scope.DOCUMENT, r, Context(doc_kind=kind))
+
+
+@pytest.mark.parametrize("teacher", [False, True])
+def test_naesin_original_passes_layout(original, teacher):
+    item = naesin.fit(original.passage)
+    r = naesin.render_items([item], teacher)
+    assert layout(r, "naesin") == []
+    assert {"p0-start", "p0-s02", "p0-s03", "p0-end"} <= set(r.anchors)
+    if not teacher:
+        assert "class='ok'" not in r.html and "class='sans'" not in r.html
+
+
+def test_naesin_examples_match_v1_layout(examples):
+    items = naesin.autofit([L.passage for L in examples], log=lambda s: None)
+    assert [it.mode for it in items] == V1_MODES
+    r = naesin.render_items(items, teacher=True)
+    starts = [r.anchors[f"p{i}-start"] for i in range(len(items))] + [r.pages]
+    assert [b - a for a, b in zip(starts, starts[1:], strict=False)] == V1_PAGES
+    assert layout(r, "naesin") == []
+
+
+def test_variants_render_and_rules(original):
+    qset = build_set([original.passage], list(GENERATORS), seed=7, name="t")
+    for teacher in (False, True):
+        r = render_set(qset, teacher)
+        assert layout(r, "variants") == [], teacher
+        assert ("class=\"sol" in r.html) == teacher
+    r2 = render_set(qset, teacher=True, per_page=2, trial=True)
+    assert layout(r2, "variants") == []
+
+
+def test_grayscale_rule_catches_color():
+    html = "<html><body><p style='color:#c00'>빨간 글자</p></body></html>"
+    r = render("naesin", "teacher", html, css("naesin.css"), units=[])
+    r.pdf = r.document.write_pdf()
+    assert "L403" in {v.rule for v in run(Scope.DOCUMENT, r, Context(doc_kind="naesin"))}
+
+
+def test_box_and_spacing_rules_catch_css():
+    bad = css("naesin.css")[0] + "\n.full { border: 1pt solid #000; line-height: 1.4; }"
+    r = render("naesin", "teacher", "<html><body></body></html>", [bad], units=[])
+    rules = {v.rule for v in run(Scope.DOCUMENT, r, Context(doc_kind="naesin"))}
+    assert {"L404", "L405"} <= rules
+
+
+def test_answer_marks_on_problem_pages_are_caught(original):
+    qset = build_set([original.passage], ["grammar"], seed=1, name="t")
+    r = render_set(qset, teacher=False)
+    r.html = r.html.replace('<div class="vbody">', '<div class="vbody"><span class="is-answer">③</span>')
+    assert "L406" in {v.rule for v in run(Scope.DOCUMENT, r, Context(doc_kind="variants"))}
+
+
+def test_vocab_renders():
+    import json
+    from pathlib import Path
+
+    from tutorkit.vocab import prepared
+
+    t = json.loads((Path(__file__).parent.parent / "examples/vocab/day29-39_t1.json").read_text(encoding="utf-8"))
+    ctx = Context(doc_kind="vocab")
+    assert run(Scope.VOCAB, t, ctx) == []
+    r = render_test(prepared(t))
+    assert layout(r, "vocab") == []
+    assert r.pages >= 2

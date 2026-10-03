@@ -156,9 +156,10 @@ def catalog_markdown() -> str:
         rules = [r for r in REGISTRY.values() if r.id.startswith(prefix)]
         if not rules:
             continue
-        lines += [f"## {prefix} — {name}", "", "| ID | 규칙 | 심각도 | 근거가 된 원칙 |", "|---|---|---|---|"]
+        lines += [f"## {prefix} — {name}", "", "| ID | 규칙 | 심각도 | 근거 |", "|---|---|---|---|"]
         for r in sorted(rules, key=lambda r: r.id):
-            lines.append(f"| {r.id} | {r.title} | {r.severity.value} | {r.principle or '—'} |")
+            cells = [r.id, r.title, r.severity.value, r.principle or "—"]
+            lines.append("| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |")
         lines.append("")
     return "\n".join(lines)
 
