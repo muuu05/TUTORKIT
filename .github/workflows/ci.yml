@@ -24,7 +24,9 @@ jobs:
             fonts-noto-cjk fonts-noto-cjk-extra fonts-dejavu-core
 
       - name: 설치
-        run: pip install -e ".[dev]"
+        run: |
+          pip install -e ".[dev,video]"
+          python -m playwright install --with-deps chromium
 
       - name: 환경 점검
         run: tutorkit doctor
@@ -35,7 +37,7 @@ jobs:
       - name: 빠른 테스트
         run: pytest -q -m "not slow"
 
-      - name: 렌더링 테스트 (PDF)
+      - name: 렌더링 테스트 (PDF · 영상)
         run: pytest -q -m slow
 
       - name: 예시 데이터 규칙 검사

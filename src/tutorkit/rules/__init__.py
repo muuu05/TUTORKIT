@@ -8,6 +8,7 @@
     L4xx  레이아웃·디자인      (렌더링 결과: HTML·CSS·PDF)
     V5xx  변형 문제            (생성된 문항·문항 세트)
     W6xx  어휘 시험지
+    M7xx  설명 영상            (영상 대본·타임라인·화면 맞춤)
 
 심각도: error — PDF를 만들지 않는다 / warn — 만들되 알린다 / info — 참고.
 `tutorkit rules`로 전체 목록(= 디자인 원칙 문서)을 볼 수 있다.
@@ -35,6 +36,8 @@ class Scope(str, Enum):
     QUESTION = "question"        # 변형 문항 1개
     QUESTIONS = "questions"      # 변형 문항 세트
     VOCAB = "vocab"              # 어휘 시험지 데이터
+    VIDEO = "video"              # 영상 대본 + 타임라인 (rules.video.VideoCheck)
+    VIDEO_RENDER = "video_render"  # 영상 화면 자동 맞춤 결과 (프레임 찍기 전)
 
 
 @dataclass(frozen=True)
@@ -52,7 +55,7 @@ class Rule:
     scope: Scope
     principle: str
     check: Callable[..., Iterable[Finding]]
-    applies_to: tuple[str, ...] = ()   # 문서 종류 제한 (naesin, variants, vocab). 비면 전부
+    applies_to: tuple[str, ...] = ()   # 문서 종류 제한 (naesin, variants, vocab, report). 비면 전부
 
 
 @dataclass
@@ -148,10 +151,10 @@ class Report:
 def catalog_markdown() -> str:
     """규칙 목록 문서 (docs/RULES.md)."""
     groups = {"D": "데이터 무결성", "S": "원문 대조", "P": "출처·배포", "L": "레이아웃·디자인",
-              "V": "변형 문제", "W": "어휘 시험지"}
+              "V": "변형 문제", "W": "어휘 시험지", "M": "설명 영상"}
     lines = ["# 규칙 목록", "",
              "> `tutorkit rules --md`로 생성한 문서입니다. 규칙은 코드(`src/tutorkit/rules/`)가 원본입니다.", "",
-             "심각도 — **error**: PDF를 만들지 않음 · **warn**: 만들되 알림 · **info**: 참고", ""]
+             "심각도 — **error**: PDF·영상을 만들지 않음 · **warn**: 만들되 알림 · **info**: 참고", ""]
     for prefix, name in groups.items():
         rules = [r for r in REGISTRY.values() if r.id.startswith(prefix)]
         if not rules:
@@ -165,4 +168,4 @@ def catalog_markdown() -> str:
 
 
 # 규칙 모듈 등록 (import 시 REGISTRY에 들어간다)
-from . import data, layout, license, source, variant, vocab  # noqa: E402,F401
+from . import data, layout, license, source, variant, video, vocab  # noqa: E402,F401

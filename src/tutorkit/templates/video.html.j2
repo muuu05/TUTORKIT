@@ -1,0 +1,101 @@
+{#- 설명 영상 한 편 = HTML 한 장. 장면은 모두 들어 있고, video.js의 seek(t)가 시각 t의 화면을 만든다.
+    data-t = 등장 시각(초), data-a = 움직임 종류 (video.js의 ANIM). 시각은 render.py가 타임라인에서 계산한다. -#}
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>{{ title }}</title>
+<style>{{ css }}</style>
+</head>
+<body>
+<div class="frame">
+{% for sc in scenes %}
+<section class="scene k-{{ sc.kind }}" style="display:none">
+  <header class="top">
+    {% if sc.kind not in ('title', 'end') %}
+    <span class="chip">{{ sc.title }}</span>{% if sc.sub %}<span class="src">{{ sc.sub }}</span>{% endif %}
+    {% endif %}
+    <span class="brand">{{ brand }}</span>
+  </header>
+  <div class="stage">
+    <div class="fit">
+    {% if sc.kind == 'title' %}
+      <div class="t-label" {{ at(sc.t_show, 'pop') }}>{{ mode_label }}</div>
+      <div class="t-wrap">
+        <svg class="swoosh" viewBox="0 0 640 44" preserveAspectRatio="none"><path d="M10 30 C 170 10, 440 8, 630 24" {{ at(plus(sc.t_show, 0.3), 'draw') }}/></svg>
+        <div class="t-big" {{ at(sc.t_show, 'pop') }}>{{ sc.title }}</div>
+      </div>
+      {% if sc.sub %}<div class="t-sub" {{ at(plus(sc.t_show, 0.5), 'up') }}><b>{{ sc.sub }}</b></div>{% endif %}
+    {% elif sc.kind == 'summary' %}
+      {% if sc.gist %}<div class="gist" {{ at(sc.t_gist, 'pop') }}><span class="lab">요지</span>{{ sc.gist|rich }}</div>{% endif %}
+      {% if sc.bullets %}
+      <ul class="bul">
+        {% for b in sc.bullets %}
+        <li {{ at(b.t, 'slide') }}>{% if b.head %}<span class="rng">{{ b.head }}</span>{% endif %}<span class="txt">{{ b.text|rich }}</span></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    {% elif sc.kind == 'sentence' %}
+      <div class="sent">{{ sc.sent_html }}</div>
+      {% if sc.ko %}<div class="ko" {{ at(sc.t_ko, 'up') }}>{{ sc.ko|rich }}</div>{% endif %}
+      {% if sc.cards %}
+      <div class="cards">
+        {% for c in sc.cards %}
+        <div class="card" {{ at(c.t, 'card') }}>{% if c.label %}<span class="lab">{{ c.label }}</span>{% endif %}<span class="form">{{ c.form_html }}</span></div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    {% elif sc.kind == 'quiz' and sc.quiz %}
+      {% set q = sc.quiz %}
+      <div class="qbadge" {{ at(q.t_show, 'badge') }}>QUIZ</div>
+      <div class="qline" {{ at(plus(q.t_show, 0.2), 'up') }}>{{ q.before }} <span class="opts">
+        {%- for o in q.options -%}
+        {% if not loop.first %}<span class="sl">/</span>{% endif -%}
+        <span class="opt" {{ at(q.t_answer, 'ok' if o.ok else 'strike') }}>{{ o.text }}
+          {%- if o.ok %}<span class="chk"><svg viewBox="0 0 24 24"><path d="M5 12.5 L10 17.5 L19 7"/></svg></span>
+          <span class="burst" {{ at(q.t_answer, 'burst') }}>{% for ang in burst %}<i data-ang="{{ ang }}" class="{{ loop.cycle('b1', 'b2') }}"></i>{% endfor %}</span>
+          {%- else %}<span class="x"></span>{% endif -%}
+        </span>
+        {%- endfor -%}
+      </span> {{ q.after }}</div>
+      <div class="ask" {{ at(plus(q.t_show, 0.4), 'up') }}>{{ q.ask }}</div>
+    {% elif sc.kind == 'recap' %}
+      <ul class="check">
+        {% for it in sc.checks %}
+        <li><span class="ic"><svg viewBox="0 0 24 24" {{ at(it.t, 'stamp') }}><path d="M5 12.5 L10 17.5 L19 7"/></svg></span><span class="row" {{ at(it.t, 'slide') }}><span class="en2">{{ it.target }}</span>{% if it.tags %}<span class="tg">{{ it.tags }}</span>{% endif %}</span></li>
+        {% endfor %}
+      </ul>
+    {% elif sc.kind == 'end' %}
+      <div class="e-big" {{ at(sc.t_end, 'pop') }}>{{ sc.title }}</div>
+      <div class="e-stamp" {{ at(plus(sc.t_end, 0.7), 'stamp') }}><span>CLEAR</span></div>
+      {% if sc.sub %}<div class="e-sub" {{ at(plus(sc.t_end, 0.3), 'up') }}>{{ sc.sub }}</div>{% endif %}
+    {% endif %}
+    </div>
+    {% if sc.kind == 'quiz' and sc.quiz %}
+    <div class="count" {{ at(sc.quiz.t_count, 'count') }}>
+      <svg viewBox="0 0 170 170"><circle class="bg" cx="85" cy="85" r="70"/><circle class="ring" cx="85" cy="85" r="70"/></svg>
+      <div class="num">3</div>
+    </div>
+    {% endif %}
+  </div>
+  {% if sc.kind == 'title' %}
+  <div class="doodles">
+    <svg class="dd d1" viewBox="-20 -20 40 40" {{ at(plus(sc.t_show, 0.55), 'pop') }}><path d="M0 -16 L4 -4 L16 0 L4 4 L0 16 L-4 4 L-16 0 L-4 -4 Z"/></svg>
+    <svg class="dd d2" viewBox="0 0 120 40" {{ at(plus(sc.t_show, 0.7), 'pop') }}><path d="M6 24 Q20 6 34 22 T62 22 T90 22 T114 18"/></svg>
+    <svg class="dd d3" viewBox="-20 -20 40 40" {{ at(plus(sc.t_show, 0.85), 'pop') }}><circle r="13"/></svg>
+    <svg class="dd d4" viewBox="-20 -20 40 40" {{ at(plus(sc.t_show, 1.0), 'pop') }}><path d="M0 -16 L4 -4 L16 0 L4 4 L0 16 L-4 4 L-16 0 L-4 -4 Z"/></svg>
+  </div>
+  {% endif %}
+  {% if sc.kind == 'end' %}
+  <div class="confetti" {{ at(sc.t_end, 'confetti') }}>{% for c in sc.confetti %}<i data-c="{{ c.p }}" class="{{ c.cls }}"></i>{% endfor %}</div>
+  {% endif %}
+</section>
+{% endfor %}
+<div class="mascot">{{ mascot }}</div>
+<div class="subtitle"><div class="bubble"></div></div>
+<div class="progress">{% for sc in scenes %}<div class="seg" style="flex-grow: {{ '%.3f'|format(sc.dur) }}"><div class="cur"></div></div>{% endfor %}</div>
+</div>
+<script>window.CUES = {{ cues|tojson }};</script>
+<script>{{ js }}</script>
+</body>
+</html>

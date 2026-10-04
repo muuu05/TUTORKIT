@@ -17,7 +17,7 @@ def test_examples_and_original_are_clean(examples, original):
 
 def test_rule_ids_are_stable_and_categorized():
     for rid, r in REGISTRY.items():
-        assert re.fullmatch(r"[DSPLVW]\d{3}", rid)
+        assert re.fullmatch(r"[DSPLVWM]\d{3}", rid)
         assert r.title and r.check
     md = catalog_markdown()
     assert all(rid in md for rid in REGISTRY)

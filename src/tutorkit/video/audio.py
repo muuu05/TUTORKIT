@@ -1,0 +1,97 @@
+"""소리 — 음성 파일 읽기, 효과음 만들기, 한 줄 오디오 트랙으로 섞기.
+
+효과음은 사인파·잡음으로 직접 합성한다 (저작권 걱정 없음).
+"""
+
+from __future__ import annotations
+
+import math
+import shutil
+import subprocess
+import wave
+from pathlib import Path
+
+import numpy as np
+
+SR = 44100
+
+
+def ffmpeg_exe() -> str:
+    exe = shutil.which("ffmpeg")
+    if exe:
+        return exe
+    try:
+        import imageio_ffmpeg
+
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception as e:  # noqa: BLE001
+        raise RuntimeError("ffmpeg를 찾을 수 없음 — `pip install imageio-ffmpeg` 또는 ffmpeg 설치") from e
+
+
+def decode(path: str | Path) -> np.ndarray:
+    """아무 음성 파일 → 44.1kHz 모노 float32."""
+    out = subprocess.run([ffmpeg_exe(), "-v", "error", "-i", str(path), "-f", "f32le", "-ac", "1", "-ar", str(SR), "-"],
+                         capture_output=True, check=True).stdout
+    return np.frombuffer(out, dtype=np.float32).copy()
+
+
+def _env(n: int, attack: float, decay: float) -> np.ndarray:
+    t = np.arange(n) / SR
+    a = np.clip(t / max(attack, 1e-4), 0, 1)
+    return a * np.exp(-t / decay)
+
+
+def tone(kind: str) -> np.ndarray:
+    if kind == "pop":
+        n = int(SR * 0.12)
+        t = np.arange(n) / SR
+        freq = 520 + 900 * (t / t[-1])
+        phase = 2 * math.pi * np.cumsum(freq) / SR
+        return (0.32 * np.sin(phase) * _env(n, 0.004, 0.035)).astype(np.float32)
+    if kind == "ding":
+        n = int(SR * 0.9)
+        t = np.arange(n) / SR
+        wave_ = 0.6 * np.sin(2 * math.pi * 1318.5 * t) + 0.4 * np.sin(2 * math.pi * 1975.5 * t)
+        return (0.26 * wave_ * _env(n, 0.003, 0.28)).astype(np.float32)
+    if kind == "tick":                       # 1초 간격 세 번 (3·2·1)
+        n_total = int(SR * 2.2)
+        out = np.zeros(n_total, dtype=np.float32)
+        n = int(SR * 0.05)
+        t = np.arange(n) / SR
+        click = (0.22 * np.sin(2 * math.pi * 1800 * t) * _env(n, 0.001, 0.012)).astype(np.float32)
+        for k in range(3):
+            s = int(SR * k)
+            out[s:s + n] += click
+        return out
+    if kind == "swish":                      # 형광펜 긋는 소리 — 부드러운 잡음
+        n = int(SR * 0.24)
+        noise = np.random.default_rng(7).standard_normal(n + 64).astype(np.float32)
+        hp = np.diff(noise)[:n + 32]                         # 저음 덜기
+        lp = np.convolve(hp, np.ones(24, dtype=np.float32) / 24, mode="valid")[:n]   # 고음 덜기
+        env = np.sin(np.pi * np.arange(n) / n) ** 2
+        return (0.5 * lp * env).astype(np.float32)
+    raise ValueError(f"모르는 효과음 {kind}")
+
+
+def mix(total_seconds: float, placements: list[tuple[float, np.ndarray]]) -> np.ndarray:
+    buf = np.zeros(int(math.ceil(total_seconds * SR)) + 1, dtype=np.float32)
+    for start, clip in placements:
+        s = int(round(start * SR))
+        if s >= len(buf):
+            continue
+        e = min(len(buf), s + len(clip))
+        buf[s:e] += clip[: e - s]
+    peak = float(np.max(np.abs(buf))) if len(buf) else 0.0
+    if peak > 0.98:
+        buf *= 0.98 / peak
+    return buf
+
+
+def write_wav(path: str | Path, samples: np.ndarray) -> Path:
+    pcm = (np.clip(samples, -1, 1) * 32767).astype("<i2")
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(pcm.tobytes())
+    return Path(path)

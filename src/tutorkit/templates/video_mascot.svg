@@ -1,0 +1,59 @@
+<svg class="m-svg" width="200" height="220" viewBox="0 0 200 220" overflow="visible" xmlns="http://www.w3.org/2000/svg">
+  <!-- 마스코트: 형광펜을 든 노트 한 장 (tutorkit 자체 캐릭터). 부품 id는 video.js가 움직인다. -->
+  <ellipse id="m-shadow" cx="100" cy="206" rx="46" ry="7" fill="#161616" fill-opacity="0.1"/>
+  <g id="m-body">
+    <g stroke="#161616" stroke-width="7" stroke-linecap="round" fill="none">
+      <path d="M82 180 V200"/>
+      <path d="M118 180 V200"/>
+    </g>
+    <path d="M66 44 H124 L152 72 V160 Q152 182 130 182 H66 Q44 182 44 160 V66 Q44 44 66 44 Z"
+          fill="#FFFFFF" stroke="#161616" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M124 44 V62 Q124 72 134 72 H152" fill="#F0EFE8" stroke="#161616" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M60 146 H136 M60 162 H120" stroke="#E4E3DC" stroke-width="4" stroke-linecap="round"/>
+    <path d="M60 38 H76 V74 L68 67 L60 74 Z" fill="#FFD84D" stroke="#161616" stroke-width="4" stroke-linejoin="round"/>
+    <g id="m-face">
+      <ellipse cx="70" cy="118" rx="8.5" ry="5" fill="#FFC8B4"/>
+      <ellipse cx="130" cy="118" rx="8.5" ry="5" fill="#FFC8B4"/>
+      <g id="m-eo">
+        <circle cx="84" cy="100" r="7.5" fill="#161616"/>
+        <circle cx="116" cy="100" r="7.5" fill="#161616"/>
+        <circle cx="86.6" cy="97.4" r="2.5" fill="#FFFFFF"/>
+        <circle cx="118.6" cy="97.4" r="2.5" fill="#FFFFFF"/>
+      </g>
+      <path id="m-ec" d="M76.5 101 Q84 105 91.5 101 M108.5 101 Q116 105 123.5 101"
+            stroke="#161616" stroke-width="4.5" fill="none" stroke-linecap="round" display="none"/>
+      <path id="m-eh" d="M76.5 104 Q84 93 91.5 104 M108.5 104 Q116 93 123.5 104"
+            stroke="#161616" stroke-width="5" fill="none" stroke-linecap="round" display="none"/>
+      <path id="m-ms" d="M92.5 116 Q100 123.5 107.5 116" stroke="#161616" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+      <g id="m-mo" display="none">
+        <path d="M90.5 113.5 Q100 131 109.5 113.5 Z" fill="#161616" stroke="#161616" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M95 122.5 Q100 127.5 105 122.5 Q100 119.5 95 122.5 Z" fill="#FF8F7E"/>
+      </g>
+      <ellipse id="m-m1" cx="100" cy="118" rx="6.5" ry="4.5" fill="#161616" display="none"/>
+      <ellipse id="m-mt" cx="103" cy="119" rx="4" ry="3.6" fill="#161616" display="none"/>
+    </g>
+    <g id="m-al">
+      <path d="M46 124 Q31 133 27 149" stroke="#161616" stroke-width="7" fill="none" stroke-linecap="round"/>
+      <circle cx="26.5" cy="152" r="7.5" fill="#FFFFFF" stroke="#161616" stroke-width="4.5"/>
+    </g>
+    <g id="m-ar">
+      <g id="m-pen" opacity="0" transform="translate(174 152) rotate(55)">
+        <rect x="2" y="-6.5" width="34" height="13" rx="3.5" fill="#FFD84D" stroke="#161616" stroke-width="3.5"/>
+        <path d="M36 -4.5 L44 -2.5 V2.5 L36 4.5 Z" fill="#161616"/>
+      </g>
+      <path d="M154 124 Q169 133 173 149" stroke="#161616" stroke-width="7" fill="none" stroke-linecap="round"/>
+      <circle cx="173.5" cy="152" r="7.5" fill="#FFFFFF" stroke="#161616" stroke-width="4.5"/>
+    </g>
+    <g id="m-q" transform="translate(178 22) scale(0)">
+      <circle r="19" fill="#FFFFFF" stroke="#161616" stroke-width="4"/>
+      <path d="M-5.5 -4 Q-5.5 -10 0.5 -10 Q6.5 -10 6.5 -4.5 Q6.5 -0.5 1.5 1.5 Q0 2.2 0 5"
+            stroke="#161616" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <circle cx="0" cy="10.5" r="2.6" fill="#161616"/>
+    </g>
+  </g>
+  <g id="m-spark" opacity="0" fill="#FFD84D" stroke="#161616" stroke-width="2.5" stroke-linejoin="round">
+    <path transform="translate(22 50)" d="M0 -13 L3.2 -3.2 L13 0 L3.2 3.2 L0 13 L-3.2 3.2 L-13 0 L-3.2 -3.2 Z"/>
+    <path transform="translate(186 78) scale(0.8)" d="M0 -13 L3.2 -3.2 L13 0 L3.2 3.2 L0 13 L-3.2 3.2 L-13 0 L-3.2 -3.2 Z"/>
+    <path transform="translate(10 112) scale(0.6)" d="M0 -13 L3.2 -3.2 L13 0 L3.2 3.2 L0 13 L-3.2 3.2 L-13 0 L-3.2 -3.2 Z"/>
+  </g>
+</svg>

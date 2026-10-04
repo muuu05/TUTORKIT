@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tutorkit"
-version = "2.0.0.dev1"
-description = "과외 자료 제작 툴킷 — 지문 데이터로 내신 자료·변형 문제·어휘 시험지를 만들고 규칙으로 검수한다"
+version = "2.0.0.dev2"
+description = "과외 자료 제작 툴킷 — 지문 데이터로 내신 자료·변형 문제·어휘 시험지·설명 영상을 만들고 규칙으로 검수한다"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Proprietary — 개인 수업용" }
@@ -24,6 +24,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5", "pypdfium2>=4"]
+video = ["playwright>=1.40", "numpy>=1.24", "imageio-ffmpeg>=0.4.9"]   # + python -m playwright install chromium
 
 [project.scripts]
 tutorkit = "tutorkit.cli:app"
@@ -36,7 +37,7 @@ tutorkit = ["templates/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["slow: PDF 렌더링이 필요한 느린 테스트 (pytest -m 'not slow'로 제외)"]
+markers = ["slow: PDF·영상 렌더링이 필요한 느린 테스트 (pytest -m 'not slow'로 제외)"]
 
 [tool.ruff]
 line-length = 120

@@ -92,7 +92,8 @@ def _is_gray(color) -> bool:
 
 
 @rule("L403", "흑백 인쇄 — PDF의 모든 색이 무채색", severity=Severity.ERROR, scope=D,
-      principle="흑백 프린트 최적화: 색 대신 명도·굵기·테두리·음영으로만 위계를 만든다")
+      principle="흑백 프린트 최적화: 색 대신 명도·굵기·테두리·음영으로만 위계를 만든다",
+      applies_to=("naesin", "variants", "vocab", "report"))
 def grayscale(r, ctx):
     if not r.pdf:
         return
