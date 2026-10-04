@@ -578,31 +578,71 @@ def schema(out: Path = typer.Option(None, "-o", "--out")):
 
 @app.command()
 def doctor():
-    """환경 점검 — Python, WeasyPrint, 글꼴, 영상 부품."""
-    import shutil
-    import subprocess
-
-    ok = True
+    """환경 점검 — Python, PDF 엔진(WeasyPrint)·글꼴, 영상 부품."""
     _echo(f"tutorkit {__version__} · Python {sys.version.split()[0]}")
+    _echo("PDF (naesin · variant · vocab · report --pdf):")
+    ok = True
     try:
         import weasyprint
 
         _echo(f"  ✓ WeasyPrint {weasyprint.__version__}")
     except Exception as e:  # noqa: BLE001
         ok = False
-        _echo(f"  ✗ WeasyPrint를 불러오지 못함: {e}")
-    fonts = ""
-    if shutil.which("fc-list"):
-        fonts = subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True).stdout
-    for fam in ("Noto Sans CJK KR", "DejaVu Serif"):
-        has = fam in fonts
-        ok &= has
-        _echo(f"  {'✓' if has else '✗'} 글꼴 {fam}" + ("" if has else " — README의 설치 안내 참고"))
-    _echo("영상 (선택 — 없어도 PDF는 됨):")
+        _echo(f"  ✗ WeasyPrint를 불러오지 못함: {str(e).splitlines()[0][:160]}")
+        if sys.platform == "win32":
+            _echo("      → MSYS2(기본 경로 C:\\msys64) 설치 후 'MSYS2 UCRT64' 창에서 "
+                  "pacman -S mingw-w64-ucrt-x86_64-pango")
+            _echo("        다른 경로라면 환경 변수 WEASYPRINT_DLL_DIRECTORIES에 그 bin 폴더 (README 설치 안내)")
+    for fam, where in _fonts().items():
+        good = bool(where)
+        ok &= good
+        note = "" if good else " — README의 글꼴 설치 안내 참고"
+        if where == "user":
+            note = " (내 계정에만 설치됨 — PDF에서 안 보이면 '모든 사용자용으로 설치')"
+        _echo(f"  {'✓' if good else '✗'} 글꼴 {fam}{note}")
+    _echo("영상 (video) — PDF 엔진이 없어도 됨:")
     for label, check in (("numpy", _has_numpy), ("ffmpeg", _has_ffmpeg), ("Playwright + Chromium", _has_chromium)):
         good, note = check()
         _echo(f"  {'✓' if good else '·'} {label}{' — ' + note if note else ''}")
+    _echo("check · record · report(글) · recommend · bank는 위 부품 없이도 됩니다.")
     raise typer.Exit(0 if ok else 1)
+
+
+FONT_FILES = {"Noto Sans CJK KR": "notosanscjk", "DejaVu Serif": "dejavuserif"}
+
+
+def _fonts() -> dict[str, str]:
+    """글꼴마다 설치 위치: 'system' · 'user' · '' (없음). fc-list가 있으면 그것으로, 없으면 글꼴 폴더를 본다."""
+    import shutil
+    import subprocess
+
+    if shutil.which("fc-list"):
+        listed = subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True).stdout
+        return {fam: ("system" if fam in listed else "") for fam in FONT_FILES}
+    found: dict[str, str] = {fam: "" for fam in FONT_FILES}
+    for scope, folder in _font_dirs():
+        if not folder.is_dir():
+            continue
+        names = [f.name.lower() for f in folder.rglob("*") if f.suffix.lower() in (".ttf", ".otf", ".ttc")]
+        for fam, key in FONT_FILES.items():
+            if not found[fam] and any(key in n for n in names):
+                found[fam] = scope
+    return found
+
+
+def _font_dirs() -> list[tuple[str, Path]]:
+    import os
+
+    if sys.platform == "win32":
+        dirs = [("system", Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts")]
+        if os.environ.get("LOCALAPPDATA"):
+            dirs.append(("user", Path(os.environ["LOCALAPPDATA"]) / "Microsoft" / "Windows" / "Fonts"))
+        return dirs
+    if sys.platform == "darwin":
+        return [("system", Path("/Library/Fonts")), ("system", Path("/System/Library/Fonts")),
+                ("user", Path.home() / "Library" / "Fonts")]
+    return [("system", Path("/usr/share/fonts")), ("system", Path("/usr/local/share/fonts")),
+            ("user", Path.home() / ".local" / "share" / "fonts")]
 
 
 def _has_numpy() -> tuple[bool, str]:

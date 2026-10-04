@@ -44,9 +44,20 @@ tutorkit doctor          # WeasyPrint와 글꼴 확인
 
 - **PDF 엔진(WeasyPrint)** 은 Pango 라이브러리가 필요합니다. 운영체제별 설치는 WeasyPrint 공식 문서의
   설치 안내를 따릅니다. (Ubuntu: `libpango-1.0-0 libpangoft2-1.0-0`)
+  - **Windows**: [MSYS2](https://www.msys2.org)를 기본 경로(`C:\msys64`)에 설치 → 시작 메뉴의 **MSYS2 UCRT64** 창에서
+    `pacman -S mingw-w64-ucrt-x86_64-pango`. WeasyPrint가 `C:\msys64\ucrt64\bin`을 자동으로 찾습니다.
+    다른 경로라면 환경 변수 `WEASYPRINT_DLL_DIRECTORIES`에 그 `bin` 폴더를 지정합니다.
+    (doctor의 `cannot load library 'libgobject-2.0-0'`은 이 단계가 빠졌다는 뜻)
 - **글꼴**: 한글 `Noto Sans CJK KR`, 영문 `DejaVu Serif`. (Ubuntu: `fonts-noto-cjk fonts-noto-cjk-extra fonts-dejavu-core`)
   다른 글꼴로 대체되면 줄바꿈이 달라져 1쪽 자동 맞춤 결과가 바뀔 수 있으니 `tutorkit doctor`로 꼭 확인하세요.
-- **설명 영상**(선택): `pip install -e ".[video]"` 후 `python -m playwright install chromium`. 영상을 안 만들면 필요 없습니다.
+  - **Windows·Mac**: [Noto Sans CJK KR](https://github.com/googlefonts/noto-cjk/releases/download/Sans2.004/07_NotoSansCJKkr.zip),
+    [DejaVu](https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_2_37/dejavu-fonts-ttf-2.37.zip)를
+    받아 압축을 풀고 글꼴 파일을 **모든 사용자용으로 설치**합니다 (내 계정에만 설치하면 PDF 엔진이 못 찾을 수 있음).
+- **설명 영상**(선택): `pip install -e ".[video]"` 후 `python -m playwright install chromium`. 영상을 안 만들면 필요 없고,
+  PDF 엔진이 없어도 영상은 만들어집니다.
+- **Anaconda**를 쓰면 base 환경의 다른 패키지와 버전이 부딪힐 수 있습니다 (예: base의 streamlit은 Pillow 12 미만,
+  tutorkit의 pdfplumber는 Pillow 12.2 이상을 요구). tutorkit 전용 환경을 권장합니다:
+  `conda create -n tutorkit python=3.12` → `conda activate tutorkit` → 그 안에서 설치.
 
 ## 2. 빠른 시작
 

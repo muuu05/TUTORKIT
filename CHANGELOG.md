@@ -12,7 +12,9 @@
   - 결정적 렌더링(`seek(t)`) — 같은 대본이면 같은 영상, 안 바뀐 프레임은 다시 찍지 않음
 - **규칙 M701~M706** (대본 구조 · 읽을 거리 · 길이 · 퀴즈 · 화면 넘침 · 빠진 녹음), L403(무채색)은 인쇄물에만 적용
 - `doctor`가 영상 부품(numpy · ffmpeg · Chromium)을 함께 점검, `pip install -e ".[video]"`
-- 테스트 121개
+- `doctor`: fc-list가 없는 Windows·Mac에서도 글꼴 폴더로 검사, WeasyPrint를 못 불러오면 Windows 해결 방법 안내.
+  README에 Windows 설치(MSYS2 Pango · 글꼴 · Anaconda 전용 환경) 추가
+- 테스트 122개
 
 ## 2.0.0.dev1 — 2026-10-03
 

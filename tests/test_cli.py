@@ -72,3 +72,20 @@ def test_bank_record_report_flow(tmp_path):
     assert r.exit_code == 0 and "tutorkit variant" in r.output
     r = runner.invoke(app, ["bank", "stats", "--data", str(data)])
     assert "세트 1 · 문항 2 · 학생 1 · 응시 1" in r.output
+
+
+def test_doctor_fonts_without_fc_list(tmp_path, monkeypatch):
+    """윈도우처럼 fc-list가 없으면 글꼴 폴더에서 찾는다 (내 계정에만 설치된 경우 따로 알림)."""
+    import shutil
+
+    from tutorkit import cli
+
+    (tmp_path / "Fonts").mkdir()
+    (tmp_path / "Fonts" / "NotoSansCJKkr-Regular.otf").write_bytes(b"")
+    (tmp_path / "user").mkdir()
+    (tmp_path / "user" / "DejaVuSerif.ttf").write_bytes(b"")
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    monkeypatch.setattr(cli, "_font_dirs", lambda: [("system", tmp_path / "Fonts"), ("user", tmp_path / "user")])
+    assert cli._fonts() == {"Noto Sans CJK KR": "system", "DejaVu Serif": "user"}
+    (tmp_path / "user" / "DejaVuSerif.ttf").unlink()
+    assert cli._fonts()["DejaVu Serif"] == ""
