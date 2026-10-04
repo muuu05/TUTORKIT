@@ -83,14 +83,18 @@ def say_in(say: str, text: str) -> bool:
 
 
 def _scene_beats(p: Passage, rng: list[int], ask: AnimAsk | None, per_sentence) -> list[Beat]:
-    """문장마다 비트(해석 내레이션 + 영어 띠 + 그림 동작), 질문은 ask.after 자리에."""
+    """문장마다 비트(해석 내레이션 + 영어 띠 + 그림 동작), 질문은 ask.after 자리에.
+
+    per_sentence(i, s) → (동작, 최소 초, 앞 비트들) — 앞 비트 = 그 문장의 인물 대사 (내레이션 전에 인물 목소리로).
+    """
     at = len(rng) if ask is None or ask.after is None else min(ask.after, len(rng))
     beats: list[Beat] = []
     for i, s in enumerate(rng):
         if ask is not None and at == i:
             beats += ask_beats(ask)
         en, ko = p.sents[s - 1]
-        do, extra = per_sentence(i, s)
+        do, extra, pre = per_sentence(i, s)
+        beats += pre
         beats.append(Beat(say=ko, do=[f"en:{i + 1}", *do], min_seconds=max(_reading(_plain(en)), extra)))
     if ask is not None and at == len(rng):
         beats += ask_beats(ask)
@@ -107,7 +111,7 @@ def concept_scene(p: Passage, panel, flow: str = "") -> Scene:
         do = [f"step:{starts[i] + k}" for k in range(per[i])]
         if i == 0:
             do.append("mascot:point")
-        return do, 1.2 + 0.8 * per[i]
+        return do, 1.2 + 0.8 * per[i], []
 
     beats = _scene_beats(p, rng, panel.ask, actions)
     if flow:
@@ -124,12 +128,17 @@ def shot_scene(p: Passage, cast: dict, shot, flow: str = "") -> Scene:
     said = {a.id: next((s for s in rng if say_in(a.say, _plain(p.sents[s - 1][0]))), rng[0])
             for a in shot.actors if a.say}
 
+    lines = {a.id: a.say.replace("`", "").strip() for a in shot.actors if a.say}
+
     def actions(i: int, s: int):
-        do = [f"say:{aid}" for aid, at in said.items() if at == s]
-        do += [f"face:{a.id}" for a in shot.actors if a.to and (a.change or rng[-1]) == s]
+        # 대사가 있는 문장: 먼저 인물이 자기 목소리로 영어 대사를 말하고(말풍선), 이어서 해설이 해석을 읽는다
+        pre = [Beat(say=f"`{lines[aid]}`", do=[f"en:{i + 1}", f"say:{aid}"], speaker=aid,
+                    min_seconds=_reading(lines[aid]))
+               for aid, at in said.items() if at == s and lines.get(aid)]
+        do = [f"face:{a.id}" for a in shot.actors if a.to and (a.change or rng[-1]) == s]
         if i == 0:
             do.append("mascot:point")
-        return do, 1.6
+        return do, 1.6, pre
 
     beats = _scene_beats(p, rng, shot.ask, actions)
     if flow:

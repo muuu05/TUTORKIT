@@ -30,6 +30,18 @@ STORY = EXAMPLES / "original" / "02_first_speech.json"
 XH = {"X-Requested-With": "tutorkit"}
 
 
+def wait_js(page, expr: str, timeout: float = 10.0) -> None:
+    """페이지에서 expr이 참이 될 때까지 (파이썬에서 물어봄). wait_for_function은 페이지 안에서 문자열을 실행해
+    우리 CSP(unsafe-eval 없음)에 막힐 수 있다."""
+    import time
+
+    end = time.monotonic() + timeout
+    while not page.evaluate(expr):
+        if time.monotonic() > end:
+            raise AssertionError(f"기다려도 참이 아님: {expr}")
+        page.wait_for_timeout(100)
+
+
 @pytest.fixture()
 def server(tmp_path):
     """새 저장소 + 앱 + 선생님 키 + 학생 두 명."""
@@ -424,7 +436,7 @@ def test_lesson_page_reports_in_browser(server):
             p.fill("#code", server["codes"]["현우"])
             with p.expect_navigation():
                 p.tap("button[type=submit]")
-            p.wait_for_function("window.tkPlayer !== undefined")
+            wait_js(p, "window.tkPlayer !== undefined")
             p.tap(".start-btn")
             picks = []
             while True:
@@ -434,7 +446,7 @@ def test_lesson_page_reports_in_browser(server):
                     break
                 p.locator(".panel-ask button").first.tap()
                 picks.append(0)
-            p.wait_for_function("document.querySelector('.rs-msg').textContent.includes('전달됐어요')", timeout=10000)
+            wait_js(p, "document.querySelector('.rs-msg').textContent.includes('전달됐어요')")
             assert errors == []
             b.close()
     finally:
@@ -658,7 +670,7 @@ def test_push_subscribe_send_and_cleanup(server, pushsrv):
     assert con.execute("SELECT COUNT(*) FROM push_subs").fetchone()[0] == 0
 
 
-def test_due_eve_reminder_once(server, pushsrv):
+def test_due_eve_reminder_once(server, pushsrv, monkeypatch):
     import datetime as dt
 
     from tutorkit.web import notify
@@ -679,9 +691,12 @@ def test_due_eve_reminder_once(server, pushsrv):
     assert notify.run_due(cfg, evening - dt.timedelta(hours=2)) == 0      # 아직 저녁 7시 전
     assert notify.run_due(cfg, evening) == 1 and [g["path"] for g in pushsrv.got] == ["/push/m"]
     assert notify.run_due(cfg, evening + dt.timedelta(hours=1)) == 0      # 한 번만
-    fresh = assign(server, "lesson", qs, page, due=(dt.datetime.now(wdb.KST).date() + dt.timedelta(days=1)).isoformat())
-    late = dt.datetime.now(wdb.KST).replace(hour=21) if dt.datetime.now(wdb.KST).hour < 21 else dt.datetime.now(wdb.KST)
-    assert notify.run_due(cfg, late) == 0                                 # 방금 만든 과제는 새 과제 알림으로 충분
+    # 방금 만든 과제는 새 과제 알림으로 충분 — 시각 조건(저녁 7시)은 위에서 확인했으니 여기서는 끄고
+    # '만든 지 12시간' 조건만 본다 (지금 시각에 기대면 아침에 돌린 테스트만 실패한다)
+    monkeypatch.setattr(notify, "DUE_HOUR", 0)
+    soon = dt.datetime.now(wdb.KST) + dt.timedelta(hours=1)
+    fresh = assign(server, "lesson", qs, page, due=(soon.date() + dt.timedelta(days=1)).isoformat())
+    assert notify.run_due(cfg, soon) == 0
     assert both(server).execute("SELECT COUNT(*) FROM notices WHERE assignment_id = ? AND kind = 'due'",
                                 (fresh,)).fetchone()[0] == 0
 
@@ -737,9 +752,7 @@ def test_pwa_in_browser(server):
             p.fill("#code", server["codes"]["민지"])
             with p.expect_navigation():
                 p.tap("button[type=submit]")
-            p.wait_for_function("navigator.serviceWorker.controller !== null || "
-                                "navigator.serviceWorker.ready.then(() => true)")
-            p.evaluate("navigator.serviceWorker.ready")
+            p.evaluate("navigator.serviceWorker.ready.then(() => true)")
             p.wait_for_selector("#app-card:not([hidden])")
             assert p.is_visible(".ins-other")                              # 안드로이드: 메뉴에서 홈 화면에 추가
             p.wait_for_selector(".app-push:not([hidden])")
@@ -749,11 +762,37 @@ def test_pwa_in_browser(server):
             p.reload()                                                     # + 서비스 워커가 화면을 맡은 뒤
             p.wait_for_selector(".push-on:not([hidden])")
             assert "새 과제와 마감 전날" in p.inner_text(".push-msg")
-            p.wait_for_function("navigator.serviceWorker.controller !== null")
+            wait_js(p, "navigator.serviceWorker.controller !== null")
             assert errors == []
             httpd.shutdown()                       # 서버에 닿지 않으면 (오프라인 흉내는 서비스 워커에 안 먹힘)
             p.goto(base + "/a/zzzz")
             assert "인터넷에 연결되어 있지 않아요" in p.content()
             b.close()
+    finally:
+        httpd.shutdown()
+
+
+@pytest.mark.slow
+def test_cli_assign_passage_file_builds_lesson(server, tmp_path, monkeypatch):
+    """지문.json을 주면 수업 페이지(대사 비트 포함)를 만들어 문항 은행에 넣고 바로 올린다."""
+    from werkzeug.serving import make_server
+
+    from tutorkit.cli import app as cli
+
+    httpd = make_server("127.0.0.1", 0, server["app"])
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    monkeypatch.setenv("TUTORKIT_SERVER", f"http://127.0.0.1:{httpd.server_port}")
+    monkeypatch.setenv("TUTORKIT_TEACHER_KEY", server["key"])
+    out, data = tmp_path / "out", tmp_path / "data"
+    try:
+        r = CliRunner().invoke(cli, ["web", "assign", str(STORY), "--students", "민지", "--voice", "silent",
+                                     "-o", str(out), "--data", str(data), "--date", "2026-10-06"])
+        assert r.exit_code == 0, r.output
+        assert (out / "02_first_speech_수업.html").exists() and "수업 페이지 올림" in r.output
+        aid = re.search(r"/a/([a-z0-9]{8})", r.output).group(1)
+        sets = list((data / "sets").glob("2026-10-06_02_first_speech*.json"))
+        assert len(sets) == 1
+        page = student_client(server, "민지").get(f"/a/{aid}").get_data(as_text=True)
+        assert "What if I forget everything?" in page
     finally:
         httpd.shutdown()

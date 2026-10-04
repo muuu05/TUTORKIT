@@ -213,6 +213,26 @@ def missing_recordings(vc: VideoCheck, ctx):
                       hint="녹음 대본(_녹음대본.txt)의 파일 이름 확인")
 
 
+@rule("M707", "대사 비트 — 말하는 인물(speaker)이 그 장면에 있고, 읽는 글이 그 인물의 대사", severity=Severity.ERROR,
+      scope=V, principle="인물 목소리는 지문 속 대사에만 — 해설을 인물 목소리로 읽거나 없는 인물이 말하면 안 된다")
+def dialogue_beats(vc: VideoCheck, ctx):
+    for i, sc in enumerate(vc.script.scenes):
+        w = _where(i, sc)
+        for bi, b in enumerate(sc.beats):
+            if not b.speaker:
+                continue
+            a = _actor(sc, b.speaker)
+            if a is None:
+                yield Finding(f"말하는 인물 '{b.speaker}'이 이 장면에 없음", where=f"{w} 비트 {bi + 1}",
+                              hint="스토리보드 shots의 actors에 있는 인물만")
+                continue
+            said = _plain(b.say).strip().strip("`").strip()
+            line = (a.get("say") or "").replace("`", "").strip()
+            if not line or said.rstrip(".,!?;: ") != line.rstrip(".,!?;: "):
+                yield Finding(f"'{b.speaker}'의 대사(say)와 비트 글이 다름: {said[:40]}", where=f"{w} 비트 {bi + 1}",
+                              hint="대사 비트의 say는 그 인물의 말풍선 글 그대로 (발음만 고칠 때는 spoken)")
+
+
 # ---------------------------------------------------------------------------
 # M71x — 지문 내용 애니메이션의 스토리보드 (지문 JSON의 anim, `tutorkit check`에서 검사)
 # ---------------------------------------------------------------------------

@@ -20,6 +20,9 @@ do에 쓰는 동작
     ask                                     질문 카드 — 누르는 수업 페이지에서는 다음 count에서 답을 기다림
     face:ID · say:ID                        이야기 장면: 인물 ID의 표정이 바뀜 · 말풍선
 
+대사 비트: speaker(인물 ID)가 있으면 그 인물의 목소리로 say(지문 속 영어 대사)를 읽는다 — 화면에는 자막 대신
+말풍선(say:ID). 인물 목소리는 data/voices.json의 look별 설정 또는 스토리보드 cast의 voice (video/voices.py).
+
 대본 JSON은 사람이 고칠 수 있다 (★ 내레이션 확인 후 `tutorkit video render`).
 목소리(supertonic)가 숫자·기호를 어색하게 읽으면 그 비트에 "spoken"(읽을 글)을 적는다 — 화면 글(say)은 그대로.
 """
@@ -38,6 +41,7 @@ class Beat(BaseModel):
     do: list[str] = Field(default_factory=list)
     min_seconds: float = 1.2
     spoken: str = ""             # 목소리가 읽을 글 (비우면 say를 다듬어 읽음 — 숫자·기호 읽기가 어색할 때만 적는다)
+    speaker: str = ""            # 대사 비트: 말하는 인물 ID (그 인물 목소리로 읽음, 자막 대신 말풍선). 비우면 해설
 
 
 class Card(BaseModel):

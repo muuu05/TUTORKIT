@@ -160,9 +160,10 @@ tutorkit record 민지 "2026-10-06_02_first_speech_s1 ①①①"                
 - `video review` — 학생 기록에서 놓친 포인트만: 다시 풀기(3·2·1) → 정답과 근거 → 문장 전체 → 체크리스트
 - `video anim` — 지문 내용 애니메이션: 스토리보드(`anim`)대로 개념 그림(설명문) · 이야기 연기(일화) + 예측·확인 질문
 - `--play` — 누르는 수업 페이지(HTML 한 장): 질문에서 답을 눌러야 넘어가고, 끝의 결과 줄을 `tutorkit record`로 기록
-- 목소리: 자막만 · 선생님 녹음 · 합성 목소리 Supertonic(`--voice supertonic:M4`, MAJOR와 같은 방식, `pip install supertonic`)
+- 목소리: Supertonic이 깔려 있으면 자동으로 합성 목소리(MAJOR와 같은 방식, `pip install supertonic`), 아니면 말풍선 자막 + 효과음.
+  `--voice recorded:폴더`로 선생님 녹음도 됩니다. 이야기의 **인물 대사는 인물마다 다른 목소리**로 (`cast`의 look에 맞춰 자동)
+- `tutorkit voice` — 목소리 견본 듣기(`audition`) · 해설/인물 목소리와 빠르기 고르기(`set`) · 한 줄 들어 보기(`say`) · 발음 사전(`fix`)
 - 내레이션은 데이터(해석·근거·요지)에 있는 말만 씁니다. 대본 JSON을 확인·수정한 뒤 `video render`로 만듭니다 (★).
-- 목소리: 기본은 말풍선 자막 + 효과음, `--voice recorded:폴더`로 선생님 녹음을 붙일 수 있습니다.
   다른 음성 방식은 `Voice` 부품 하나만 추가하면 됩니다.
 
 ### 웹 서비스 — 링크로 보내고, 했는지 확인하고, 데이터로 쌓기
@@ -172,7 +173,9 @@ tutorkit record 민지 "2026-10-06_02_first_speech_s1 ①①①"                
 - 학생: 링크 → 코드 한 번 → 내 과제 → 수업 페이지 · 변형 숙제 (기록은 자동 전달, 숙제는 서버가 채점하고 제출 뒤에만 정답)
 - 웹 앱: 홈 화면에 추가하면 앱처럼 열리고, [알림 켜기]를 누른 기기는 새 과제 · 마감 전날 알림을 받음 (스토어 · 심사 없음)
 - 선생님: 대시보드 `/t`에서 과제별 완료 · 하는 중 · 안 함, 점수, 다시 본 횟수, 문항별 정답률 · [안 한 학생에게 알림] · 학생 추가와 코드 재발급
-- PC: `tutorkit web assign 파일 --students 민지,현우` → 링크 + 알림 · `tutorkit web status` · `tutorkit web sync` → `tutorkit report`
+- PC: `tutorkit web assign 파일 --students 민지,현우` → 링크 + 알림 (지문 파일을 주면 수업 페이지를 만들어서) · `tutorkit web status` ·
+  `tutorkit web sync` → `tutorkit report`
+- 휴대폰 · 아이패드 기본: 큰 버튼(44px+) · 수업 페이지 아래 칸에 지금 읽는 영어 문장 · 가로 화면의 작은 선택지는 실제 크기 버튼으로
 - DB 두 개: 운영 DB(학생별 시도 → `data/records`) + **학습 분석 DB**(모든 행동, 별칭 없이 학생 ID — 어떤 콘텐츠가 도움이 되는지
   판단하는 데 씀, sync하면 `data/analytics/`)
 

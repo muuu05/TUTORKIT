@@ -327,6 +327,9 @@
     let cur = null;
     for (const s of C.subs) { if (t >= s[0] && t < s[1]) { cur = s; break; } }
     TK.sub = cur ? cur[2] : "";
+    let en = "";                                   // 지금 읽는 영어 문장 (수업 페이지 아래 칸용)
+    for (const e of C.ens || []) { if (t >= e[0] && t < e[1]) { en = e[2]; break; } }
+    TK.en = en;
     if (!cur) { S(wrap, "opacity", 0); return; }
     H(bubble, cur[2]);
     A(bubble, "class", cur[3] ? `bubble ${cur[3]}` : "bubble");

@@ -57,7 +57,10 @@ tutorkit은 김병무 선생님의 수능·내신 영어 과외 자료를 만드
   지문 속 대사 그대로(M714), 질문의 `why`는 근거 문장 번호를 들어서(M713). 쓴 뒤 ★ 선생님 확인.
   설명문 → 개념 그림(contrast·chain·process·compare·claim·example), 일화·심경 변화 → 이야기 연기(cast·shots).
 - 수업에 쓰는 수업 페이지만 `--play --bank`로 저장한다. 학생이 보낸 결과 줄은 `tutorkit record 별칭 "결과 줄"`.
-- 합성 목소리가 숫자·기호를 어색하게 읽으면 대본 비트의 `spoken`을 고친다 (화면 글 `say`는 그대로).
+- 합성 목소리가 숫자·기호를 어색하게 읽으면: 여러 대본에 나오는 말은 발음 사전(`tutorkit voice fix`), 그 비트만이면
+  대본 비트의 `spoken`을 고친다 (화면 글 `say`는 그대로).
+- 인물 대사는 대사 비트(`speaker`)로 그 인물 목소리가 읽는다 — 대사 비트의 `say`는 말풍선 글(지문 속 대사) 그대로 (M707).
+  목소리 · 빠르기는 `data/voices.json`(`tutorkit voice set`)이나 `cast`의 `voice` · `speed`로, 선생님이 견본을 듣고 고른다 (★).
 
 ## 웹 서비스 (자세히: docs/WEB.md)
 
@@ -88,10 +91,13 @@ tutorkit recommend 별칭 --pool examples/naesin
 tutorkit video passage DATA -o out [--stills | --preview | --script-only] [--voice recorded:폴더] [--play --bank]
 tutorkit video review 별칭 --pool examples/naesin -o out [--since 날짜 --max 5] [--play --bank]
 tutorkit video anim DATA -o out [--stills] [--bank --date 날짜] [--video]     # 기본: 누르는 수업 페이지
-tutorkit video voice out/이름_script.json --voice supertonic:M4                # 합성 목소리만 먼저
-tutorkit video render out/이름_script.json -o out [--voice supertonic:M4] [--play]
+tutorkit video voice out/이름_script.json [--voice supertonic:M4]              # 합성 목소리만 먼저
+tutorkit video render out/이름_script.json -o out [--voice auto|silent|supertonic:M4] [--play]
+tutorkit voice show | audition [--speeds 0.9,1.0] | set girl F2,F3 [--speed 1.0] | set en-speed 0.9
+tutorkit voice say "읽을 글" [--as girl|M3] · voice fix "Mr. Kim" "Mister Kim"   # 한 줄 듣기 · 발음 사전
 tutorkit record 별칭 "세트ID ②①③"                 # 수업 페이지의 결과 줄 그대로
 tutorkit web assign out/이름_수업.html --students 민지,현우 [--due 날짜] [--no-notify]   # 과제 올리기 → 링크 + 알림
+tutorkit web assign 지문.json --students 민지 [--due 날짜]                  # 수업 페이지를 만들어서 바로 (목소리 포함)
 tutorkit web assign out/이름_questions.json --students 민지 [--hide-answers]  # 변형 숙제 (서술형은 빠짐)
 tutorkit web status | sync | add-student 별칭                                 # 누가 했는지 · 기록 가져오기 · 학생 등록
 tutorkit web init | key | serve --data webdata                               # 서버 저장소 · 선생님 키 · 내 PC에서 시험

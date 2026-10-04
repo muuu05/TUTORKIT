@@ -1,11 +1,14 @@
 """목소리 부품 — 비트마다 읽을 문장을 음성 파일로 바꾼다.
 
+    auto                환경 변수 TUTORKIT_VOICE가 있으면 그것, 없으면 Supertonic이 깔려 있을 때 supertonic,
+                        아니면 silent (기본값). 목소리를 못 만들면(모델 내려받기 실패 등) 자막으로 계속
     silent              목소리 없음 (자막 + 효과음). 비트 길이는 글자 수로 추정
     recorded:폴더       선생님이 녹음한 파일 — 파일 이름은 '장면-비트' 번호 (예: 03-02.m4a)
                         `tutorkit video ... --script-only`가 만드는 녹음 대본에 이름과 읽을 문장이 나온다
-    supertonic:M4       MAJOR와 같은 방식의 합성 목소리 (선생님 PC에서, pip install supertonic) — supertonic.py
+    supertonic[:M4]     MAJOR와 같은 방식의 합성 목소리 (선생님 PC에서, pip install supertonic) — supertonic.py
+                        :M4를 붙이면 그 대본만 해설 목소리를 바꾼다 (인물 목소리 · 빠르기 · 발음은 data/voices.json)
 
-새 방식은 Voice를 상속해 audio_for만 구현하면 된다.
+새 방식은 Voice를 상속해 audio_for만 구현하면 된다 (대사 비트는 speaker = 인물 ID).
 """
 
 from __future__ import annotations
@@ -22,7 +25,10 @@ class Voice:
 
     name = "silent"
 
-    def audio_for(self, scene: int, beat: int, text: str) -> Path | None:
+    def prepare(self, script: Script) -> None:
+        """비트를 읽기 전에 한 번 — 대본 전체를 보고 정할 것 (인물 목소리 배정 등)."""
+
+    def audio_for(self, scene: int, beat: int, text: str, speaker: str = "") -> Path | None:
         return None
 
 
@@ -34,7 +40,7 @@ class RecordedVoice(Voice):
         if not self.folder.is_dir():
             raise ValueError(f"녹음 폴더가 없음: {self.folder}")
 
-    def audio_for(self, scene: int, beat: int, text: str) -> Path | None:
+    def audio_for(self, scene: int, beat: int, text: str, speaker: str = "") -> Path | None:
         stem = f"{scene + 1:02d}-{beat + 1:02d}"
         for ext in AUDIO_EXT:
             p = self.folder / f"{stem}{ext}"
@@ -43,9 +49,24 @@ class RecordedVoice(Voice):
         return None
 
 
-def make_voice(spec: str, folder: str | Path | None = None) -> Voice:
-    """목소리 고르기. folder = 합성 목소리 파일을 둘 폴더 (supertonic)."""
-    spec = (spec or "silent").strip()
+def resolve(spec: str) -> str:
+    """auto → 환경 변수 TUTORKIT_VOICE(있으면) → supertonic(깔려 있으면) → silent."""
+    import os
+
+    spec = (spec or "auto").strip()
+    if spec == "auto":
+        env = os.environ.get("TUTORKIT_VOICE", "").strip()
+        if env and env != "auto":
+            return env
+        from .supertonic import supertonic_installed
+
+        return "supertonic" if supertonic_installed() else "silent"
+    return spec
+
+
+def make_voice(spec: str, folder: str | Path | None = None, voices=None) -> Voice:
+    """목소리 고르기. folder = 합성 목소리 파일을 둘 폴더, voices = data/voices.json 설정 (voices.load_settings)."""
+    spec = resolve(spec)
     if spec == "silent":
         return Voice()
     if spec.startswith("recorded:"):
@@ -55,8 +76,8 @@ def make_voice(spec: str, folder: str | Path | None = None) -> Voice:
 
         if folder is None:
             raise ValueError("supertonic 목소리는 파일을 둘 폴더가 필요함")
-        return SupertonicVoice(folder, style=spec.partition(":")[2] or "M4")
-    raise ValueError(f"모르는 목소리 '{spec}' — silent · recorded:폴더 · supertonic:M4")
+        return SupertonicVoice(folder, style=spec.partition(":")[2], voices=voices)
+    raise ValueError(f"모르는 목소리 '{spec}' — auto · silent · recorded:폴더 · supertonic[:M4]")
 
 
 def recording_guide(script: Script) -> str:
@@ -65,9 +86,14 @@ def recording_guide(script: Script) -> str:
 
     lines = [f"# {script.title} — 녹음 대본",
              "# 한 줄마다 파일 하나로 녹음해 같은 폴더에 두고 --voice recorded:폴더 로 렌더링하세요.",
-             "# 파일 형식: wav · mp3 · m4a (휴대폰 음성 메모도 됨)", ""]
+             "# 파일 형식: wav · mp3 · m4a (휴대폰 음성 메모도 됨). (이름) 줄은 그 인물의 대사예요.", ""]
+    names: dict[str, str] = {}
+    for sc in script.scenes:
+        for cid, c in ((sc.shot or {}).get("cast") or {}).items():
+            names[cid] = c.get("name") or cid
     for si, sc in enumerate(script.scenes):
         for bi, b in enumerate(sc.beats):
             if b.say:
-                lines.append(f"{si + 1:02d}-{bi + 1:02d}  [{sc.title or sc.kind}]  {plain(b.spoken or b.say)}")
+                who = f"({names.get(b.speaker, b.speaker)}) " if b.speaker else ""
+                lines.append(f"{si + 1:02d}-{bi + 1:02d}  [{sc.title or sc.kind}]  {who}{plain(b.spoken or b.say)}")
     return "\n".join(lines) + "\n"

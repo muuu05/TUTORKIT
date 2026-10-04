@@ -130,3 +130,22 @@ def normalize_rms(x: np.ndarray, db: float = -20.0, peak: float = 0.98) -> np.nd
 def dbfs(x: np.ndarray) -> float:
     rms = float(np.sqrt(np.mean(x.astype(np.float64) ** 2))) if len(x) else 0.0
     return 20 * math.log10(rms) if rms > 0 else -120.0
+
+
+def data_uri(samples: np.ndarray, sr: int = SR, bitrate: str = "64k") -> str:
+    """소리 → mp3(모노) data: URI — 페이지 한 장에 넣기. mp3 인코더가 없는 ffmpeg면 m4a(AAC)로."""
+    import base64
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="tutorkit-voice-") as d:
+        wav = write_wav(Path(d) / "voice.wav", samples, sr)
+        err = ""
+        for ext, mime, codec in (("mp3", "audio/mpeg", ["-c:a", "libmp3lame"]),
+                                 ("m4a", "audio/mp4", ["-c:a", "aac", "-movflags", "+faststart"])):
+            out = Path(d) / f"voice.{ext}"
+            res = subprocess.run([ffmpeg_exe(), "-v", "error", "-y", "-i", str(wav), "-ac", "1", *codec,
+                                  "-b:a", bitrate, str(out)], capture_output=True)
+            if res.returncode == 0 and out.exists():
+                return f"data:{mime};base64," + base64.b64encode(out.read_bytes()).decode("ascii")
+            err = res.stderr.decode(errors="replace")[-300:]
+        raise RuntimeError(f"ffmpeg(목소리) 실패: {err}")

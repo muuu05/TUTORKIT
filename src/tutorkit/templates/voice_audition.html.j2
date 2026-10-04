@@ -1,0 +1,88 @@
+{#- 목소리 견본 듣기 — `tutorkit voice audition`. 목소리마다 같은 문장을 읽어 비교하고 `tutorkit voice set`으로 고른다.
+    소리는 페이지 안에 들어 있다 (mp3 data: URI) — 휴대폰으로 보내도 그대로 열린다. -#}
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>목소리 견본 — tutorkit</title>
+<style>
+  :root { --ink: #161616; --ink2: #4a4a46; --gray: #85847d; --line: #e2e1da; --paper: #fafaf7; --card: #fff;
+          --soft: #f1f0e9; --accent: #ffd84d; --accent-soft: #fff3c2;
+          --ko: "Noto Sans KR", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+          --en: "Noto Serif", "DejaVu Serif", Georgia, serif; --mono: ui-monospace, Menlo, Consolas, monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 var(--ko); word-break: keep-all; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .lead { color: var(--ink2); margin: 0 0 16px; }
+  .now { background: var(--card); border: 1.5px solid var(--ink); border-radius: 16px; padding: 12px 16px; margin-bottom: 18px; }
+  .now h2 { font-size: 15px; margin: 0 0 6px; }
+  .chips { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips li { font-size: 14px; border: 1.5px solid var(--line); border-radius: 10px; padding: 2px 10px; background: var(--paper); }
+  .chips li b { font-family: var(--mono); }
+  .cmds { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 6px; }
+  .cmds li { display: grid; gap: 2px; font-size: 13px; color: var(--ink2); }
+  .cmds code { display: block; overflow-x: auto; white-space: nowrap; font-family: var(--mono); font-size: 14px;
+               background: var(--soft); border-radius: 8px; padding: 4px 10px; color: var(--ink); }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); }
+  .card { background: var(--card); border: 1.5px solid var(--ink); border-radius: 16px; padding: 14px 16px; }
+  .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .name { font-family: var(--mono); font-size: 22px; font-weight: 800; background: var(--accent); border: 2px solid var(--ink);
+          border-radius: 10px; padding: 0 10px; }
+  .use { font-size: 13px; font-weight: 700; border: 1.5px solid var(--ink); border-radius: 999px; padding: 1px 9px; background: var(--accent-soft); }
+  .row { border-top: 1px dashed var(--line); padding: 8px 0 4px; }
+  .row:first-of-type { border-top: 0; }
+  .text { font-size: 14px; color: var(--ink2); margin-bottom: 4px; }
+  .clips { display: grid; gap: 4px; }
+  .clip { display: flex; align-items: center; gap: 8px; }
+  .clip span { flex: none; width: 44px; font-size: 13px; font-weight: 700; color: var(--gray); font-variant-numeric: tabular-nums; }
+  audio { width: 100%; height: 40px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>목소리 견본 — 듣고 고르기</h1>
+  <p class="lead">같은 문장을 목소리마다 읽었어요. 해설(내레이션)과 인물(이야기 대사)에 어울리는 목소리를 골라 주세요.</p>
+  <div class="now">
+    <h2>지금 설정</h2>
+    <ul class="chips">
+      <li>해설 <b>{{ narrator.voice }}</b>{% if narrator.speed != 1.0 %} ×{{ narrator.speed }}{% endif %}</li>
+      {% for ko, key, lv in looks %}
+      <li>{{ ko }} <b>{{ lv.voices|join(', ') }}</b>{% if lv.speed != 1.0 %} ×{{ lv.speed }}{% endif %}</li>
+      {% endfor %}
+      {% if en_speed != 1.0 %}<li>영어 부분 ×{{ en_speed }}</li>{% endif %}
+    </ul>
+    <ul class="cmds">
+      <li><span>해설 목소리</span><code>tutorkit voice set narrator M3</code></li>
+      <li><span>여학생 목소리 (차례대로)</span><code>tutorkit voice set girl F2,F3</code></li>
+      <li><span>할아버지는 천천히</span><code>tutorkit voice set grandpa M5 --speed 0.85</code></li>
+      <li><span>영어 부분만 천천히</span><code>tutorkit voice set en-speed 0.9</code></li>
+    </ul>
+  </div>
+  <div class="grid">
+    {% for c in cards %}
+    <section class="card">
+      <div class="head"><span class="name">{{ c.name }}</span>{% for u in c.uses %}<span class="use">{{ u }}</span>{% endfor %}</div>
+      {% for r in c.rows %}
+      <div class="row">
+        <div class="text">{{ r.text }}</div>
+        <div class="clips">
+          {% for k in r.clips %}
+          <div class="clip">{% if speeds|length > 1 %}<span>×{{ k.speed }}</span>{% endif %}<audio controls preload="none" src="{{ k.src }}"></audio></div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </section>
+    {% endfor %}
+  </div>
+</div>
+<script>
+  /* 하나를 틀면 나머지는 멈춘다 — 비교하기 쉽게 */
+  document.addEventListener('play', function (e) {
+    document.querySelectorAll('audio').forEach(function (a) { if (a !== e.target) a.pause(); });
+  }, true);
+</script>
+</body>
+</html>

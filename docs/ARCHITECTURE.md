@@ -103,7 +103,7 @@
 | `tags.py` | 포인트 어법 영역 태그 (직접 지정 · 근거 문장 핵심어로 추정) |
 | `bank.py` | 문항 은행·학생 기록 저장, 응답 입력 해석, 채점, SQLite 색인 |
 | `report.py` | 학생 리포트(텍스트·PDF), 다음 수업 제안 |
-| `video/` | 설명 영상 — 대본(script · anim) · 그림(figures) · 목소리(voice · speech · supertonic) · 타임라인·자막(timeline) · 효과음(audio) · 렌더링(render) · 수업 페이지 문항(lesson) |
+| `video/` | 설명 영상 — 대본(script · anim) · 그림(figures) · 목소리(voice · voices 설정과 인물 배정 · speech 읽을 글 · supertonic) · 타임라인·자막(timeline) · 효과음(audio) · 렌더링(render) · 수업 페이지 문항(lesson) |
 | `web/` | 웹 서비스 — 저장소(db) · 규칙(service) · 학습 분석 DB(analytics) · 알림(notify · webpush) · 웹 앱(pwa) · 열쇠와 코드(security) · 학생 화면(student) · 선생님 화면과 API(teacher) · 배포 입구(wsgi) |
 | `extract.py` | 기출 PDF 추출 (단 경계 자동 탐지) — v1 로직 유지 |
 | `cli.py` | Typer 명령 |

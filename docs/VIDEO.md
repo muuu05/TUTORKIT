@@ -10,6 +10,7 @@
 | `tutorkit video anim` | **지문 내용 애니메이션** — 개념 그림(설명문) · 이야기 연기(일화) + 예측·확인 질문 | 지문 JSON의 스토리보드(`anim`) |
 | `tutorkit video voice` | 합성 목소리(Supertonic) 미리 만들기 — 비트마다 음성 파일 + 목록 | 대본 JSON |
 | `tutorkit video render` | 고친 대본으로 다시 만들기 (내레이션을 다듬었거나 목소리를 붙일 때) | 대본 JSON |
+| `tutorkit voice …` | 목소리 설정 — 해설 · 인물별 목소리, 말 빠르기, 발음 사전, 견본 듣기 (7절) | `data/voices.json` |
 
 결과물은 두 가지입니다 — **mp4 영상**(`--video`, passage·review의 기본)과 **누르는 수업 페이지**(`--play`, anim의 기본).
 수업 페이지는 HTML 한 장으로, 질문이 나오면 학생이 답을 눌러야 다음으로 넘어가고, 끝에 **결과 줄**(세트 ID + 답)을 보여 줍니다.
@@ -48,7 +49,13 @@ tutorkit video passage examples/original/01_forgetting.json -o out --play --bank
 
 # 대본을 고친 뒤 다시 만들기
 tutorkit video render out/01_forgetting_script.json -o out [--play]
+
+# 수업 페이지를 만들어 바로 학생에게 (웹 서비스 — docs/WEB.md)
+tutorkit web assign examples/original/02_first_speech.json --students 민지 --due 2026-10-09
 ```
+
+목소리는 기본이 `--voice auto` — **Supertonic이 깔려 있으면 수업 페이지 · 영상에 자동으로 목소리**가 들어간다
+(`--stills` · `--script-only`는 빠르게 자막으로). 이야기 장면의 **인물 대사는 그 인물의 목소리**로 읽는다 (7절).
 
 출력 (이름 = 지문 파일 이름, 보충은 `별칭_보충_날짜`):
 
@@ -61,7 +68,7 @@ tutorkit video render out/01_forgetting_script.json -o out [--play]
 | `이름_장면/` | `--stills`일 때: 비트마다 정지 화면 + `_미리보기.png` |
 | `이름_수업.html` | `--play`일 때: 누르는 수업 페이지 (HTML 한 장, 인터넷 없이 열림) |
 | `이름_questions.json` | `--play`일 때: 페이지 속 질문 = 문항 세트 (`--bank`면 문항 은행에도 저장) |
-| `이름_목소리/` | `--voice supertonic:…`일 때: 비트마다 음성(`03-02.wav`) + `manifest.json` |
+| `이름_목소리/` | 합성 목소리일 때: 비트마다 음성(`03-02.wav`) + `manifest.json` (읽은 글 · 목소리 · 인물 배정) |
 
 ## 2. 작업 순서 (★ 확인 지점)
 
@@ -84,7 +91,7 @@ tutorkit video render out/01_forgetting_script.json -o out [--play]
 | `recap` | 빈 체크박스 목록 | 포인트마다 → 체크 도장 + 표현 · 어법 영역 |
 | `end` | 수고했어요! · CLEAR 도장 · 색종이 | 마무리 인사 → 마스코트가 계속 폴짝 |
 | `concept` | 위쪽 영어 띠(문장마다 바뀜) + 개념 그림 6종 | 문장마다 해석 → 그림이 한 단계씩, 질문 카드는 `after` 자리에 |
-| `shot` | 위쪽 영어 띠 + 무대(교실·집·거리·공원·강당·밤)와 인물 1~3명 | 문장마다 해석 → 등장·말풍선(원문 대사)·표정 바뀜(심경 변화) |
+| `shot` | 위쪽 영어 띠 + 무대(교실·집·거리·공원·강당·밤)와 인물 1~3명 | 대사가 있는 문장: 인물이 자기 목소리로 영어 대사(말풍선) → 해설이 해석 / 문장마다 등장·표정 바뀜(심경 변화) |
 | `ask` | 마지막 질문 카드 (선택지 2~5개) | 질문 → (기다림) → 정답 · 근거 |
 
 공통: 왼쪽 아래 **마스코트**(형광펜을 든 노트 한 장, tutorkit 자체 캐릭터)와 **말풍선 자막**, 맨 아래 장면별 진행 막대.
@@ -129,7 +136,7 @@ tutorkit video render out/01_forgetting_script.json -o out [--play]
 - `s` = 문장 범위 (`"1~2"`, `"5"`) — 지문 순서대로, 겹치지 않게 (M711). 모든 문장이 한 번씩 나오도록 나누는 것이 좋다.
 - `steps` = 문장마다 드러낼 그림 단계 수 (비우면 고르게). `ask.after` = 장면 안 몇 번째 문장 뒤에 물을지 (0 = 장면 전 예측, 비우면 끝).
 - 질문 `kind`: **예측**(다음 내용 짐작) · **확인**(방금 읽은 내용) · **추론**(드러나지 않은 의미). `why`에는 근거 문장 번호를 (M713).
-- 이야기(`kind: "story"`): `cast`(id · 이름 · `look` boy/girl/man/woman/grandpa/grandma · `color`) +
+- 이야기(`kind: "story"`): `cast`(id · 이름 · `look` boy/girl/man/woman/grandpa/grandma · `color` · 선택: 대사 `voice` · `speed`) +
   `shots`(문장 범위 · `place` · 인물 1~3명: `at` 위치, `face`→`to` 표정과 `change` 문장, `act` enter/jump/shake/walk, `say` 대사).
   **말풍선 `say`는 지문 속 대사 그대로** (끝 문장 부호만 달라도 됨 — M714). 표정 15가지: normal · happy · sad · angry · surprised ·
   nervous · relieved · excited · worried · proud · embarrassed · disappointed · grateful · confused · bored.
@@ -150,8 +157,10 @@ tutorkit video render out/01_forgetting_script.json -o out [--play]
   `tutorkit record 별칭 "결과 줄"`에 넣으면 된다. `--bank` 없이 만들었으면 `tutorkit record 별칭 out/이름_questions.json "②①…"`.
 - **기록이 쌓이는 곳** — 질문은 리포트에서 `애니메이션 · 예측/확인/추론`, 해설·보충의 퀴즈는 `퀴즈 · 어법/어휘`로 묶이고,
   퀴즈는 출제 포인트 단위로 놓친 포인트에도 들어간다.
-- **휴대폰** — 세로로 들면 화면은 위, 말풍선 · 질문 · 큰 선택지 버튼은 아래(퀴즈는 빈칸 문장까지). 가로로 들면 화면이 커지고
-  질문 카드가 조금 커진다. 조작: 이전/다음 장면, 재생/일시정지, 소리, 진행 막대 누르기, 키보드(스페이스 · ← → · 1~5).
+- **휴대폰 · 아이패드** — 세로로 들면 화면은 위, 아래 칸에 **지금 읽는 영어 문장**(크게) · 해설 자막 · 질문 · 큰 선택지 버튼
+  (퀴즈는 빈칸 문장까지). 아이패드 세로는 아래 칸 글씨 · 버튼이 더 크고 가운데 모인다. 가로로 들면 화면이 커지고 질문 카드도
+  커지며, 그래도 선택지가 손가락보다 작으면(5지선다 · 문장 속 퀴즈) 화면 위에 **실제 크기 버튼**을 띄운다 (`.tiny`).
+  조작: 이전/다음 장면, 재생/일시정지, 소리, 진행 막대 누르기, 키보드(스페이스 · ← → · 1~5).
 - **소리** — 효과음은 페이지가 직접 합성하고, 목소리(`--voice`)가 있으면 mp3로 페이지 안에 들어간다 (질문에서 같이 멈춤).
   목소리를 넣으면 파일이 커진다 (예: 4분 분량 약 2.5MB, 목소리 없으면 약 120KB).
 - **전달** — HTML 파일 한 장이라 서버 없이 열린다. 이때 학생의 답은 어디로도 전송되지 않고, 학생이 결과 줄을 직접 보내 준다.
@@ -185,6 +194,8 @@ tutorkit video render out/01_forgetting_script.json -o out [--play]
 - `en`의 `[[k|표현]]`은 형광펜 구간(k = 1부터), `cards[k-1]`이 k번 구간의 카드다. `say`의 `` `영어` ``는 말풍선에서 굵은 영문 글꼴.
 - 비트 길이 = 자막만이면 글자 수 ÷ 초당 7자 + 0.35초, 목소리가 있으면 0.15초 + 목소리 길이 + 0.40초 — 그리고 `min_seconds` 중 긴 쪽.
 - 비트의 `spoken`: 목소리가 읽을 글 (비우면 `say`를 다듬어 읽음). 숫자·기호 읽기가 어색할 때만 적는다 — 화면 글은 그대로.
+- 비트의 `speaker`: **대사 비트** — 말하는 인물 ID. `say`(지문 속 영어 대사)를 그 인물 목소리로 읽고, 화면에는 자막 대신
+  말풍선(`say:ID`)이 뜬다. 이야기 장면을 만들 때 대사가 있는 문장마다 해설 비트 앞에 자동으로 들어간다 (M707).
 - 긴 근거(95자 넘음)는 대본을 만들 때 문장 단위로 나뉘어 여러 비트가 된다.
 
 | 동작 (`do`) | 화면 |
@@ -206,41 +217,75 @@ tutorkit video render out/01_forgetting_script.json -o out [--play]
 
 | `--voice` | 소리 | 비트 길이 |
 |---|---|---|
-| `silent` (기본) | 말풍선 자막 + 효과음 | 글자 수로 추정 |
+| `auto` (기본) | Supertonic이 깔려 있으면 `supertonic`, 아니면 `silent` (환경 변수 `TUTORKIT_VOICE`가 있으면 그 값) | — |
+| `silent` | 말풍선 자막 + 효과음 | 글자 수로 추정 |
 | `recorded:폴더` | 선생님 녹음 + 효과음, 마스코트 입이 소리 크기에 맞춰 움직임 | 녹음 길이에 맞춤 |
-| `supertonic:M4` | MAJOR 해설 영상과 같은 방식의 합성 목소리 (선생님 PC에서) + 효과음, 입 모양 | 목소리 길이에 맞춤 |
+| `supertonic[:M4]` | MAJOR 해설 영상과 같은 방식의 합성 목소리 (선생님 PC에서) + 인물 대사 목소리 + 효과음, 입 모양 | 목소리 길이에 맞춤 |
+
+`auto`인데 목소리를 만들지 못하면(처음 모델을 내려받을 인터넷이 없을 때 등) 안내를 띄우고 자막 + 효과음으로 계속 만든다.
+`--voice supertonic`처럼 직접 고르면 그때는 멈추고 이유를 보여 준다. `:M4`를 붙이면 그 대본만 해설 목소리를 바꾼다.
 
 **녹음**: `_녹음대본.txt`의 줄마다 파일 하나 (`03-02.m4a` = 3번 장면 2번 비트). wav · mp3 · m4a 모두 되고, 휴대폰 음성 메모도 된다.
-빠진 파일이 있으면 규칙 M706이 알려 주고, 그 비트는 자막만 나간다.
+`(Mina)`처럼 이름이 붙은 줄은 그 인물의 대사다. 빠진 파일이 있으면 규칙 M706이 알려 주고, 그 비트는 자막만 나간다.
 
-**Supertonic (합성 목소리)** — 로컬 모델이라 API 키가 필요 없고, 인터넷은 처음 모델을 내려받을 때만(Hugging Face) 쓴다.
+### 해설 · 인물 목소리 (`data/voices.json`)
 
 ```bash
-pip install supertonic                                                    # 처음 한 번
-tutorkit video voice out/01_forgetting_script.json --voice supertonic:M4  # 음성만 먼저 → out/01_forgetting_목소리/
-tutorkit video render out/01_forgetting_script.json --voice supertonic:M4 --play
-# 또는 처음부터: tutorkit video anim examples/original/01_forgetting.json -o out --voice supertonic:M4
+tutorkit voice show                          # 지금 설정 (해설 · look별 목소리 · 빠르기 · 발음 사전)
+tutorkit voice audition                      # 목소리 10개 견본 페이지 (해설 문장 · 영어 대사 · 섞인 문장) → 듣고 고르기
+tutorkit voice audition --speeds 0.9,1.0,1.1 # 빠르기도 비교
+tutorkit voice set narrator M3               # 해설 목소리
+tutorkit voice set girl F2,F3 --speed 1.05   # 여학생 인물 목소리 (한 이야기에 여학생이 둘이면 F2, F3 차례로)
+tutorkit voice set grandpa M5 --speed 0.85   # 할아버지는 천천히
+tutorkit voice set en-speed 0.9              # 영어 부분만 10% 천천히 (해설 속 영어 구절 · 인물 대사 모두)
 ```
+
+- **해설**: 내레이션(한국어 + 영어 구절)을 읽는 목소리. 기본 M4 (MAJOR 설정).
+- **인물**: 이야기 장면의 대사를 읽는 목소리. 스토리보드 `cast`의 `look`(boy · girl · man · woman · grandpa · grandma)마다
+  목소리 목록이 있고, 한 이야기에서 같은 look의 인물이 여럿 말하면 목록의 다음 목소리를 쓴다. 해설 목소리와도 되도록 겹치지 않게
+  고른다. 인물 하나만 따로 정하려면 `cast`에 `"voice": "F3"`, `"speed": 0.9`를 적는다.
+- 기본 목록(남학생 M2·M3 · 여학생 F2·F3 · 남자 어른 M1·M5 · 여자 어른 F1·F4 · 할아버지 M5·M1 · 할머니 F5·F4, 노인은 빠르기 0.9)은
+  **서로 다르게 들리도록 나눠 둔 시작값일 뿐 들어 보고 고른 것이 아니다** → `voice audition`으로 듣고 `voice set`으로 고른다.
+  (Supertonic 문서에는 목소리마다의 나이 · 말투 설명이 없다 — 이름의 M · F로 남성 · 여성을 짐작할 수 있을 뿐)
+- 설정 파일에는 비밀값이 없어서 저장소에 들어가도 된다. 설정을 바꾸고 페이지를 다시 만들면 **바뀐 목소리의 비트만** 새로 합성한다.
+
+### 발음 · 말 빠르기
+
+```bash
+tutorkit voice say "정답은 ① `less`! 5번 문장에서 나와요."      # 한 줄만 바로 듣기 (어떻게 나눠 읽는지도 보여 줌)
+tutorkit voice say "What if I forget everything?" --as girl     # 인물 목소리로 (--as M3처럼 목소리 이름도 됨)
+tutorkit voice fix "Mr. Kim" "Mister Kim"                       # 발음 사전 — 모든 대본에 적용
+tutorkit voice fix                                              # 사전 목록 · --remove로 빼기
+```
+
+- **읽을 글 다듬기** (자동): 한국어는 `ko`, 영어 구절(`` `백틱` ``)과 한글 속 영어 낱말은 `en`으로 나눠 읽고 이어 붙인다.
+  숫자·기호는 읽는 말로 — ①→일 번, ②와→이 번과, ①~⑤→일 번부터 오 번, 2번 문장→이 번 문장, 1~4번→일 번부터 사 번,
+  4문제→네 문제, 30%→삼십 퍼센트, 한글 속 알파벳 한 글자→이름 ((A)-(C)-(B)→에이, 씨, 비), 괄호·가운뎃점은 쉼.
+  영어 줄임말은 풀어서 — Mr.→Mister, Mrs.→Missus, Ms.→Miz, Dr.→Doctor, e.g.→for example, i.e.→that is, etc.→et cetera.
+- **발음 사전**(`voice fix`): 여러 대본에 나오는 말을 한 번에 고친다. 영어 낱말은 대소문자 상관없이 낱말 단위로, 한글은 글자 그대로
+  바꾼다. 영어를 한글 소리로 바꾸면(`Mina` → `미나`) 그 부분은 한국어 목소리로 읽는다.
+- 비트 하나만 고칠 때는 대본 JSON의 그 비트에 `"spoken": "읽을 글"` (화면 글은 그대로).
+- **말 빠르기**: 해설 · look마다 `--speed`(0.7~1.5), 영어 부분만 `en-speed`(0.7~1.3). 최종 빠르기 = 역할 빠르기 × (영어면 en-speed).
 
 | 설정 | 값 (MAJOR 정리 문서와 같게) |
 |---|---|
-| 모델 · 목소리 | supertonic-3 · M4 (`supertonic:F2`처럼 M1~M5 · F1~F5) |
+| 모델 · 해설 목소리 | supertonic-3 · M4 (M1~M5 · F1~F5 — 바꾸려면 `voice set narrator`) |
 | 속도 · 단계 | 1.0 · 16 |
 | 시드 | 1000 + 비트 번호 (목소리가 있는 비트를 0부터 센 순서) — 같은 글이면 같은 소리 |
 | 무음 자르기 | −45 dB 아래를 무음으로 보고 말 앞 30ms · 뒤 80ms만 남김 |
 | 음량 | 클립마다 RMS −20 dBFS (봉우리가 넘치면 덜 키움) |
 | 타이밍 | 비트 시작 → 목소리 0.15초 뒤, 목소리 끝 → 0.40초 뒤 다음 비트 |
 
-- **읽을 글 다듬기**: 한국어는 `ko`, 영어 구절(`` `백틱` ``)과 한글 속 영어 낱말은 `en`으로 나눠 읽고 이어 붙인다.
-  숫자·기호는 읽는 말로 — ①→일 번, 2번 문장→이 번 문장, 1~4번→일 번부터 사 번, 4문제→네 문제, 30%→삼십 퍼센트,
-  괄호·가운뎃점은 쉼. 어색한 비트는 대본 JSON의 그 비트에 `"spoken": "읽을 글"`을 적고 다시 만든다.
-- **목록**(`이름_목소리/manifest.json`): 비트마다 읽은 글 · 나눈 조각 · 길이 · 말 빠르기(음절/초). 3.8 미만(느림)·9.5 초과(빠름)이거나
-  합성기가 모르는 글자를 뺐으면 명령이 `!`로 알려 준다 → 그 파일만 들어 보면 된다.
-- 읽을 글 · 설정이 같으면 다시 만들지 않는다 (대본 한 줄을 고치면 그 비트만 새로).
+- **목록**(`이름_목소리/manifest.json`): 비트마다 읽은 글 · 나눈 조각 · 목소리 · 말하는 인물 · 길이 · 말 빠르기(음절/초), 그리고
+  이번 대본의 인물 배정(`cast`). 3.8 미만(느림)·9.5 초과(빠름)이거나 합성기가 모르는 글자를 뺐으면 명령이 `!`로 알려 준다.
+- 읽을 글 · 목소리 · 설정이 같으면 다시 만들지 않는다 (대본 한 줄을 고치면 그 비트만 새로).
+  2.0.0.dev6부터 저장 형식이 바뀌어, 처음 한 번은 모든 비트를 다시 만든다.
+- 마스코트 입 모양은 해설 목소리에만 맞춰 움직인다 (대사는 인물이 말함).
 - Anaconda에 들어 있는 오래된 brotli(1.2.0 미만)는 MAJOR 때와 같은 방법으로 자동으로 피해 간다 (없는 것으로 취급).
 
-**새 목소리 방식**은 `video/voice.py`의 `Voice`를 상속해 `audio_for(장면, 비트, 문장) → 음성 파일 경로`만 구현하면 된다.
-화면·자막·타이밍은 그대로 따라온다. API 키가 필요한 서비스라면 키는 환경 변수로만 받고 저장소·대본·채팅에 남기지 않는다.
+**새 목소리 방식**은 `video/voice.py`의 `Voice`를 상속해 `audio_for(장면, 비트, 문장, speaker) → 음성 파일 경로`만 구현하면 된다
+(`speaker` = 대사 인물 ID, 해설이면 빈칸. 대본 전체를 보고 정할 것은 `prepare(script)`에서). 화면·자막·타이밍은 그대로 따라온다.
+API 키가 필요한 서비스라면 키는 환경 변수로만 받고 저장소·대본·채팅에 남기지 않는다.
 
 ## 8. 규칙 (M7xx)
 
@@ -252,13 +297,14 @@ tutorkit video render out/01_forgetting_script.json --voice supertonic:M4 --play
 | M704 | 퀴즈·질문 — 선택지가 서로 다르고 정답 번호가 선택지 안에 | error |
 | M705 | 화면 넘침 — 모든 장면 · 말풍선 · 질문 카드가 화면 안에 (글자 58%까지 자동 맞춤 후) | error |
 | M706 | 녹음 파일이 빠진 비트 | warn |
+| M707 | 대사 비트 — 말하는 인물(`speaker`)이 그 장면에 있고, 비트 글이 그 인물의 대사 | error |
 | M711 | 스토리보드 문장 범위 — 지문 안에서 차례대로, 겹치지 않게 (`steps` · `ask.after`도) | error |
 | M712 | 스토리보드 질문 — 정답이 선택지 안 · 선택지가 서로 다름 | error |
 | M713 | 질문의 근거(`why`)는 지문 문장 번호를 들어서 | warn |
 | M714 | 이야기 장면 — 등장인물은 `cast`에, 대사(`say`)는 지문 원문 그대로 | error |
 | M715 | 그림 속 글은 짧게 — 제목 16자 · 꼬리표 12자 · 카드 30자 | warn |
 
-M701~M706은 대본을 만들 때, M711~M715는 지문 데이터 검사(`tutorkit check`)에서 돈다.
+M701~M707은 대본을 만들 때, M711~M715는 지문 데이터 검사(`tutorkit check`)에서 돈다.
 error가 있으면 만들지 않는다. 끄려면 `--ignore M702`처럼 (지문 규칙은 지문의 `rules_ignore`에).
 
 ## 9. 만드는 원리 · 속도

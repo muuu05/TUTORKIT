@@ -40,3 +40,9 @@ def make(tmp_path):
         return load_passage(path)
 
     return _make
+
+
+@pytest.fixture(autouse=True)
+def _no_auto_voice(monkeypatch):
+    """시험에서는 목소리를 자동으로 만들지 않는다 (Supertonic이 깔린 PC에서도 모델을 내려받지 않게)."""
+    monkeypatch.setenv("TUTORKIT_VOICE", "silent")

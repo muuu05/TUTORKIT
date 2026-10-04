@@ -2,6 +2,15 @@
  * 알림 주소(구독)는 학생이 [알림 켜기]를 눌러 허락한 기기만 서버에 보낸다. */
 (function () {
   'use strict';
+  /* 코드 칸: 대문자로 바꾸고 세 글자마다 '-' (ABC-234) — 휴대폰 자판으로 넣기 쉽게. 검사는 서버가 한다 */
+  var codeIn = document.getElementById('code');
+  if (codeIn) {
+    codeIn.addEventListener('input', function () {
+      var raw = codeIn.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      var v = raw.length > 3 ? raw.slice(0, 3) + '-' + raw.slice(3) : raw;
+      if (v !== codeIn.value) codeIn.value = v;
+    });
+  }
   if (!('serviceWorker' in navigator)) return;
   navigator.serviceWorker.register('/sw.js').catch(function () {});
   var card = document.getElementById('app-card');
@@ -38,7 +47,7 @@
     on: '알림이 켜져 있어요. 새 과제가 오거나 마감이 다가오면 알려 드려요.',
     off: '새 과제와 마감 전날 알림을 받을 수 있어요.',
     denied: '알림이 막혀 있어요. 휴대폰 설정에서 이 앱(또는 브라우저)의 알림을 허용해 주세요.',
-    ios: '아이폰은 홈 화면에 추가한 앱에서 알림을 켤 수 있어요 (iOS 16.4 이상).',
+    ios: '아이폰 · 아이패드는 홈 화면에 추가한 앱에서 알림을 켤 수 있어요 (iOS 16.4 이상).',
     busy: '잠시만요…',
     fail: '알림을 켜지 못했어요. 잠시 뒤 다시 눌러 주세요.'
   };

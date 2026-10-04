@@ -344,7 +344,9 @@ app.add_typer(video_app, name="video")
 
 V_OUT = typer.Option(Path("out"), "-o", "--out", help="출력 폴더")
 V_NAME = typer.Option("", "--name", help="파일 이름 (기본: 지문 파일 이름 / 별칭_보충_날짜)")
-V_VOICE = typer.Option("silent", "--voice", help="silent (자막+효과음) | recorded:녹음폴더 | supertonic:M4")
+V_VOICE = typer.Option("auto", "--voice",
+                       help="auto (Supertonic이 깔려 있으면 목소리, 아니면 자막) | silent | recorded:녹음폴더 | "
+                            "supertonic[:해설목소리] — 인물 목소리 · 빠르기 · 발음은 `tutorkit voice`")
 V_FPS = typer.Option(30.0, "--fps", help="초당 프레임")
 V_PREVIEW = typer.Option(False, "--preview", help="빠른 미리보기 영상 (960×540, 15fps)")
 V_STILLS = typer.Option(False, "--stills", help="영상 대신 비트마다 정지 화면 + 미리보기 시트 (몇 초면 끝)")
@@ -362,7 +364,7 @@ class VOpts:
     """영상 명령의 공통 옵션."""
 
     out: Path
-    voice: str = "silent"
+    voice: str = "auto"
     fps: float = 30.0
     preview: bool = False
     stills: bool = False
@@ -377,7 +379,8 @@ class VOpts:
 
 
 def _mmss(sec: float) -> str:
-    return f"{int(sec // 60)}분 {int(round(sec % 60)):02d}초"
+    s = int(round(sec))
+    return f"{s // 60}분 {s % 60:02d}초"
 
 
 def _browser_problem(e: Exception) -> str | None:
@@ -401,16 +404,26 @@ def _video_out(script, name: str, o: VOpts) -> int:
     script_path.write_text(script.model_dump_json(by_alias=True, indent=1), encoding="utf-8")
     guide_path = out / f"{name}_녹음대본.txt"
     guide_path.write_text(recording_guide(script), encoding="utf-8")
+    spec = o.voice
+    if spec == "auto" and (o.stills or o.script_only):
+        spec = "silent"                       # 정지 화면 · 대본만은 빨리 (목소리는 페이지 · 영상 만들 때)
     try:
-        v = make_voice(o.voice, folder=out / f"{name}_목소리")
+        v = make_voice(spec, folder=out / f"{name}_목소리", voices=_voice_settings(o.data))
         tl = build(script, v)
-    except (ValueError, RuntimeError, OSError) as e:
-        _echo(f"✗ 목소리: {e}")
-        return 2
+    except Exception as e:  # noqa: BLE001 — 모델 내려받기 실패 등은 종류가 여러 가지
+        if spec != "auto" or isinstance(e, ValueError) and "설정 파일" in str(e):
+            _echo(f"✗ 목소리: {e}")
+            return 2
+        _echo(f"  ! 목소리를 만들지 못해 자막 + 효과음으로 만듭니다 ({str(e)[:120]})")
+        _echo("    (모델을 처음 내려받을 때는 인터넷이 필요해요. --voice silent로 이 안내를 끌 수 있어요)")
+        v = make_voice("silent")
+        tl = build(script, v)
     ctx = _ctx("personal", None, o.ignore)
     rep = Report(run(Scope.VIDEO, VideoCheck(script, tl, None, v.name), ctx, where=name))
     kind = f"목소리 {tl.voiced}비트" if tl.voiced else "자막 + 효과음"
     _echo(f"{name}: 장면 {len(script.scenes)}개 · {_mmss(tl.total)} · {kind}")
+    if o.voice == "auto" and v.name == "silent" and not (o.stills or o.script_only):
+        _echo("  (목소리 없음 — Supertonic을 깔면 자동으로 목소리가 들어갑니다: pip install supertonic)")
     _echo(f"  대본 → {script_path}  (★ 내레이션 확인 · 고친 뒤 `tutorkit video render`)")
     _echo(f"  녹음 대본 → {guide_path}")
     _voice_report(v)
@@ -446,11 +459,18 @@ def _video_out(script, name: str, o: VOpts) -> int:
     return _play_page(script, name, o, tl, qset)
 
 
+def _voice_settings(data_dir: Path):
+    """data/voices.json (없으면 기본값). 파일이 잘못됐으면 ValueError — 호출한 쪽에서 '✗ 목소리'로 알린다."""
+    from .video.voices import load_settings
+
+    return load_settings(data_dir)
+
+
 def _voice_report(v) -> None:
-    """합성 목소리: 새로 만든 수 · 들어 볼 비트 (너무 느리거나 빠름 · 뺀 글자)."""
+    """합성 목소리: 쓴 목소리 · 새로 만든 수 · 들어 볼 비트 (너무 느리거나 빠름 · 뺀 글자)."""
     if getattr(v, "name", "") != "supertonic":
         return
-    _echo(f"  목소리 {v.settings['style']}: 새로 만듦 {v.made}개 · 전체 {len(v.clips)}개 → {v.folder}")
+    _echo(f"  목소리 {v.describe()}: 새로 만듦 {v.made}개 · 전체 {len(v.clips)}개 → {v.folder}")
     for stem, c in v.flagged():
         why = []
         if c.get("flag"):
@@ -459,7 +479,8 @@ def _voice_report(v) -> None:
             why.append(f"뺀 글자 {' '.join(c['dropped'])}")
         _echo(f"    ! {stem} ({', '.join(why)}) {c['text'][:40]}")
     if v.flagged():
-        _echo("    → 들어 보고 어색하면 대본 JSON의 그 비트에 \"spoken\": \"읽을 글\"을 적고 다시 만드세요")
+        _echo("    → 들어 보고 어색하면: 여러 대본에 나오는 말은 `tutorkit voice fix \"말\" \"읽을 말\"`, "
+              "이 비트만이면 대본 JSON의 그 비트에 \"spoken\": \"읽을 글\"")
 
 
 def _render(script, name: str, o: VOpts, v, ctx) -> int:
@@ -625,7 +646,9 @@ def video_review(student: str = typer.Argument(..., help="학생 별칭"),
 @video_app.command("voice")
 def video_voice(script_file: Path = typer.Argument(..., help="video passage/review/anim이 만든 이름_script.json"),
                 out: Path = V_OUT, name: str = V_NAME,
-                voice: str = typer.Option("supertonic:M4", "--voice", help="supertonic:목소리 (M1~M5 · F1~F5)")):
+                voice: str = typer.Option("supertonic", "--voice",
+                                          help="supertonic[:해설목소리] (M1~M5 · F1~F5, 비우면 data/voices.json)"),
+                data_dir: Path = V_DATA):
     """합성 목소리만 미리 만들기 — 비트마다 음성 파일(이름_목소리/03-02.wav)과 목록(manifest.json)."""
     from pydantic import ValidationError
 
@@ -640,7 +663,7 @@ def video_voice(script_file: Path = typer.Argument(..., help="video passage/revi
         raise typer.Exit(2) from e
     nm = name or script_file.stem.removesuffix("_script")
     try:
-        v = make_voice(voice, folder=out / f"{nm}_목소리")
+        v = make_voice(voice, folder=out / f"{nm}_목소리", voices=_voice_settings(data_dir))
         tl = build(script, v)
     except (ValueError, RuntimeError, OSError) as e:
         _echo(f"✗ 목소리: {e}")
@@ -669,6 +692,245 @@ def video_render(script_file: Path = typer.Argument(..., help="video passage/rev
         raise typer.Exit(2) from e
     nm = name or script_file.stem.removesuffix("_script")
     raise typer.Exit(_video_out(script, nm, o))
+
+
+# ---------------------------------------------------------------------------
+# 목소리 설정 — 해설 · 인물별 목소리 · 빠르기 · 발음 사전 (data/voices.json)
+# ---------------------------------------------------------------------------
+voice_app = typer.Typer(no_args_is_help=True, rich_markup_mode=None,
+                        help="목소리 설정 — 해설 · 인물별 목소리, 말 빠르기, 발음 사전 "
+                             "(data/voices.json · docs/VIDEO.md)")
+app.add_typer(voice_app, name="voice")
+VOICE_ROLES = "narrator(해설) · boy · girl · man · woman · grandpa · grandma · en-speed(영어 부분 빠르기)"
+
+
+def _open_file(path: Path, want: bool) -> None:
+    """윈도우 PC면 기본 프로그램으로 열기 (소리 · 페이지 바로 확인)."""
+    import os
+
+    if want and hasattr(os, "startfile"):
+        try:
+            os.startfile(str(path))  # noqa: S606 — 선생님이 방금 만든 파일
+        except OSError:
+            pass
+
+
+def _load_vs(data_dir: Path):
+    try:
+        return _voice_settings(data_dir)
+    except ValueError as e:
+        _echo(f"✗ {e}")
+        raise typer.Exit(2) from e
+
+
+@voice_app.command("show")
+def voice_show(data_dir: Path = V_DATA):
+    """지금 목소리 설정 — 해설 · 인물(look)별 목소리와 빠르기 · 영어 빠르기 · 발음 사전."""
+    from .video.supertonic import supertonic_installed
+    from .video.voices import describe, settings_path
+
+    vs = _load_vs(data_dir)
+    path = settings_path(data_dir)
+    _echo(f"목소리 설정 ({path if path.exists() else '기본값 — 아직 파일 없음'})")
+    for line in describe(vs):
+        _echo(f"  {line}")
+    if supertonic_installed():
+        _echo("  Supertonic ✓ — 수업 페이지 · 영상에 자동으로 목소리가 들어갑니다")
+    else:
+        _echo("  Supertonic 없음 — pip install supertonic 하면 목소리가 들어갑니다 (지금은 자막 + 효과음)")
+    _echo("  견본 듣기: tutorkit voice audition · 바꾸기: tutorkit voice set girl F2,F3 --speed 1.0")
+
+
+@voice_app.command("set")
+def voice_set(role: str = typer.Argument(..., help=VOICE_ROLES),
+              value: str = typer.Argument("", help="목소리 이름 (look은 여럿이면 쉼표: F2,F3) · en-speed는 숫자"),
+              speed: float | None = typer.Option(None, "--speed", min=0.7, max=1.5,
+                                                 help="말 빠르기 (1.0 보통 · 0.9 = 10% 느리게 · 1.1 = 10% 빠르게)"),
+              data_dir: Path = V_DATA):
+    """목소리 바꾸기 — 예: voice set narrator M3 · voice set grandpa M5 --speed 0.85 · voice set en-speed 0.9"""
+    from .video.voices import LOOKS, SUPERTONIC_VOICES, LookVoices, Role, describe, save_settings
+
+    vs = _load_vs(data_dir)
+    role = {"해설": "narrator", "en_speed": "en-speed", "영어": "en-speed"}.get(role, role)
+    names = [x.strip().upper() for x in value.split(",") if x.strip()]
+    bad = [n for n in names if vs.engine == "supertonic" and n not in SUPERTONIC_VOICES]
+    if role != "en-speed" and bad:
+        _echo(f"✗ 모르는 목소리: {', '.join(bad)} — {' · '.join(SUPERTONIC_VOICES)}")
+        raise typer.Exit(2)
+    if role == "narrator":
+        if len(names) > 1:
+            _echo("✗ 해설 목소리는 하나만")
+            raise typer.Exit(2)
+        vs = vs.model_copy(update={"narrator": Role(voice=names[0] if names else vs.narrator.voice,
+                                                    speed=vs.narrator.speed if speed is None else speed)})
+    elif role in LOOKS:
+        old = vs.look(role)
+        vs = vs.model_copy(update={"looks": {**vs.looks, role: LookVoices(
+            voices=names or old.voices, speed=old.speed if speed is None else speed)}})
+    elif role == "en-speed":
+        try:
+            x = float(value)
+        except ValueError:
+            x = -1.0
+        if not 0.7 <= x <= 1.3:
+            _echo("✗ en-speed는 0.7~1.3 (예: 0.9 = 영어 부분을 10% 느리게)")
+            raise typer.Exit(2)
+        vs = vs.model_copy(update={"en_speed": x})
+    else:
+        _echo(f"✗ 모르는 대상 '{role}' — {VOICE_ROLES}")
+        raise typer.Exit(2)
+    if role != "en-speed" and not names and speed is None:
+        _echo("✗ 바꿀 목소리나 --speed를 적어 주세요")
+        raise typer.Exit(2)
+    path = save_settings(data_dir, vs)
+    _echo(f"저장 → {path}")
+    for line in describe(vs):
+        _echo(f"  {line}")
+    _echo("  (이미 만든 수업 페이지는 그대로 — 다시 만들면 바뀐 목소리로, 바뀐 비트만 새로 합성)")
+
+
+@voice_app.command("fix")
+def voice_fix(word: str = typer.Argument("", help="어색하게 읽는 말 (예: Mr. Kim · 2nd)"),
+              reading: str = typer.Argument("", help="이렇게 읽기 (예: Mister Kim · second)"),
+              remove: bool = typer.Option(False, "--remove", help="이 말을 사전에서 빼기"),
+              data_dir: Path = V_DATA):
+    """발음 사전 — 한 번 고치면 모든 대본에 적용. 인자 없이 실행하면 목록."""
+    from .video.voices import LexEntry, save_settings
+
+    vs = _load_vs(data_dir)
+    if not word:
+        if not vs.lexicon:
+            _echo('발음 사전이 비어 있습니다 — 예: tutorkit voice fix "Mr. Kim" "Mister Kim"')
+        for e in vs.lexicon:
+            _echo(f"  {e.from_} → {e.to}")
+        return
+    rest = [e for e in vs.lexicon if e.from_ != word]
+    if remove:
+        if len(rest) == len(vs.lexicon):
+            _echo(f"✗ 사전에 없는 말: {word}")
+            raise typer.Exit(1)
+        vs = vs.model_copy(update={"lexicon": rest})
+        _echo(f"뺌: {word}")
+    else:
+        if not reading:
+            _echo("✗ 읽을 말을 함께 적어 주세요 — 예: tutorkit voice fix \"Mr. Kim\" \"Mister Kim\"")
+            raise typer.Exit(2)
+        vs = vs.model_copy(update={"lexicon": [*rest, LexEntry(**{"from": word, "to": reading})]})
+        _echo(f"추가: {word} → {reading}")
+    _echo(f"저장 → {save_settings(data_dir, vs)}")
+    _echo(f'  들어 보기: tutorkit voice say "{reading or word}"')
+
+
+def _tts(data_dir: Path, folder: Path):
+    """설정을 읽은 합성 목소리 (Supertonic 필요)."""
+    from .video.supertonic import SupertonicVoice, supertonic_installed
+
+    if not supertonic_installed():
+        _echo("✗ Supertonic이 없습니다 — pip install supertonic (처음 실행 때 모델을 내려받습니다)")
+        raise typer.Exit(2)
+    return SupertonicVoice(folder, voices=_load_vs(data_dir))
+
+
+def _role_voice(v, who: str) -> tuple[str, float, str]:
+    """'narrator' · look 이름 · 목소리 이름 → (목소리, 빠르기, 설명)."""
+    from .video.voices import LOOK_KO, LOOKS
+
+    vs = v.voices
+    if who in ("narrator", "해설", ""):
+        return vs.narrator.voice, vs.narrator.speed, "해설"
+    if who in LOOKS:
+        lv = vs.look(who)
+        return lv.voices[0], lv.speed, LOOK_KO[who]
+    return who.upper(), 1.0, who.upper()
+
+
+@voice_app.command("say")
+def voice_say(text: str = typer.Argument(..., help="읽을 글 (영어는 `백틱`으로 감싸도 되고, 그냥 써도 됨)"),
+              who: str = typer.Option("narrator", "--as", help="narrator(해설) · boy · girl · … · 목소리 이름(M3)"),
+              speed: float | None = typer.Option(None, "--speed", min=0.7, max=1.5, help="말 빠르기 (기본: 설정대로)"),
+              out: Path = typer.Option(Path("out/목소리_시험.wav"), "-o", "--out", help="소리 파일"),
+              open_: bool = typer.Option(True, "--open/--no-open", help="만든 뒤 바로 재생 (윈도우)"),
+              data_dir: Path = V_DATA):
+    """한 줄만 바로 들어 보기 — 발음 · 빠르기 확인용 (어떻게 나눠 읽는지도 보여 줌)."""
+    from .video.audio import write_wav
+    from .video.speech import segments
+
+    v = _tts(data_dir, out.parent)
+    style, sp, label = _role_voice(v, who)
+    segs = segments(text, v.voices.lex())
+    if not segs:
+        _echo("✗ 읽을 글이 없습니다")
+        raise typer.Exit(2)
+    _echo("읽는 글: " + " · ".join(f"[{lang}] {t}" for lang, t in segs))
+    try:
+        clip, sr, dropped = v.render(segs, int(v.settings["seed0"]), style, sp if speed is None else speed)
+    except (ValueError, RuntimeError) as e:
+        _echo(f"✗ {e}")
+        raise typer.Exit(2) from e
+    out.parent.mkdir(parents=True, exist_ok=True)
+    write_wav(out, clip, sr)
+    _echo(f"{label} {style} · 빠르기 {sp if speed is None else speed:g} → {out} ({len(clip) / sr:.1f}초)")
+    if dropped:
+        _echo(f"  ! 합성기가 모르는 글자를 빼고 읽었습니다: {' '.join(dropped)}")
+    _open_file(out, open_)
+
+
+AUDITION_LINES = ("미나는 떨리는 손으로 발표 카드를 쥔 채 무대 뒤에 서 있었다.",
+                  "`What if I forget everything?`",
+                  "정답은 ① `less`! 5번 문장에서 나와요.")
+
+
+@voice_app.command("audition")
+def voice_audition(out: Path = typer.Option(Path("out/목소리_듣기.html"), "-o", "--out",
+                                            help="견본 페이지 (HTML 한 장)"),
+                   voices: str = typer.Option("", "--voices", help="들어 볼 목소리, 쉼표로 (기본: 전부)"),
+                   speeds: str = typer.Option("1.0", "--speeds", help="빠르기 여러 개, 쉼표로 (예: 0.9,1.0,1.1)"),
+                   line: list[str] = typer.Option([], "--line", help="견본 문장 (여러 번 쓰면 여러 줄)"),
+                   open_: bool = typer.Option(True, "--open/--no-open", help="만든 뒤 바로 열기 (윈도우)"),
+                   data_dir: Path = V_DATA):
+    """목소리 견본 듣기 페이지 — 목소리마다 해설 문장 · 영어 대사 · 섞인 문장. 듣고 `voice set`으로 고른다."""
+    from .render import env
+    from .video.audio import data_uri
+    from .video.speech import segments
+    from .video.voices import LOOK_KO, LOOKS, SUPERTONIC_VOICES
+
+    v = _tts(data_dir, out.parent)
+    names = [x.strip().upper() for x in voices.split(",") if x.strip()] or list(SUPERTONIC_VOICES)
+    try:
+        sps = [float(x) for x in speeds.split(",") if x.strip()] or [1.0]
+    except ValueError as e:
+        _echo("✗ --speeds는 숫자, 쉼표로 (예: 0.9,1.0)")
+        raise typer.Exit(2) from e
+    lines = list(line) or list(AUDITION_LINES)
+    vs = v.voices
+    used: dict[str, list[str]] = {}
+    used.setdefault(vs.narrator.voice, []).append("해설")
+    for look in LOOKS:
+        for n in vs.look(look).voices[:1]:
+            used.setdefault(n, []).append(LOOK_KO[look])
+    cards = []
+    for i, name in enumerate(names):
+        rows = []
+        for text in lines:
+            segs = segments(text, vs.lex())
+            clips = []
+            for sp in sps:
+                try:
+                    clip, sr, _ = v.render(segs, int(v.settings["seed0"]), name, sp)
+                except (ValueError, RuntimeError) as e:
+                    _echo(f"✗ {name}: {e}")
+                    raise typer.Exit(2) from e
+                clips.append({"speed": sp, "src": data_uri(clip, sr)})
+            rows.append({"text": text.replace("`", ""), "clips": clips})
+        cards.append({"name": name, "uses": used.get(name, []), "rows": rows})
+        _echo(f"  ▸ {i + 1}/{len(names)} {name}")
+    html = env().get_template("voice_audition.html.j2").render(
+        cards=cards, speeds=sps, narrator=vs.narrator, looks=[(LOOK_KO[k], k, vs.look(k)) for k in LOOKS],
+        en_speed=vs.en_speed)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(html, encoding="utf-8")
+    _echo(f"견본 페이지 → {out} ({out.stat().st_size / 1024:,.0f} KB) — 듣고 고르기: tutorkit voice set girl F2,F3")
+    _open_file(out, open_)
 
 
 # ---------------------------------------------------------------------------
@@ -776,9 +1038,33 @@ def web_add_student(aliases: list[str] = typer.Argument(..., help="별칭 (실�
     _echo("코드는 다시 볼 수 없습니다. 잃어버리면 대시보드의 학생 화면에서 [코드 재발급].")
 
 
+def _is_passage_file(path: Path) -> bool:
+    """지문 JSON인지 (문항 세트 JSON과 구별) — 지문은 sents가 있다."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, dict) and "sents" in data and "questions" not in data
+
+
+def _lesson_from_passage(file: Path, out: Path, voice: str, data_dir: Path, date: str) -> Path:
+    """지문 JSON → 수업 페이지 (스토리보드가 있으면 내용 애니메이션, 없으면 지문 해설) + 목소리 + 문항 은행."""
+    from .video.anim import anim_script
+    from .video.script import passage_script
+
+    L = _passages_for_video([str(file)], "")[0]
+    p = L.passage
+    script = anim_script(p) if p.anim and (p.anim.panels or p.anim.shots) else passage_script(p)
+    o = _vopts(out, voice, 30.0, False, False, False, 1, "", play=True, bank=True, data=data_dir, date=date)
+    code = _video_out(script, file.stem, o)
+    if code:
+        raise typer.Exit(code)
+    return out / f"{file.stem}_수업.html"
+
+
 @web_app.command("assign")
-def web_assign(file: Path = typer.Argument(..., help="이름_수업.html (수업 페이지) 또는 "
-                                                      "이름_questions.json (변형 숙제)"),
+def web_assign(file: Path = typer.Argument(..., help="지문.json (수업 페이지를 만들어서) · 이름_수업.html (만든 수업 "
+                                                      "페이지) · 이름_questions.json (변형 숙제)"),
                students: str = typer.Option("", "--students", help="받을 학생 별칭, 쉼표로 (예: 민지,현우)"),
                title: str = typer.Option("", "--title", help="과제 이름 (기본: 세트 이름)"),
                due: str = typer.Option("", "--due", help="마감 YYYY-MM-DD"),
@@ -786,8 +1072,13 @@ def web_assign(file: Path = typer.Argument(..., help="이름_수업.html (수업
                data_dir: Path = DATA_OPT,
                date: str = typer.Option("", "--date", help="수업 날짜 (세트 ID에 들어감, 기본: 오늘)"),
                no_notify: bool = typer.Option(False, "--no-notify", help="받는 학생에게 새 과제 알림을 보내지 않음"),
+               voice: str = typer.Option("auto", "--voice", help="지문.json으로 만들 때 목소리 (auto · silent · …)"),
+               out: Path = typer.Option(Path("out"), "-o", "--out", help="지문.json으로 만들 때 수업 페이지를 둘 폴더"),
                server: str = W_SERVER):
-    """과제 올리기 → 학생에게 보낼 링크 + 알림. 문항 세트는 내 문항 은행에도 저장한다 (sync 때 기록 파일과 맞추려고)."""
+    """과제 올리기 → 학생에게 보낼 링크 + 알림. 문항 세트는 내 문항 은행에도 저장한다 (sync 때 기록 파일과 맞추려고).
+
+    지문.json을 주면 수업 페이지(목소리 포함)를 만들어서 바로 올린다 — 스토리보드 확인(--stills)을 마친 지문에.
+    """
     from . import bank as B
     from .variants.model import QuestionSet
     from .web.service import objective_only
@@ -795,6 +1086,8 @@ def web_assign(file: Path = typer.Argument(..., help="이름_수업.html (수업
     if not file.exists():
         _echo(f"✗ 파일이 없습니다: {file}")
         raise typer.Exit(2)
+    if file.suffix == ".json" and _is_passage_file(file):
+        file = _lesson_from_passage(file, out, voice, data_dir, date)
     page = None
     if file.suffix == ".html":
         kind = "lesson"
@@ -1045,7 +1338,7 @@ def doctor():
         _echo(f"  {'✓' if good else '✗'} 글꼴 {fam}{note}")
     _echo("영상 (video) — PDF 엔진이 없어도 됨:")
     for label, check in (("numpy", _has_numpy), ("ffmpeg", _has_ffmpeg), ("Playwright + Chromium", _has_chromium),
-                         ("목소리 Supertonic (선택: --voice supertonic:M4)", _has_supertonic),
+                         ("목소리 Supertonic (있으면 수업 페이지·영상에 자동으로 목소리)", _has_supertonic),
                          ("웹 서비스 Flask (선택: tutorkit web)", _has_flask)):
         good, note = check()
         _echo(f"  {'✓' if good else '·'} {label}{' — ' + note if note else ''}")

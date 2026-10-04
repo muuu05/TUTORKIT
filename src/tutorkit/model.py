@@ -279,6 +279,10 @@ class Actor(_Strict):
     name: str = Field(default="", description="지문 속 이름 (없으면 비움)")
     look: Literal["boy", "girl", "man", "woman", "grandpa", "grandma"] = "boy"
     color: Literal["yellow", "blush", "blue", "green", "gray"] = "yellow"
+    voice: str = Field(default="", pattern=r"^[A-Za-z0-9_.-]*$",
+                       description="대사 목소리 이름 (예: F3) — 비우면 look에 맞춰 자동 (`tutorkit voice show`)")
+    speed: float | None = Field(default=None, ge=0.7, le=1.5,
+                                description="대사 말 빠르기 (1.0 보통, 0.9 = 10% 느리게) — 비우면 look 설정대로")
 
 
 class ShotActor(_Strict):

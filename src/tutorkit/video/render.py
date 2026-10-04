@@ -341,7 +341,7 @@ def mouth_track(tl: Timeline, fps: float) -> str:
     from .audio import SR
     from .timeline import audio_track
 
-    voice = audio_track(tl, sfx=False, voice=True)
+    voice = audio_track(tl, sfx=False, voice=True, speakers=False)   # 마스코트 입은 해설에만 (대사는 인물이 말함)
     n = int(math.ceil(tl.total * fps))
     hop = SR / fps
     rms = np.zeros(n, dtype=np.float32)
@@ -366,23 +366,10 @@ def voice_data_uri(tl: Timeline, bitrate: str = "64k") -> str:
     """
     if not tl.voiced:
         return ""
-    import base64
-
-    from .audio import ffmpeg_exe, write_wav
+    from .audio import data_uri
     from .timeline import audio_track
 
-    with tempfile.TemporaryDirectory(prefix="tutorkit-voice-") as d:
-        wav = write_wav(Path(d) / "voice.wav", audio_track(tl, sfx=False, voice=True))
-        err = ""
-        for ext, mime, codec in (("mp3", "audio/mpeg", ["-c:a", "libmp3lame"]),
-                                 ("m4a", "audio/mp4", ["-c:a", "aac", "-movflags", "+faststart"])):
-            out = Path(d) / f"voice.{ext}"
-            res = subprocess.run([ffmpeg_exe(), "-v", "error", "-y", "-i", str(wav), "-ac", "1", *codec,
-                                  "-b:a", bitrate, str(out)], capture_output=True)
-            if res.returncode == 0 and out.exists():
-                return f"data:{mime};base64," + base64.b64encode(out.read_bytes()).decode("ascii")
-            err = res.stderr.decode(errors="replace")[-300:]
-        raise RuntimeError(f"ffmpeg(목소리) 실패: {err}")
+    return data_uri(audio_track(tl, sfx=False, voice=True), bitrate=bitrate)
 
 
 def build_html(script: Script, tl: Timeline, fps: float = 30, interactive: bool = False,
@@ -397,7 +384,7 @@ def build_html(script: Script, tl: Timeline, fps: float = 30, interactive: bool 
     subs: list[list] = []
     for sc, ts in pairs:
         for b in ts.beats:
-            html = subtitle_html(sc, b.say)
+            html = None if b.speaker else subtitle_html(sc, b.say)     # 대사는 자막 대신 인물 말풍선
             if html:
                 cont = bool(subs) and abs(subs[-1][1] - b.start) < 1e-6
                 subs.append([round(b.start, 3), round(b.end, 3), html, "", cont])
@@ -407,7 +394,17 @@ def build_html(script: Script, tl: Timeline, fps: float = 30, interactive: bool 
             tm = _times(ts)
             if "count" in tm and "answer" in tm:
                 holds.append({"q": qmap[i], "t": tm["count"], "resume": tm["answer"], "scene": i})
-    cues = {"scenes": [[round(ts.start, 3), round(ts.end, 3)] for ts in tl.scenes], "subs": subs,
+    ens: list[list] = []                 # 지금 읽는 영어 문장 — 휴대폰 세로 화면 아래 칸에 크게 (수업 페이지만)
+    if interactive:
+        from .timeline import plain
+
+        for sc, ts in pairs:
+            for item in _en_strip(sc, ts):
+                if item["t"] >= NEVER:
+                    continue
+                end = item["t2"] if item["t2"] is not None else ts.end
+                ens.append([round(item["t"], 3), round(end, 3), plain(item["en"])])
+    cues = {"scenes": [[round(ts.start, 3), round(ts.end, 3)] for ts in tl.scenes], "subs": subs, "ens": ens,
             "mascot": _mascot(tl, qmap), "mouth": mouth_track(tl, fps), "mouthFps": fps, "total": round(tl.total, 3),
             "keys": encode_keys(answer_key(script)), "holds": holds, "interactive": interactive,
             "sfx": [[round(b.start, 3), d[4:]] for ts in tl.scenes for b in ts.beats for d in b.do

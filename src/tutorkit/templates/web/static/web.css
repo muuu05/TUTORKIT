@@ -189,3 +189,15 @@ h2 { font-size: 18px; margin: 28px 0 10px; }
 .copyline input { flex: 1; min-width: 0; min-height: 40px; padding: 6px 10px; border: 1.5px solid var(--line);
                   border-radius: 10px; font-family: var(--mono); font-size: 13px; background: var(--paper); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* 휴대폰 · 아이패드 (손가락으로 쓰는 기기) */
+button, a, .opt, label, input[type=checkbox] { touch-action: manipulation; }    /* 빨리 눌러도 확대되지 않게 */
+.top nav a, .top nav button { min-height: 44px; display: inline-flex; align-items: center; padding-inline: 12px; }
+a.brand { display: inline-flex; align-items: center; min-height: 44px; }        /* 누르는 영역 44px 이상 */
+@media (pointer: coarse) {
+  .copyline input { font-size: 16px; }            /* 16px보다 작으면 아이폰이 눌렀을 때 화면을 확대한다 */
+}
+/* 아이패드처럼 큰 터치 화면 — 글씨 · 버튼 · 여백을 한꺼번에 키운다 (PC 화면은 그대로) */
+@media (hover: none) and (pointer: coarse) and (min-width: 700px) {
+  body { zoom: 1.2; }
+}

@@ -203,8 +203,8 @@ class FakeEngine:
     def unsupported(self, text):
         return [c for c in text if c == "♪"]
 
-    def synth(self, text, lang, seed):
-        self.calls.append((text, lang, seed))
+    def synth(self, text, lang, seed, style="M4", speed=1.0):
+        self.calls.append((text, lang, seed, style, speed))
         sr = self.sample_rate
         n = max(1, syllables([(lang, text)]))
         t = np.arange(int(sr * n / 6)) / sr
@@ -224,7 +224,7 @@ def test_supertonic_voice_with_fake_engine(original, tmp_path):
     tl = build(s, v)
     voiced = [b for sc in s.scenes for b in sc.beats if b.say]
     assert tl.voiced == len(voiced) == v.made
-    assert eng.calls[0] == ("오늘은 그림으로 볼게요", "ko", 1000)        # spoken · 모르는 글자 뺌 · 시드 1000부터
+    assert eng.calls[0] == ("오늘은 그림으로 볼게요", "ko", 1000, "M4", 1.0)   # spoken · 모르는 글자 뺌 · 시드 1000부터
     assert {c[2] for c in eng.calls} == set(range(1000, 1000 + len(voiced)))
     b0 = tl.scenes[0].beats[0]
     assert b0.lead == pytest.approx(LEAD)
@@ -331,3 +331,66 @@ def test_play_page_in_browser(tmp_path):
             assert code == "2026-10-06_02_first_speech_s1 " + "".join(picks)
             assert errors == []
             b.close()
+
+
+@pytest.mark.slow
+def test_play_page_phone_layouts(tmp_path):
+    """휴대폰 — 세로: 아래 칸에 지금 읽는 영어 문장 / 가로: 화면 속 선택지가 작으면 실제 크기 버튼 덮개(.tiny)."""
+    from .test_video import _chromium_ok
+
+    if not _chromium_ok():
+        pytest.skip("Chromium 없음")
+    from playwright.sync_api import sync_playwright
+
+    res = CliRunner().invoke(app, ["video", "anim", str(STORY), "-o", str(tmp_path)])
+    assert res.exit_code == 0, res.output
+    url = (tmp_path / "02_first_speech_수업.html").as_uri()
+    with sync_playwright() as pw:
+        b = pw.chromium.launch()
+        # 세로
+        p = b.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+        p.goto(url)
+        p.wait_for_function("window.tkPlayer !== undefined")
+        p.tap(".start-btn")
+        seen = ""
+        for _ in range(300):
+            p.evaluate("window.tkPlayer.advance(0.5)")
+            st = p.evaluate("window.tkPlayer.state()")
+            if st["hold"] is not None:
+                assert not p.is_visible(".panel-en")                    # 질문 중에는 선택지만
+                p.evaluate(f"window.tkPlayer.answer({st['hold']}, 0)")
+                continue
+            en = p.evaluate("TK.en")
+            if en:
+                assert p.text_content(".panel-en") == en and p.is_visible(".panel-en")
+                seen = en
+                break
+        assert seen.startswith("Mina stood backstage")
+        # 가로
+        p = b.new_page(viewport={"width": 852, "height": 393}, is_mobile=True, has_touch=True)
+        p.goto(url)
+        p.wait_for_function("window.tkPlayer !== undefined")
+        p.tap(".start-btn")
+        kinds = []
+        while True:
+            p.evaluate("window.tkPlayer.advance(900)")
+            st = p.evaluate("window.tkPlayer.state()")
+            if st["finished"]:
+                break
+            q = st["hold"]
+            tiny = p.evaluate("document.querySelector('.player').classList.contains('tiny')")
+            if tiny:                                                    # 5지선다 — 덮개의 버튼으로
+                hs = p.evaluate("[...document.querySelectorAll('.panel-ask button')]"
+                                ".map(e => e.getBoundingClientRect().height)")
+                assert len(hs) == 5 and min(hs) >= 44
+                p.locator(".panel-ask button").nth(1).tap()
+            else:                                                       # 2지선다 — 화면 속 카드가 충분히 크다
+                hs = p.evaluate(f"[...document.querySelectorAll('.ask-opt[data-q=\"{q}\"]')]"
+                                ".map(e => e.getBoundingClientRect().height)")
+                assert min(hs) >= 40
+                p.locator(f'.ask-opt[data-q="{q}"]').first.tap()
+            kinds.append(tiny)
+            assert p.evaluate("window.tkPlayer.state()")["hold"] is None
+            assert not p.evaluate("document.querySelector('.player').classList.contains('tiny')")
+        assert kinds == [False, False, True]
+        b.close()
