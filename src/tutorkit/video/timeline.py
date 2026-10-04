@@ -85,7 +85,8 @@ def build(script: Script, voice: Voice) -> Timeline:
     return Timeline(scenes, t, voiced)
 
 
-def audio_track(tl: Timeline, sfx: bool = True, voice: bool = True) -> np.ndarray:
+def audio_track(tl: Timeline, sfx: bool = True, voice: bool = True, pad: float = 0.0) -> np.ndarray:
+    """목소리 + 효과음을 한 줄로. pad = 끝에 덧붙일 무음(초) — 영상 프레임보다 소리가 짧아 잘리지 않게."""
     from . import audio as A
 
     placements: list[tuple[float, np.ndarray]] = []
@@ -97,7 +98,7 @@ def audio_track(tl: Timeline, sfx: bool = True, voice: bool = True) -> np.ndarra
                 for d in b.do:
                     if d.startswith("sfx:"):
                         placements.append((b.start, A.tone(d[4:])))
-    return A.mix(tl.total, placements)
+    return A.mix(tl.total + pad, placements)
 
 
 def _ts(x: float) -> str:

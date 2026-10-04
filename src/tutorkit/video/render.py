@@ -408,7 +408,9 @@ class Renderer:
         counter = _Counter(self.frames, callback=progress)
         quality, crf, preset = (80, 26, "veryfast") if self.preview else (90, 20, "veryfast")
         _run(self._video_async(segs, workers, counter, quality, crf, preset))
-        wav = write_wav(self._tmp / "audio.wav", audio_track(self.timeline, sfx=sfx))
+        # 소리를 영상보다 조금 길게 → -shortest가 영상 길이에 맞춘다 (마지막 프레임이 잘리지 않게)
+        pad = self.frames / self.fps - self.timeline.total + 0.3
+        wav = write_wav(self._tmp / "audio.wav", audio_track(self.timeline, sfx=sfx, pad=pad))
         lst = self._tmp / "segments.txt"
         quoted = [s.as_posix().replace("'", "'\\''") for s in segs]
         lst.write_text("".join(f"file '{q}'\n" for q in quoted), encoding="utf-8")
