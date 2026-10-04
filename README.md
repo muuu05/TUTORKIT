@@ -1,7 +1,7 @@
 # tutorkit — 과외 자료 제작 툴킷
 
 김병무 × Claude가 함께 만들어 온 수능·내신 영어 과외 자료의 **제작 방식 전체를 코드로 고정한 툴킷**입니다.
-지문을 데이터(JSON)로 정리하면, **규칙으로 검수**한 뒤 흑백 인쇄용 PDF를 만듭니다.
+지문을 데이터(JSON)로 정리하면, **규칙으로 검수**한 뒤 흑백 인쇄용 PDF와 설명 영상을 만듭니다.
 
 ```
 기출 PDF ──extract──▶ 원문·해석 ──(Claude와 작성)──▶ 지문 JSON ──check──▶ 규칙 검수
@@ -13,6 +13,9 @@
                                                          │ --bank
                                                          ▼
                                   문항 은행 → 학생 답 기록 → 리포트 → 다음 수업 제안
+                                                                    │
+                     지문 JSON ─────────────────────────────────────┴──▶ 설명 영상 (mp4)
+                                                       지문 해설 · 놓친 포인트 보충
 ```
 
 | 명령 | 결과물 |
@@ -20,6 +23,7 @@
 | `tutorkit naesin` | 내신 대비 지문 분석 자료 — 01 완성 지문 + 핵심 정리 / 02 문장별 원문·해석 / 03 어법·어휘 출제 포인트 |
 | `tutorkit variant` | 변형 문제 12유형 — 어법·어휘(밑줄·네모), 순서, 삽입, 빈칸, 주제·제목·요지 등, 요약문, 무관한 문장, 서술형(어법 고치기·배열 영작) |
 | `tutorkit record` · `report` · `recommend` | 학생 답 기록 → 자동 채점 → 유형·어법 영역별 리포트(PDF) → 다음 수업 제안 |
+| `tutorkit video` | 설명 영상(16:9 mp4) — 지문 전체 해설 · 학생이 놓친 포인트 보충. 마스코트·형광펜·퀴즈가 있는 짧은 애니메이션 |
 | `tutorkit vocab` | 어휘 시험지 — 빈칸형·동의어형 + 교사용 정답 쪽 |
 | `tutorkit check` | 데이터 규칙 검사만 (PDF 없음) |
 | `tutorkit extract` | 기출 문제지(2단)·해설지(3단) PDF에서 문항 원문·[해석]·정답표 추출 |
@@ -42,6 +46,7 @@ tutorkit doctor          # WeasyPrint와 글꼴 확인
   설치 안내를 따릅니다. (Ubuntu: `libpango-1.0-0 libpangoft2-1.0-0`)
 - **글꼴**: 한글 `Noto Sans CJK KR`, 영문 `DejaVu Serif`. (Ubuntu: `fonts-noto-cjk fonts-noto-cjk-extra fonts-dejavu-core`)
   다른 글꼴로 대체되면 줄바꿈이 달라져 1쪽 자동 맞춤 결과가 바뀔 수 있으니 `tutorkit doctor`로 꼭 확인하세요.
+- **설명 영상**(선택): `pip install -e ".[video]"` 후 `python -m playwright install chromium`. 영상을 안 만들면 필요 없습니다.
 
 ## 2. 빠른 시작
 
@@ -67,6 +72,11 @@ tutorkit naesin data/ -o out --source "raw/*.json"     # 원문 대조(S201)까�
 tutorkit variant data/2학기/ -o out --name 민지-10월1주 --types grammar-abc,order --seed 1 --bank
 tutorkit record 민지 2026-10-03_민지-10월1주_s1 "③① 2/3"
 tutorkit report 민지 --pdf out/민지_리포트.pdf --pool examples/naesin
+
+# 설명 영상 (자세히: docs/VIDEO.md) — --stills로 정지 화면부터 확인
+tutorkit video passage examples/original/01_forgetting.json -o out --stills
+tutorkit video passage examples/original/01_forgetting.json -o out
+tutorkit video review 민지 --pool examples/naesin -o out
 ```
 
 출력 폴더에는 PDF와 함께 `이름_report.json`(규칙 검사 결과), 변형 문제는 `이름_questions.json`(생성 문항 데이터)이 저장됩니다.
@@ -96,8 +106,9 @@ tutorkit report 민지 --pdf out/민지_리포트.pdf --pool examples/naesin
 | L 레이아웃 | 02는 2쪽째, 03은 마지막 한 쪽 / 무채색만 / 지문 테두리 박스 금지 / 넉넉한 여백 / 정답은 풀이 쪽에만 |
 | V 변형 문제 | 선지 5개·정답 1개, 표지 개수, 정답 번호 3연속 금지·쏠림 방지 |
 | W 어휘 시험지 | 빈칸형 선지는 모두 범위 단어, 정답·밑줄 단어 중복 금지 |
+| M 설명 영상 | 대본 동작마다 화면 대상, 한 화면 읽을 거리, 영상 길이, 퀴즈 정답, 화면 넘침, 빠진 녹음 |
 
-**error**는 PDF를 만들지 않고, **warn**은 만들되 알립니다. 예외가 꼭 필요하면 지문 JSON에
+**error**는 PDF·영상을 만들지 않고, **warn**은 만들되 알립니다. 예외가 꼭 필요하면 지문 JSON에
 `"rules_ignore": ["D106"]`과 `"note": "사유"`를 함께 적습니다.
 
 ## 5. 변형 문제
@@ -127,7 +138,17 @@ tutorkit report 민지 --pdf out/민지_리포트.pdf --pool examples/naesin
 원본은 `data/sets/*.json`(세트)과 `data/records/*.jsonl`(학생 답)이라는 텍스트 파일이고 git으로 관리됩니다.
 조회용 SQLite 색인은 그 파일들에서 자동으로 다시 만듭니다. 자세히: [docs/BANK.md](docs/BANK.md)
 
-## 7. 폴더 구조
+## 7. 설명 영상
+
+수업에서 설명이 부족했던 부분을 지문 데이터로 만든 짧은 애니메이션으로 보충합니다. 자세히: [docs/VIDEO.md](docs/VIDEO.md)
+
+- `video passage` — 지문 전체 해설: 흐름 → 문장별 해석·형광펜·포인트 카드 → 확인 퀴즈 → 정리
+- `video review` — 학생 기록에서 놓친 포인트만: 다시 풀기(3·2·1) → 정답과 근거 → 문장 전체 → 체크리스트
+- 내레이션은 데이터(해석·근거·요지)에 있는 말만 씁니다. 대본 JSON을 확인·수정한 뒤 `video render`로 만듭니다 (★).
+- 목소리: 기본은 말풍선 자막 + 효과음, `--voice recorded:폴더`로 선생님 녹음을 붙일 수 있습니다.
+  다른 음성 방식은 `Voice` 부품 하나만 추가하면 됩니다.
+
+## 8. 폴더 구조
 
 ```
 src/tutorkit/
@@ -136,20 +157,21 @@ src/tutorkit/
   render/   templates/            Jinja2 템플릿 + CSS → WeasyPrint
   variants/                       변형 문제 생성기 (12유형)
   tags.py  bank.py  report.py     어법 영역 태그 · 문항 은행·학생 기록 · 리포트·제안
+  video/                          설명 영상 (대본 · 목소리 · 타임라인 · 효과음 · 렌더링)
   extract.py  vocab.py  cli.py
 examples/naesin/                  실제 수업에 쓴 내신 12지문 (2021~2022 고1 학평)
 examples/original/                자작 지문 (저작권 걱정 없는 예시 · 변형 데이터 포함)
 examples/vocab/                   어휘 시험지 7회분 (DAY 29~39)
 data/                             문항 은행·학생 기록 (수업에 쓰면서 쌓임, 비공개 저장소 전제)
-docs/                             설계 · 데이터 형식 · 규칙 · 변형 문제 · 문항 은행 · 로드맵
+docs/                             설계 · 데이터 형식 · 규칙 · 변형 문제 · 문항 은행 · 설명 영상 · 로드맵
 tests/                            pytest (빠른 테스트 + 렌더링 테스트)
 ```
 
-## 8. 개발
+## 9. 개발
 
 ```bash
 pytest -m "not slow"        # 빠른 테스트 (약 1초)
-pytest                      # 렌더링 포함 전체 (약 2~3분)
+pytest                      # PDF·영상 렌더링 포함 전체 (약 3분)
 ruff check src tests
 tutorkit rules --md > docs/RULES.md   # 규칙을 바꾸면 문서도 다시 생성 (CI가 확인)
 ```
@@ -157,7 +179,7 @@ tutorkit rules --md > docs/RULES.md   # 규칙을 바꾸면 문서도 다시 생
 GitHub Actions가 push마다 테스트·린트·예시 데이터 검사를 돌립니다. 설계 배경은 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 앞으로의 계획은 [docs/ROADMAP.md](docs/ROADMAP.md)에 있습니다.
 
-## 9. 저작권 · 개인정보 메모 (법률 자문 아님)
+## 10. 저작권 · 개인정보 메모 (법률 자문 아님)
 
 - 저작권법 제32조는 시험을 위한 복제를 허용하지만 **영리 목적은 제외**합니다. 기출 문제를 문제집·참고서 등에
   싣는 것은 이 면책에 해당하지 않는다는 것이 정부 법령정보(찾기쉬운 생활법령) 설명입니다.
@@ -165,8 +187,9 @@ GitHub Actions가 push마다 테스트·린트·예시 데이터 검사를 돌�
 - 그래서 이 툴킷은 지문마다 `license`를 둡니다. 기출·교과서 지문(`restricted`)은 **본인 수업용 가공**에만 쓰고,
   판매·공유용은 `--profile distribute`로 빌드해 자작(`original`)·이용 허락(`licensed`) 지문만 통과시킵니다 (규칙 P302).
 - 정식 서비스 전에는 출판사·출제 기관과의 이용 허락과 법률 검토가 필요합니다.
+- 설명 영상도 같습니다 — 기출 원문이 들어간 영상은 공개 업로드하지 말고 해당 학생에게만 전달합니다.
 - 학생 기록에는 실명 대신 **별칭**을 씁니다.
 - **이 저장소는 기출 원문과 학생 기록을 담고 있으므로 비공개(private)로 유지합니다.**
 
 ---
-버전 2.0.0.dev1 · [변경 기록](CHANGELOG.md)
+버전 2.0.0.dev2 · [변경 기록](CHANGELOG.md)

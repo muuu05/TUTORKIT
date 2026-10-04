@@ -47,6 +47,13 @@ tutorkit은 김병무 선생님의 수능·내신 영어 과외 자료를 만드
 - `data/records/*.jsonl`은 학생이 고른 답만 담는다. 직접 고치지 말고, 잘못 기록했으면 선생님께 확인 후 그 줄만 지운다.
 - 리포트·제안은 판단 근거일 뿐이다. 다음 수업 구성은 선생님이 정한다 (★).
 
+## 설명 영상 (자세히: docs/VIDEO.md)
+
+- 내레이션은 데이터(해석·근거·요지·학생 기록)에 있는 말만 — 대본 JSON에 새 설명을 지어 넣지 않는다.
+- 순서: `--stills`(정지 화면 시트)로 먼저 보여 드리고 ★ 대본·화면 확인 → 영상 렌더링.
+- 기출 원문이 들어간 영상은 공개 업로드용으로 만들지 않는다 (해당 학생에게만 전달).
+- 목소리 서비스의 API 키는 환경 변수로만 — 저장소·대본·채팅에 남기지 않는다.
+
 ## 명령
 
 ```bash
@@ -59,6 +66,9 @@ tutorkit migrate DATA --write                     # v1 JSON → v2
 tutorkit record 별칭 세트ID "③① 2/3"              # 학생 답 기록 → 채점
 tutorkit report 별칭 --pdf out/리포트.pdf --pool examples/naesin
 tutorkit recommend 별칭 --pool examples/naesin
+tutorkit video passage DATA -o out [--stills | --preview | --script-only] [--voice recorded:폴더]
+tutorkit video review 별칭 --pool examples/naesin -o out [--since 날짜 --max 5]
+tutorkit video render out/이름_script.json -o out
 tutorkit bank list | stats | rebuild
 tutorkit rules | types | schema | doctor
 ```
