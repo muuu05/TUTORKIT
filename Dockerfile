@@ -1,0 +1,13 @@
+# tutorkit 웹 서비스 컨테이너 (Fly.io 등) — docs/WEB.md
+# 서버에는 웹에 필요한 것만 설치한다 (PDF·영상 부품 없이).
+FROM python:3.12-slim
+WORKDIR /app
+COPY pyproject.toml README.md ./
+COPY src ./src
+RUN pip install --no-cache-dir --no-deps . \
+ && pip install --no-cache-dir "flask>=3.0" "pydantic>=2" "jinja2>=3.1" "gunicorn>=22"
+ENV TUTORKIT_WEB_DATA=/data TUTORKIT_WEB_PROXIES=1 PYTHONUNBUFFERED=1
+EXPOSE 8080
+# 시작할 때 저장소만 준비하고(키는 만들지 않음), 서버를 띄운다. 선생님 키는 처음 한 번
+#   fly ssh console -C "python -m tutorkit.web key --data /data"
+CMD ["sh", "-c", "python -m tutorkit.web prepare && exec gunicorn -w 1 --threads 4 -b 0.0.0.0:8080 tutorkit.web.wsgi:app"]

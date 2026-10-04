@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>{% block title %}tutorkit{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='web.css') }}">
+</head>
+<body class="{% block bodyclass %}{% endblock %}">
+<div class="wrap{% block wrapclass %}{% endblock %}">
+{% block top %}{% endblock %}
+{% block content %}{% endblock %}
+</div>
+{% block after %}{% endblock %}
+</body>
+</html>

@@ -59,6 +59,14 @@ tutorkit은 김병무 선생님의 수능·내신 영어 과외 자료를 만드
 - 수업에 쓰는 수업 페이지만 `--play --bank`로 저장한다. 학생이 보낸 결과 줄은 `tutorkit record 별칭 "결과 줄"`.
 - 합성 목소리가 숫자·기호를 어색하게 읽으면 대본 비트의 `spoken`을 고친다 (화면 글 `say`는 그대로).
 
+## 웹 서비스 (자세히: docs/WEB.md)
+
+- 학생은 **별칭 + 코드**로만 구분한다. 실명 · 연락처 · 기기 주소를 저장하는 기능을 더하지 않는다.
+- 선생님 키 · 학생 코드 · 배포 키(SSH 비밀 키)는 채팅 · 저장소 · 대본에 남기지 않는다 (키는 PC 환경 변수, 코드는 해시만).
+- 채점은 서버가 저장된 세트로 다시 한다 — 페이지가 보낸 판정을 믿는 코드를 만들지 않는다. 숙제 페이지에 제출 전 정답을 넣지 않는다 (L406).
+- 큰 통(events)은 지우지 않는다 (학생 삭제 요청만 예외). 내보낼 때는 가명 ID만.
+- 서버 저장소(`tutorkit.db`)를 직접 고치지 않는다. 필요하면 service.py의 함수로, 선생님 확인 후.
+
 ## 명령
 
 ```bash
@@ -77,6 +85,10 @@ tutorkit video anim DATA -o out [--stills] [--bank --date 날짜] [--video]     
 tutorkit video voice out/이름_script.json --voice supertonic:M4                # 합성 목소리만 먼저
 tutorkit video render out/이름_script.json -o out [--voice supertonic:M4] [--play]
 tutorkit record 별칭 "세트ID ②①③"                 # 수업 페이지의 결과 줄 그대로
+tutorkit web assign out/이름_수업.html --students 민지,현우 [--due 날짜]   # 웹 서비스에 과제 올리기 → 링크
+tutorkit web assign out/이름_questions.json --students 민지 [--hide-answers]  # 변형 숙제 (서술형은 빠짐)
+tutorkit web status | sync | add-student 별칭                                 # 누가 했는지 · 기록 가져오기 · 학생 등록
+tutorkit web init | key | serve --data webdata                               # 서버 저장소 · 선생님 키 · 내 PC에서 시험
 tutorkit bank list | stats | rebuild
 tutorkit rules | types | schema | doctor
 ```

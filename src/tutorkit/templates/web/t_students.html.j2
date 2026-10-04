@@ -1,0 +1,34 @@
+{% extends "web/t_base.html.j2" %}
+{% set nav = 'students' %}
+{% block title %}학생{% endblock %}
+{% block content %}
+<h1>학생</h1>
+<p class="muted small">실명 대신 별칭으로 등록해요. 학생마다 코드가 하나씩 나오고, 서버에는 코드의 해시만 남아요.</p>
+
+{% if new %}
+<div class="card" style="margin:12px 0">
+  <div class="small" style="font-weight:700">{{ new.alias }}의 코드 — 지금만 볼 수 있어요. 학생에게 전해 주세요</div>
+  <div class="codebox" style="margin-top:8px">{{ new.code }}</div>
+  <p class="muted small" style="margin:8px 0 0">잃어버리면 학생 화면에서 [코드 재발급]을 누르면 돼요.</p>
+</div>
+{% endif %}
+{% if error %}<p class="alert small" role="alert">{{ error }}</p>{% endif %}
+
+<form method="post" action="{{ url_for('teacher.students_add') }}" class="card form-grid">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label>별칭<input type="text" name="alias" maxlength="20" placeholder="예: 민지, 고2-A" required></label>
+  <div class="row"><button class="btn primary" type="submit">학생 추가 · 코드 만들기</button></div>
+</form>
+
+<h2>등록한 학생 <span class="muted small">{{ students|length }}</span></h2>
+{% if students %}
+<div class="tbl-wrap"><table class="tbl">
+<tr><th>별칭</th><th>상태</th><th>등록</th></tr>
+{% for s in students %}
+<tr><td><a href="{{ url_for('teacher.student_page', sid=s.id) }}">{{ s.alias }}</a></td>
+  <td>{% if s.active %}<span class="chip done">활성</span>{% else %}<span class="chip todo">쉬는 중</span>{% endif %}</td>
+  <td>{{ s.created_at|kst }}</td></tr>
+{% endfor %}
+</table></div>
+{% else %}<p class="note">아직 학생이 없어요. 위에서 별칭으로 추가하세요.</p>{% endif %}
+{% endblock %}

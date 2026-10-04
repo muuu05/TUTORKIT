@@ -1,0 +1,40 @@
+{% extends "web/base.html.j2" %}
+{% block title %}{{ student.alias }}의 과제{% endblock %}
+{% macro icon(kind) -%}
+{%- if kind == 'lesson' -%}
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 L19 12 L8 19 Z"/></svg>
+{%- else -%}
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4 H15 L19 8 V20 H5 Z M9 12 H15 M9 16 H13"/></svg>
+{%- endif -%}
+{%- endmacro %}
+{% macro item(i) -%}
+<a class="card task" href="{{ url_for('student.open_assignment', aid=i.id) }}">
+  <span class="kind">{{ icon(i.kind) }}</span>
+  <span class="grow">
+    <span class="t">{{ i.title }}</span><br>
+    <span class="m">{{ '수업 페이지' if i.kind == 'lesson' else '숙제' }}
+      {%- if i.status == 'done' %} · {% if i.total %}{{ i.score|int }}/{{ i.total }} · {% endif %}{{ i.finished_at|kst }} 끝냄
+      {%- elif i.status == 'doing' %} · 하는 중
+      {%- endif %}
+      {%- if i.due and i.status != 'done' %} · {% if i.due < today %}<span class="late">마감 {{ i.due[5:]|replace('-', '/') }} 지남</span>{% else %}마감 {{ i.due[5:]|replace('-', '/') }}{% endif %}{% endif %}</span>
+  </span>
+  {% if i.status == 'done' %}<span class="chip done">끝</span>{% elif i.status == 'doing' %}<span class="chip doing">이어서</span>{% else %}<span class="go" aria-hidden="true">›</span>{% endif %}
+</a>
+{%- endmacro %}
+{% block top %}
+<div class="top">
+  <span class="brand"><b>tutorkit</b></span>
+  <nav><form method="post" action="{{ url_for('student.logout') }}"><button type="submit">다른 학생으로</button></form></nav>
+</div>
+{% endblock %}
+{% block content %}
+<h1>{{ student.alias }}님, 안녕하세요</h1>
+<h2>할 일 <span class="muted small">{{ todo|length }}</span></h2>
+{% if todo %}<div class="stack">{% for i in todo %}{{ item(i) }}{% endfor %}</div>
+{% else %}<p class="note">지금은 할 과제가 없어요.</p>{% endif %}
+{% if done %}
+<h2>끝낸 과제 <span class="muted small">{{ done|length }}</span></h2>
+<div class="stack">{% for i in done %}{{ item(i) }}{% endfor %}</div>
+<p class="muted small">끝낸 과제도 다시 열어 볼 수 있어요. 첫 번째 답이 선생님께 전달돼요.</p>
+{% endif %}
+{% endblock %}

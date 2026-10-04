@@ -671,6 +671,228 @@ def video_render(script_file: Path = typer.Argument(..., help="video passage/rev
     raise typer.Exit(_video_out(script, nm, o))
 
 
+# ---------------------------------------------------------------------------
+# 웹 서비스 — 학생별 코드 · 과제 링크 · 자동 기록
+# ---------------------------------------------------------------------------
+web_app = typer.Typer(no_args_is_help=True, rich_markup_mode=None,
+                      help="웹 서비스 — 학생이 코드로 들어와 수업 페이지·숙제를 하고 기록이 쌓인다 (docs/WEB.md)")
+app.add_typer(web_app, name="web")
+W_DATA = typer.Option(None, "--data", help="서버 저장소 폴더 (기본: 환경 변수 TUTORKIT_WEB_DATA 또는 ./webdata)")
+W_SERVER = typer.Option("", "--server", help="서버 주소 (기본: 환경 변수 TUTORKIT_SERVER)")
+
+
+def _print_key(key: str, data) -> None:
+    _echo("선생님 키 (지금 한 번만 보입니다 — 비밀번호 관리자에 적어 두세요):")
+    _echo("")
+    _echo(f"    {key}")
+    _echo("")
+    _echo("  · 대시보드(/t) 로그인과, PC의 환경 변수 TUTORKIT_TEACHER_KEY에 씁니다.")
+    _echo("  · 채팅·저장소·대본에 붙이지 마세요. 잃어버리면 서버 콘솔에서 새로 만듭니다 (docs/WEB.md 4절).")
+
+
+@web_app.command("init")
+def web_init(data: Path = W_DATA):
+    """서버 저장소 만들기 (처음 한 번) — 데이터베이스 · 비밀 · 선생님 키."""
+    from .web import data_dir, init_data
+
+    key = init_data(data)
+    _echo(f"저장소: {data_dir(data)}")
+    if key:
+        _print_key(key, data)
+    else:
+        _echo(f"이미 준비돼 있습니다. 선생님 키를 바꾸려면 `tutorkit web key --data {data_dir(data)}`.")
+
+
+@web_app.command("key")
+def web_key(data: Path = W_DATA):
+    """선생님 키 새로 만들기 (이전 키는 바로 못 쓰게 됨)."""
+    from .web import data_dir, init_data, store_exists
+
+    if not store_exists(data):
+        _echo(f"✗ 서버 저장소가 없습니다: {data_dir(data)} — --data로 저장소 폴더를 지정하세요 (처음이라면 init).")
+        raise typer.Exit(2)
+    _print_key(init_data(data, rotate_key=True), data)
+
+
+@web_app.command("serve")
+def web_serve(data: Path = W_DATA,
+              host: str = typer.Option("127.0.0.1", help="0.0.0.0이면 같은 와이파이의 휴대폰에서도"),
+              port: int = typer.Option(8000)):
+    """내 컴퓨터에서 서버 띄우기 (시험용 — 실제 학생용은 docs/WEB.md의 배포)."""
+    from .web import create_app
+
+    try:
+        web = create_app(data, dev=True)
+    except RuntimeError as e:
+        _echo(f"✗ {e}")
+        raise typer.Exit(2) from e
+    _echo(f"학생: http://{host}:{port}/   선생님: http://{host}:{port}/t   (멈추려면 Ctrl+C)")
+    web.run(host=host, port=port, debug=False)
+
+
+def _web_call(method: str, path: str, server: str = "", body: dict | None = None) -> dict:
+    """서버 API 부르기 — 주소는 TUTORKIT_SERVER, 키는 환경 변수 TUTORKIT_TEACHER_KEY에서만 읽는다."""
+    import os
+    import urllib.error
+    import urllib.request
+
+    base = (server or os.environ.get("TUTORKIT_SERVER", "")).rstrip("/")
+    key = os.environ.get("TUTORKIT_TEACHER_KEY", "")
+    if not base:
+        _echo("✗ 서버 주소가 없습니다 — 환경 변수 TUTORKIT_SERVER "
+              "(예: https://아이디.pythonanywhere.com) 또는 --server")
+        raise typer.Exit(2)
+    if not key:
+        _echo("✗ 선생님 키가 없습니다 — 환경 변수 TUTORKIT_TEACHER_KEY에 넣어 주세요 (docs/WEB.md)")
+        raise typer.Exit(2)
+    data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(base + path, data=data, method=method,
+                                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
+                                          "User-Agent": f"tutorkit/{__version__}"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read().decode("utf-8")).get("error", "")
+        except ValueError:
+            msg = ""
+        if e.code == 401:
+            msg = "선생님 키가 맞지 않음 — 환경 변수 TUTORKIT_TEACHER_KEY 확인"
+        _echo(f"✗ 서버 오류 {e.code}: {msg or e.reason}")
+        raise typer.Exit(1) from e
+    except (urllib.error.URLError, TimeoutError) as e:
+        _echo(f"✗ 서버에 연결하지 못했습니다 ({base}): {getattr(e, 'reason', e)}")
+        raise typer.Exit(1) from e
+
+
+@web_app.command("add-student")
+def web_add_student(aliases: list[str] = typer.Argument(..., help="별칭 (실명 대신) — 여러 명 가능"),
+                    server: str = W_SERVER):
+    """학생 등록 → 학생별 코드 (지금 한 번만 보임 — 학생에게 전해 주세요)."""
+    for a in aliases:
+        r = _web_call("POST", "/api/t/students", server, {"alias": a})
+        _echo(f"{r['alias']}  코드 {r['code']}")
+    _echo("코드는 다시 볼 수 없습니다. 잃어버리면 대시보드의 학생 화면에서 [코드 재발급].")
+
+
+@web_app.command("assign")
+def web_assign(file: Path = typer.Argument(..., help="이름_수업.html (수업 페이지) 또는 "
+                                                      "이름_questions.json (변형 숙제)"),
+               students: str = typer.Option("", "--students", help="받을 학생 별칭, 쉼표로 (예: 민지,현우)"),
+               title: str = typer.Option("", "--title", help="과제 이름 (기본: 세트 이름)"),
+               due: str = typer.Option("", "--due", help="마감 YYYY-MM-DD"),
+               hide_answers: bool = typer.Option(False, "--hide-answers", help="숙제 제출 뒤에도 정답·해설을 숨김"),
+               data_dir: Path = DATA_OPT,
+               date: str = typer.Option("", "--date", help="수업 날짜 (세트 ID에 들어감, 기본: 오늘)"),
+               server: str = W_SERVER):
+    """과제 올리기 → 학생에게 보낼 링크. 문항 세트는 내 문항 은행에도 저장한다 (sync 때 기록 파일과 맞추려고)."""
+    from . import bank as B
+    from .variants.model import QuestionSet
+    from .web.service import objective_only
+
+    if not file.exists():
+        _echo(f"✗ 파일이 없습니다: {file}")
+        raise typer.Exit(2)
+    page = None
+    if file.suffix == ".html":
+        kind = "lesson"
+        qfile = file.with_name(file.name.replace("_수업.html", "_questions.json"))
+        if not qfile.exists():
+            _echo(f"✗ 질문 파일이 없습니다: {qfile} — `tutorkit video anim … --play`가 함께 만든 파일")
+            raise typer.Exit(2)
+        page = file.read_text(encoding="utf-8")
+    else:
+        kind, qfile = "homework", file
+    qset = QuestionSet.model_validate_json(qfile.read_text(encoding="utf-8"))
+    if kind == "homework":
+        qset, dropped = objective_only(qset)
+        if dropped:
+            _echo(f"  서술형 {dropped}문항은 온라인 숙제에서 뺐습니다 (PDF로 따로).")
+        if not qset.questions:
+            _echo("✗ 선택형 문항이 없습니다.")
+            raise typer.Exit(1)
+    if not qset.set_id:
+        set_id, path, created = B.save_set(qset, data_dir, date or None)
+        qset = B.load_set(data_dir, set_id)
+        _echo(f"  문항 은행 {'저장' if created else '이미 있음'}: {set_id}")
+    names = [x.strip() for x in students.split(",") if x.strip()]
+    r = _web_call("POST", "/api/t/assignments", server,
+                  {"kind": kind, "title": title or qset.name, "qset": json.loads(qset.model_dump_json(by_alias=True)),
+                   "page": page, "students": names, "due": due or None, "show_answers": not hide_answers})
+    _echo(f"{'수업 페이지' if kind == 'lesson' else '숙제'} 올림: {title or qset.name} ({len(qset.questions)}문항)")
+    _echo(f"  학생에게 보낼 링크 → {r['url']}")
+    if names:
+        _echo(f"  받는 학생: {', '.join(n for n in names if n not in r.get('missing', []))}")
+    if r.get("missing"):
+        _echo(f"  ! 서버에 없는 별칭: {', '.join(r['missing'])} — `tutorkit web add-student`로 먼저 등록")
+
+
+@web_app.command("status")
+def web_status(all_: bool = typer.Option(False, "--all", help="닫은 과제까지"), server: str = W_SERVER):
+    """과제마다 누가 했는지 · 안 했는지."""
+    r = _web_call("GET", "/api/t/assignments" + ("?all=1" if all_ else ""), server)
+    if not r["assignments"]:
+        _echo("과제가 없습니다.")
+    label = {"done": "완료", "doing": "하는 중", "todo": "안 함"}
+    for a in r["assignments"]:
+        s = a["summary"]
+        due = f" · 마감 {a['due']}" if a["due"] else ""
+        _echo(f"{a['title']} [{'수업' if a['kind'] == 'lesson' else '숙제'}{due}] 완료 {s['done']}/{s['assigned']}")
+        for st in a["students"]:
+            score = f" {int(st['score'])}/{st['total']}" if st["status"] == "done" and st["total"] else ""
+            more = f" · 다시 봄 {st['replays']}" if st["replays"] else ""
+            extra = "" if st["assigned"] else " (배정 외)"
+            _echo(f"   {label[st['status']]:<4} {st['alias']}{score}{more}{extra}")
+
+
+@web_app.command("sync")
+def web_sync(data_dir: Path = DATA_OPT, server: str = W_SERVER):
+    """서버 기록 가져오기 → data/records(학생별 기록 · 리포트용) + data/web(큰 통: 가명 이벤트)."""
+    from . import bank as B
+
+    web = data_dir / "web"
+    web.mkdir(parents=True, exist_ok=True)
+    state_path = web / "sync.json"
+    state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {"last": 0, "attempts": []}
+    r = _web_call("GET", f"/api/t/sync?after={int(state.get('last', 0))}", server)
+    synced = set(state.get("attempts", []))
+    new_records, skipped = 0, []
+    for rec in r["records"]:
+        if rec["attempt"] in synced:
+            continue
+        try:
+            qset = B.load_set(data_dir, rec["set"])
+        except B.BankError:
+            skipped.append(f"{rec['student']} · {rec['set'] or '세트 없음'}")
+            continue
+        if len(rec["responses"]) != len(qset.questions):
+            skipped.append(f"{rec['student']} · {rec['set']} (문항 수 다름)")
+            continue
+        path = B.records_dir(data_dir) / f"{B.safe_student(rec['student'])}.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        line = {"date": rec["date"], "set": rec["set"], "responses": rec["responses"], "via": "web",
+                "attempt": rec["attempt"], "replays": rec["replays"]}
+        with path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(line, ensure_ascii=False) + "\n")
+        synced.add(rec["attempt"])
+        new_records += 1
+    if r["events"]:
+        with (web / "events.jsonl").open("a", encoding="utf-8") as f:
+            for e in r["events"]:
+                f.write(json.dumps(e, ensure_ascii=False) + "\n")
+    (web / "students.json").write_text(json.dumps({s["id"]: s["alias"] for s in r["students"]}, ensure_ascii=False,
+                                                  indent=1), encoding="utf-8")
+    state_path.write_text(json.dumps({"last": r["last"], "attempts": sorted(synced), "at": r["server_time"]},
+                                     indent=1), encoding="utf-8")
+    _echo(f"기록 {new_records}줄 추가 → {B.records_dir(data_dir)}   "
+          f"큰 통 이벤트 {len(r['events'])}개 → {web / 'events.jsonl'}")
+    if skipped:
+        _echo(f"  ! 내 문항 은행에 세트가 없어 건너뜀: {', '.join(skipped)} — 그 세트를 올린 PC에서 sync")
+    if new_records:
+        _echo("  다음: tutorkit report 별칭  ·  tutorkit recommend 별칭 --pool 지문폴더")
+
+
 @app.command()
 def vocab(test: Path = typer.Argument(..., help="어휘 시험지 JSON"),
           out: Path = typer.Option(..., "-o", "--out", help="출력 PDF 경로"),
@@ -793,7 +1015,8 @@ def doctor():
         _echo(f"  {'✓' if good else '✗'} 글꼴 {fam}{note}")
     _echo("영상 (video) — PDF 엔진이 없어도 됨:")
     for label, check in (("numpy", _has_numpy), ("ffmpeg", _has_ffmpeg), ("Playwright + Chromium", _has_chromium),
-                         ("목소리 Supertonic (선택: --voice supertonic:M4)", _has_supertonic)):
+                         ("목소리 Supertonic (선택: --voice supertonic:M4)", _has_supertonic),
+                         ("웹 서비스 Flask (선택: tutorkit web)", _has_flask)):
         good, note = check()
         _echo(f"  {'✓' if good else '·'} {label}{' — ' + note if note else ''}")
     _echo("check · record · report(글) · recommend · bank는 위 부품 없이도 됩니다.")
@@ -835,6 +1058,16 @@ def _font_dirs() -> list[tuple[str, Path]]:
                 ("user", Path.home() / "Library" / "Fonts")]
     return [("system", Path("/usr/share/fonts")), ("system", Path("/usr/local/share/fonts")),
             ("user", Path.home() / ".local" / "share" / "fonts")]
+
+
+def _has_flask() -> tuple[bool, str]:
+    import importlib.util
+
+    if importlib.util.find_spec("flask") is None:
+        return False, 'pip install -e ".[web]" (서버를 내 PC에서 시험할 때만 — PC의 assign · sync는 없어도 됨)'
+    from importlib.metadata import version
+
+    return True, version("flask")
 
 
 def _has_supertonic() -> tuple[bool, str]:

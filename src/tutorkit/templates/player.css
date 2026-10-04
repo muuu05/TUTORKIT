@@ -61,6 +61,11 @@ html.pm .count { display: none; }
 .copy-btn { font-size: 15px; background: #fff; padding: 6px 18px; }
 .copy-btn.done { background: var(--accent); }
 .again-btn { margin-top: 14px; font-size: 15px; background: #fff; padding: 6px 18px; }
+.result-sent { margin: 4px 0 6px; font-size: 15px; font-weight: 700; line-height: 1.5; word-break: keep-all; }
+.result-sent[hidden], .home-btn[hidden], .retry-btn[hidden] { display: none; }
+.retry-btn, .home-btn { font: inherit; font-weight: 800; color: var(--ink); cursor: pointer; border: 3px solid var(--ink);
+                        border-radius: 40px; background: #fff; padding: 4px 14px; font-size: 14px; }
+.home-btn { display: inline-block; margin: 14px 0 0 8px; text-decoration: none; background: var(--accent); }
 
 /* 휴대폰 세로 — 화면은 위, 말풍선·선택지는 아래에 읽기 좋은 크기로 */
 @media (orientation: portrait) {

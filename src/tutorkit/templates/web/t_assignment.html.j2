@@ -1,0 +1,74 @@
+{% extends "web/t_base.html.j2" %}
+{% from "web/_macros.html.j2" import status_chip %}
+{% set nav = 'dash' %}
+{% block title %}{{ a.title }}{% endblock %}
+{% block content %}
+<span class="badge">{{ '수업 페이지' if a.kind == 'lesson' else '숙제' }}</span>
+{% if not a.active %}<span class="chip late">닫힘</span>{% endif %}
+<h1>{{ a.title }}</h1>
+<p class="muted small">세트 {{ a.set_id or '–' }} · 만든 날 {{ a.created_at|kst }}{% if a.due %} · 마감 {{ a.due }}{% endif %}</p>
+
+<div class="card">
+  <div class="small muted" style="margin-bottom:6px">학생에게 보낼 링크 — 학생은 코드로 들어와요</div>
+  <div class="copyline"><input id="link" value="{{ link }}" readonly aria-label="과제 링크">
+    <button class="btn small" type="button" data-copy="#link">복사</button></div>
+  <div class="row" style="margin-top:10px"><a class="btn small ghost" href="{{ url_for('teacher.assignment_preview', aid=a.id) }}" target="_blank" rel="noopener">미리보기 (기록 안 됨)</a></div>
+</div>
+
+<h2>학생별 <span class="muted small">완료 {{ sum.done }}/{{ sum.assigned }}{% if sum.doing %} · 하는 중 {{ sum.doing }}{% endif %}{% if sum.extra %} · 배정 외 {{ sum.extra }}{% endif %}</span></h2>
+{% if rows %}
+<div class="tbl-wrap"><table class="tbl">
+<tr><th>학생</th><th>상태</th><th class="num">점수</th><th class="num">다시 봄</th><th>끝낸 때</th><th>최근</th><th></th></tr>
+{% for r in rows %}
+<tr>
+  <td><a href="{{ url_for('teacher.student_page', sid=r.sid) }}">{{ r.alias }}</a>{% if not r.assigned %} <span class="badge">배정 외</span>{% endif %}</td>
+  <td>{{ status_chip(r, a.due, today, name=False) }}</td>
+  <td class="num">{% if r.status == 'done' and r.total %}{{ r.score|int }}/{{ r.total }}{% else %}–{% endif %}</td>
+  <td class="num">{{ r.replays or '–' }}</td>
+  <td>{{ r.finished_at|kst or '–' }}</td>
+  <td>{{ r.updated_at|kst or '–' }}</td>
+  <td>{% if r.status != 'todo' %}<form method="post" action="{{ url_for('teacher.assignment_reset', aid=a.id, sid=r.sid) }}" data-confirm="{{ r.alias }}의 시도를 지우고 다시 풀게 할까요? (행동 기록은 남아요)">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn small ghost" type="submit">다시 풀게</button></form>{% endif %}</td>
+</tr>
+{% endfor %}
+</table></div>
+{% else %}<p class="note">아직 이 과제를 받은 학생이 없어요. 아래에서 학생을 더해 주세요.</p>{% endif %}
+
+<h2>문항별 <span class="muted small">끝낸 학생의 첫 답 기준</span></h2>
+<div class="tbl-wrap"><table class="tbl">
+<tr><th>번호</th><th>유형</th><th class="num">정답률</th><th>선택 분포 (정답 노랑)</th><th>발문</th></tr>
+{% for it in items %}
+<tr>
+  <td class="num">{{ it.no }}</td>
+  <td>{{ it.type_label }}</td>
+  <td class="num">{% if it.rate is not none %}<span class="rate{{ ' low' if it.rate < 0.6 }}">{{ (it.rate * 100)|round|int }}%</span> <span class="muted">{{ it.right }}/{{ it.n }}</span>{% else %}–{% endif %}</td>
+  <td>{% set mx = it.dist|max if it.dist else 0 %}
+    <div class="dist" aria-label="선택 분포">{% for v in it.dist %}<i class="{{ 'ans' if loop.index0 == it.answer }}" style="height: {{ (4 + 24 * v / mx)|round|int if mx else 4 }}px" title="{{ circled[loop.index0] }} {{ v }}명"></i>{% endfor %}</div>
+    <div class="dist-lab">{% for v in it.dist %}<span>{{ v }}</span>{% endfor %}</div></td>
+  <td class="wrapit small">{{ it.stem|stem }}</td>
+</tr>
+{% endfor %}
+</table></div>
+
+<h2>설정</h2>
+<form method="post" action="{{ url_for('teacher.assignment_edit', aid=a.id) }}" class="card form-grid">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label>제목<input type="text" name="title" value="{{ a.title }}" maxlength="80"></label>
+  <label>마감<input type="date" name="due" value="{{ a.due or '' }}"></label>
+  {% if a.kind == 'homework' %}
+  <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="hidden" name="show_answers" value="0">
+    <input type="checkbox" name="show_answers" value="1" {{ 'checked' if a.show_answers }}> 제출 뒤 정답·해설 보여 주기</label>
+  {% endif %}
+  {% if others %}
+  <div><div class="small" style="font-weight:700;margin-bottom:6px">학생 더하기</div>
+    <div class="checks">{% for s in others %}<label><input type="checkbox" name="add" value="{{ s.id }}"> {{ s.alias }}</label>{% endfor %}</div></div>
+  {% endif %}
+  <div class="row"><button class="btn primary" type="submit">저장</button></div>
+</form>
+<form method="post" action="{{ url_for('teacher.assignment_edit', aid=a.id) }}" style="margin-top:12px">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="active" value="{{ 0 if a.active else 1 }}">
+  <button class="btn small ghost" type="submit">{{ '과제 닫기 (학생 목록에서 숨김)' if a.active else '과제 다시 열기' }}</button>
+</form>
+{% endblock %}
+{% block after %}<script src="{{ url_for('static', filename='teacher.js') }}"></script>{% endblock %}

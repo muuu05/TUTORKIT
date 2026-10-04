@@ -1,0 +1,107 @@
+{% extends "web/base.html.j2" %}
+{% block title %}{{ a.title }}{% endblock %}
+{%- macro runs(rs) -%}
+{%- for r in rs -%}
+{%- if r.kind == "text" %}{{ r.text }}
+{%- elif r.kind == "ul" %}<span class="ul"><span class="lb">{{ r.label }}</span><u>{{ r.text }}</u></span>
+{%- elif r.kind == "box" %}<span class="box"><span class="nb"><span class="lb">{{ r.label }}</span><span class="br">[</span>&nbsp;{{ r.options[0] }}</span> / <span class="nb">{{ r.options[1] }}&nbsp;<span class="br">]</span></span></span>
+{%- elif r.kind == "blank" %}{% if r.label %}<span class="blbl">{{ r.label }}</span>{% endif %}<span class="blank"></span>
+{%- elif r.kind == "slot" %}<span class="slot">( {{ r.label }} )</span>
+{%- elif r.kind == "num" %}<span class="num"><span class="lb">{{ r.label }}</span>{{ r.text }}</span>
+{%- endif -%}
+{%- endfor -%}
+{%- endmacro -%}
+{%- macro opt_class(i, k) -%}
+{%- set chosen = results[i].chosen if results else answers.get(i|string) -%}
+{%- if results and show_answers and k == qset.questions[i].answer %} right{% endif -%}
+{%- if results and chosen == k and not results[i].correct %} wrong{% endif -%}
+{%- if chosen == k %} on{% endif -%}
+{%- endmacro -%}
+{%- macro mark(i, k) -%}
+{%- if results -%}
+{%- set chosen = results[i].chosen -%}
+{%- if show_answers and k == qset.questions[i].answer %}<span class="mk">정답</span>{% elif chosen == k %}<span class="mk">내 답</span>{% endif -%}
+{%- endif -%}
+{%- endmacro -%}
+{% block top %}
+<div class="top">
+  <a class="brand" href="{{ url_for('student.home') }}"><b>tutorkit</b></a>
+  {% if student %}<span class="muted small">{{ student.alias }}</span>{% endif %}
+  <nav>{% if not preview %}<a href="{{ url_for('student.home') }}">내 과제</a>{% endif %}</nav>
+</div>
+{% endblock %}
+{% block content %}
+{% if preview %}<p class="note">미리보기 — 학생 화면과 같지만 기록되지 않아요.</p>{% endif %}
+<span class="badge">숙제</span>
+<h1>{{ a.title }}</h1>
+<p class="muted small">{{ total }}문항{% if a.due and not finished %} · 마감 {{ a.due[5:]|replace('-', '/') }}{% endif %}
+  {%- if not finished %} · 답은 고를 때마다 저장돼요. 다 풀면 아래 [제출하기]{% endif %}</p>
+
+{% if finished %}
+<div class="card result">
+  <div class="muted small">제출 완료 · {{ finished|kst }}</div>
+  <div class="score">{{ score|int }} / {{ total }}</div>
+  <div class="small">{% if show_answers %}틀린 문항의 정답과 해설을 확인해 보세요.{% else %}선생님이 결과를 확인할 거예요.{% endif %}</div>
+</div>
+{% endif %}
+
+<main id="hw" class="stack" style="margin-top:14px"
+      data-answer="{{ url_for('student.api_answer', aid=a.id) }}" data-submit="{{ url_for('student.api_submit', aid=a.id) }}"
+      data-total="{{ total }}" data-preview="{{ 1 if preview else 0 }}" data-finished="{{ 1 if finished else 0 }}">
+{% for q in qset.questions %}
+{% set i = loop.index0 %}
+<section class="card hq" id="q{{ i + 1 }}" data-q="{{ i }}">
+  <div class="hq-head"><span class="no">{{ i + 1 }}</span><span class="badge">{{ q.type_label }}</span>
+    {% if results %}<span class="chip {{ 'done' if results[i].correct else 'late' }}">{{ '맞음' if results[i].correct else '틀림' }}</span>{% endif %}</div>
+  <div class="stem">{{ q.stem|stem }}</div>
+  {% if q.given %}<div class="given">{% for p in q.given %}{{ runs(p.runs) }}{% endfor %}</div>{% endif %}
+  <div class="vbody">{% for p in q.body %}<p>{% if p.label %}<span class="pl">{{ p.label }}</span>{% endif %}{{ runs(p.runs) }}</p>{% endfor %}</div>
+  {% if q.foot %}<div class="vfoot">{% for f in q.foot %}{{ f|rich }}{% if not loop.last %}<br>{% endif %}{% endfor %}</div>{% endif %}
+  {% if q.after %}{% if q.vtype == "summary" %}<div class="arrow-down">↓</div>{% endif %}<div class="after">{% for p in q.after %}<div>{% if p.label %}<b>{{ p.label }}</b> {% endif %}{{ runs(p.runs) }}</div>{% endfor %}</div>{% endif %}
+
+  {% if q.choice_style == "combo" %}
+  <div class="opts{{ ' locked' if finished or preview }}">
+    {% for row in q.combos %}{% set k = loop.index0 %}
+    <button type="button" class="opt{{ opt_class(i, k) }}" data-q="{{ i }}" data-c="{{ k }}" aria-pressed="{{ 'true' if (results[i].chosen if results else answers.get(i|string)) == k else 'false' }}">
+      <span class="cn">{{ circled[k] }}</span><span class="cb">{% for v in row %}<span><i>{{ q.combo_header[loop.index0] if loop.index0 < q.combo_header|length }}</i>{{ v }}</span>{% endfor %}</span>{{ mark(i, k) }}
+    </button>{% endfor %}
+  </div>
+  {% else %}
+  <div class="opts {{ q.choice_style }}{{ ' locked' if finished or preview }}">
+    {% for c in q.choices %}{% set k = loop.index0 %}
+    <button type="button" class="opt{{ opt_class(i, k) }}" data-q="{{ i }}" data-c="{{ k }}" aria-pressed="{{ 'true' if (results[i].chosen if results else answers.get(i|string)) == k else 'false' }}">
+      {% if q.choice_style == "inline" %}{{ c }}{% else %}<span class="cn">{{ circled[k] }}</span><span class="tx{{ '' if c is hangul else ' en' }}">{{ c|rich }}</span>{% endif %}{{ mark(i, k) }}
+    </button>{% endfor %}
+  </div>
+  {% endif %}
+
+  {% if results %}
+  <div class="review">
+    {% if show_answers %}
+    <div class="ans">정답 {{ q.solution.answer_text|rich }}</div>
+    {% if q.solution.lines %}<div class="why">{% for line in q.solution.lines %}<div>{{ line|rich }}</div>{% endfor %}</div>{% endif %}
+    {% else %}
+    <div>{{ '맞았어요.' if results[i].correct else '틀렸어요.' }} 정답은 선생님과 함께 확인해요.</div>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endfor %}
+</main>
+{% endblock %}
+{% block after %}
+{% if not finished and not preview %}
+<div class="bar"><div class="in">
+  <span class="prog"><span id="done-n">{{ answers|length }}</span>/{{ total }} 답함 <span class="saving" id="saving"></span></span>
+  <button type="button" class="btn primary" id="submit-open">제출하기</button>
+</div></div>
+<div class="sheet" id="sheet" hidden><div class="in">
+  <h2 style="margin-top:0">제출할까요?</h2>
+  <p id="sheet-msg">제출하면 답을 바꿀 수 없어요.</p>
+  <div class="row"><button type="button" class="btn" id="submit-cancel">더 볼게요</button>
+    <button type="button" class="btn primary" id="submit-go">제출하기</button></div>
+  <p class="alert small" id="sheet-err" hidden></p>
+</div></div>
+<script src="{{ url_for('static', filename='homework.js') }}"></script>
+{% endif %}
+{% endblock %}

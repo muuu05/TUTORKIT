@@ -1,0 +1,22 @@
+# Fly.io 설정 — `fly launch --no-deploy`가 앱 이름을 정해 이 파일을 고친다 (docs/WEB.md)
+app = "tutorkit-web"
+primary_region = "nrt"          # 도쿄 (한국에서 가까움)
+
+[env]
+  TUTORKIT_WEB_DATA = "/data"
+  TUTORKIT_WEB_PROXIES = "1"
+
+[[mounts]]
+  source = "tutorkit_data"      # 학생 기록이 쌓이는 디스크 (fly volumes create tutorkit_data --region nrt --size 1)
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"    # 학생이 링크를 열 때 기다리지 않게 항상 켜 둠
+  auto_start_machines = true
+  min_machines_running = 1
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

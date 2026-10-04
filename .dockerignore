@@ -1,0 +1,6 @@
+# 컨테이너에는 웹 서버 코드만 — 지문·기록·출력물은 넣지 않는다
+*
+!pyproject.toml
+!README.md
+!src/**
+src/**/__pycache__

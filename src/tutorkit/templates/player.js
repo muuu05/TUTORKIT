@@ -19,6 +19,39 @@
   const done = new Set();
   const first = {};                                    // 첫 시도의 답 (다시 봐도 바뀌지 않음)
 
+  // ---- 기록 보내기 — tutorkit 웹 서비스에서 열었을 때만 (TK_REPORT) ------------------
+  // 서버가 다시 채점하므로 여기서는 '무엇을 했는지'만 보낸다: 시작 · 질문 · 답 · 장면 이동 · 처음부터 다시 · 끝.
+  const R = window.TK_REPORT || null;
+  const queue = [];
+  let sending = false, lastScene = -1;
+  const report = (type, extra) => {
+    if (!R) return;
+    queue.push(Object.assign({ type, t: Math.round(t * 100) / 100 }, extra || {}));
+    if (queue.length >= 25) flush();
+  };
+  const flush = (beacon) => {
+    if (!R || !queue.length) return Promise.resolve(true);
+    const batch = queue.splice(0, queue.length);
+    const body = JSON.stringify({ events: batch });
+    if (beacon && navigator.sendBeacon) {                // 창을 닫을 때 — 응답을 기다리지 않는 전송
+      const ok = navigator.sendBeacon(R.endpoint, new Blob([body], { type: "application/json" }));
+      if (!ok) queue.unshift(...batch);
+      return Promise.resolve(ok);
+    }
+    sending = true;
+    return fetch(R.endpoint, {
+      method: "POST", credentials: "same-origin", keepalive: body.length < 60000, body,
+      headers: { "Content-Type": "application/json", "X-Requested-With": "tutorkit" },
+    }).then((r) => { if (!r.ok) throw new Error(String(r.status)); return true; })
+      .catch(() => { queue.unshift(...batch); return false; })
+      .finally(() => { sending = false; });
+  };
+  if (R) {
+    setInterval(() => { if (!sending) flush(); }, 4000);
+    addEventListener("pagehide", () => flush(true));
+    document.addEventListener("visibilitychange", () => { if (document.hidden) flush(true); });
+  }
+
   // ---- 화면 크기 맞춤 ----------------------------------------------------------
   const fitView = () => {
     const s = Math.min(viewport.clientWidth / 1920, viewport.clientHeight / 1080);
@@ -93,6 +126,7 @@
   };
   const startHold = (h) => {
     hold = h;
+    report("hold", { q: h.q });
     player.classList.add("waiting");
     const els = optionEls(h.q);
     const layer = document.querySelector(`.ask-layer[data-q="${h.q}"]`);
@@ -108,6 +142,7 @@
   const answer = (i) => {
     if (!hold) return;
     const q = hold.q;
+    report("answer", { q, choice: i });
     TK.chosen[q] = i;
     if (first[q] === undefined) first[q] = i;
     done.add(q);
@@ -143,6 +178,8 @@
   const syncPanel = () => {
     if (TK.sub !== lastSub) { lastSub = TK.sub; panelSub.innerHTML = hold ? "" : TK.sub || ""; }
     if (fbScene !== -1 && sceneAt(t) !== fbScene) clearFb();
+    const k = sceneAt(t);
+    if (k !== lastScene && (playing || lastScene !== -1)) { lastScene = k; report("scene", { k }); }
     label();
   };
   const play = () => { if (finished) return; playing = true; last = performance.now(); player.classList.add("playing"); syncVoice(); };
@@ -154,6 +191,12 @@
     window.seek(t);
     syncPanel();
     if (voice) voice.currentTime = t;
+  };
+
+  const seekTo = (x) => {                                // 학생이 장면을 옮김 (뒤로 가면 '다시 봄')
+    const from = t;
+    jump(x);
+    report("seek", { from: Math.round(from * 100) / 100, to: Math.round(t * 100) / 100 });
   };
 
   const step = (now, dtFixed) => {
@@ -194,7 +237,30 @@
     $(".result-code").textContent = line;
     $(".result-code-wrap").hidden = !nq;
     resultScreen.hidden = false;
+    if (R) sendResult();
   };
+  const sendResult = () => {                             // 웹 서비스: 결과 줄 대신 자동 전달
+    const sent = $(".result-sent"), msg = $(".rs-msg"), retry = $(".retry-btn");
+    $(".result-code-wrap").hidden = true;
+    sent.hidden = false;
+    retry.hidden = true;
+    msg.textContent = "선생님께 보내는 중…";
+    report("finish", { first: Object.assign({}, first) });
+    flush().then((ok) => {
+      if (ok && !queue.length) {
+        msg.textContent = R.finished ? "다시 본 기록까지 전달됐어요. 점수는 첫 번째 답으로 남아요." : "선생님께 전달됐어요.";
+      } else {
+        msg.textContent = "아직 전달되지 않았어요. 인터넷을 확인하고 다시 보내 주세요.";
+        retry.hidden = false;
+        $(".result-code-wrap").hidden = !nq;               // 그래도 안 되면 결과 줄을 직접
+      }
+    });
+  };
+  if ($(".retry-btn")) $(".retry-btn").addEventListener("click", sendResult);
+  if (R && $(".home-btn")) { $(".home-btn").href = R.home; $(".home-btn").hidden = false; }
+  if (R && R.finished && $(".start-note")) {
+    $(".start-note").textContent = "다시 보기예요. 첫 번째 답은 이미 선생님께 전달됐어요.";
+  }
   $(".copy-btn").addEventListener("click", async (e) => {
     const text = $(".result-code").textContent;
     try { await navigator.clipboard.writeText(text); }
@@ -211,6 +277,7 @@
     finished = false;
     done.clear();
     TK.chosen = {};
+    report("again");
     jump(0);
     play();
   });
@@ -220,22 +287,24 @@
     const a = ctx();
     if (a && a.state === "suspended") a.resume();
     startScreen.hidden = true;
+    report("start");
     play();
   });
-  $(".c-play").addEventListener("click", () => (playing ? pause() : play()));
+  const togglePlay = () => { if (playing) { pause(); report("pause"); } else { play(); report("play"); } };
+  $(".c-play").addEventListener("click", togglePlay);
   $(".c-prev").addEventListener("click", () => {
     const k = sceneAt(t);
-    jump(t - C.scenes[k][0] > 1.5 || k === 0 ? C.scenes[k][0] : C.scenes[k - 1][0]);
+    seekTo(t - C.scenes[k][0] > 1.5 || k === 0 ? C.scenes[k][0] : C.scenes[k - 1][0]);
   });
   $(".c-next").addEventListener("click", () => {
     const k = sceneAt(t);
-    if (k < C.scenes.length - 1) jump(C.scenes[k + 1][0]);
+    if (k < C.scenes.length - 1) seekTo(C.scenes[k + 1][0]);
   });
   $(".c-mute").addEventListener("click", () => { muted = !muted; player.classList.toggle("muted", muted); syncVoice(); });
-  document.querySelectorAll(".progress .seg").forEach((seg, i) => seg.addEventListener("click", () => jump(C.scenes[i][0])));
+  document.querySelectorAll(".progress .seg").forEach((seg, i) => seg.addEventListener("click", () => seekTo(C.scenes[i][0])));
   addEventListener("keydown", (e) => {
     if (!startScreen.hidden) return;
-    if (e.code === "Space") { e.preventDefault(); playing ? pause() : play(); }
+    if (e.code === "Space") { e.preventDefault(); togglePlay(); }
     else if (e.key === "ArrowLeft") $(".c-prev").click();
     else if (e.key === "ArrowRight") $(".c-next").click();
     else if (hold && /^[1-5]$/.test(e.key)) answer(+e.key - 1);
@@ -246,7 +315,7 @@
   window.tkPlayer = {
     state: () => ({ t, playing, finished, hold: hold ? hold.q : null, chosen: { ...TK.chosen }, first: { ...first },
                     voice: voice ? { t: voice.currentTime, paused: voice.paused, error: !!voice.error } : null }),
-    jump, answer, play, pause, finish,
+    jump, answer, play, pause, finish, flush, pending: () => queue.length,
     advance: (sec) => { const end = t + sec; while (t < end - 1e-9 && !hold && !finished && playing) step(performance.now(), Math.min(0.1, end - t)); },
   };
 

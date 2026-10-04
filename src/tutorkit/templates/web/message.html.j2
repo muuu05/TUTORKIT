@@ -1,0 +1,10 @@
+{% extends "web/base.html.j2" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="enter">
+  <div class="brand"><b>tutorkit</b></div>
+  <h1>{{ title }}</h1>
+  <p class="muted">{{ text }}</p>
+  <a class="btn" href="{{ url_for('student.home') }}">내 과제로</a>
+</div>
+{% endblock %}

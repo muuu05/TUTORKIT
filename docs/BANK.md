@@ -34,8 +34,13 @@ tutorkit recommend 민지 --pool examples/naesin
 data/
   sets/2026-10-03_민지-10월1주_s1.json   세트 (문항·정답·해설·포인트 정보)
   records/민지.jsonl                      한 줄 = 한 번의 응시, 학생이 고른 답만
+  web/events.jsonl                        웹 서비스의 큰 통 — 모든 행동(가명 ID), `tutorkit web sync`가 이어 붙임
+  web/students.json · web/sync.json       가명 ID ↔ 별칭 표 · 어디까지 가져왔는지
   .index.sqlite                           조회용 색인 — git 제외, 언제 지워도 됨
 ```
+
+웹 서비스(docs/WEB.md)에서 가져온 기록 줄에는 `"via": "web"`, 시도 ID(`attempt`), 다시 본 횟수(`replays`)가 더 붙습니다.
+채점과 리포트는 같은 방식으로 읽습니다 (`date` · `set` · `responses`만 씀).
 
 - **채점 결과는 저장하지 않습니다.** 정답은 세트 파일에 있으므로, 정답을 고치면 채점이 저절로 바뀝니다.
 - **문항 ID는 내용 해시**라서 같은 문항이 두 번 저장되지 않고, 이름이 같아도 내용이 다르면 `-2`가 붙은 새 세트가 됩니다.

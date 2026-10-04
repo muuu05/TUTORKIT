@@ -1,0 +1,68 @@
+{% extends "web/t_base.html.j2" %}
+{% set nav = 'students' %}
+{% block title %}{{ s.alias }}{% endblock %}
+{% block content %}
+{% set EV = {'open': '열었음', 'review': '다시 열어 봄', 'result': '결과 보기', 'start': '시작', 'answer': '답', 'again': '처음부터 다시',
+             'seek': '장면 이동', 'finish': '끝까지 봄', 'submit': '제출', 'reset': '선생님이 초기화', 'pause': '멈춤',
+             'play': '재생', 'scene': '장면', 'hold': '질문'} %}
+<h1>{{ s.alias }} {% if not s.active %}<span class="chip late">쉬는 중</span>{% endif %}</h1>
+<p class="muted small">학생 ID {{ s.id }} (큰 통에서 이름 대신 쓰는 가명) · 등록 {{ s.created_at|kst }}</p>
+
+{% if new_code %}
+<div class="card" style="margin-bottom:14px">
+  <div class="small" style="font-weight:700">새 코드 — 지금만 볼 수 있어요. 학생에게 전해 주세요</div>
+  <div class="codebox" style="margin-top:8px">{{ new_code }}</div>
+  <p class="muted small" style="margin:8px 0 0">이전 코드는 이제 쓸 수 없고, 이전 코드로 들어와 있던 기기도 모두 나가져요.</p>
+</div>
+{% endif %}
+
+<div class="row">
+  <form method="post" action="{{ url_for('teacher.student_code', sid=s.id) }}" data-confirm="{{ s.alias }}의 코드를 새로 만들까요? 이전 코드와 그 코드로 들어와 있던 기기는 쓸 수 없게 돼요.">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn small" type="submit">코드 재발급</button></form>
+  <form method="post" action="{{ url_for('teacher.student_active', sid=s.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="active" value="{{ 0 if s.active else 1 }}">
+    <button class="btn small ghost" type="submit">{{ '쉬게 하기 (로그인 막기)' if s.active else '다시 활성화' }}</button></form>
+</div>
+
+<h2>과제 기록</h2>
+{% if history %}
+<div class="stack">
+{% for h in history %}
+<section class="card">
+  <div class="row"><span class="badge">{{ '수업 페이지' if h.kind == 'lesson' else '숙제' }}</span>
+    {% if not h.assigned %}<span class="badge">배정 외</span>{% endif %}
+    <span class="grow"></span>
+    {% if h.status == 'done' %}<span class="chip done">{{ h.score|int }}/{{ h.total }}</span>{% elif h.status == 'doing' %}<span class="chip doing">하는 중</span>{% else %}<span class="chip todo">안 함</span>{% endif %}
+  </div>
+  <h3 style="margin:6px 0 2px;font-size:16px"><a href="{{ url_for('teacher.assignment', aid=h.id) }}">{{ h.title }}</a></h3>
+  <div class="muted small">{% if h.finished_at %}끝냄 {{ h.finished_at|kst }}{% elif h.started_at %}처음 연 때 {{ h.started_at|kst }}{% else %}아직 열지 않음{% endif %}
+    {%- if h.replays %} · 다시 봄 {{ h.replays }}번{% endif %}{% if h.due %} · 마감 {{ h.due }}{% endif %}</div>
+  {% if h.wrong %}
+  <div class="small" style="margin-top:8px"><b>틀린 문항</b>
+    <ul style="margin:4px 0 0;padding-left:18px">{% for w in h.wrong %}<li>{{ w.no }}번 {{ w.type_label }} — 고른 답 {{ w.chosen }} · 정답 {{ w.answer }}</li>{% endfor %}</ul></div>
+  {% endif %}
+  {% if h.scenes %}<div class="small" style="margin-top:6px"><b>여러 번 본 장면</b> {% for k, n in h.scenes %}{{ k }}번({{ n }}회){{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
+</section>
+{% endfor %}
+</div>
+{% else %}<p class="note">아직 받은 과제가 없어요.</p>{% endif %}
+
+<h2>최근 활동</h2>
+{% if events %}
+<ul class="timeline">
+{% for e in events if e.type not in ('scene', 'hold', 'play', 'pause') %}
+<li><span class="when">{{ e.at|kst }}</span><span class="grow">{{ EV.get(e.type, e.type) }}{% if e.q is not none %} · {{ e.q + 1 }}번{% endif %} <span class="muted">— {{ e.title }}</span></span></li>
+{% endfor %}
+</ul>
+{% else %}<p class="muted small">기록이 없어요.</p>{% endif %}
+
+<h2>학생 지우기</h2>
+<form method="post" action="{{ url_for('teacher.student_delete', sid=s.id) }}" class="card form-grid">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <p class="small" style="margin:0">학생이 그만두거나 기록 삭제를 원하면, 이 학생과 모든 기록(과제 시도 · 큰 통의 행동 기록)을 지워요. 되돌릴 수 없어요.
+    PC에 sync해 둔 기록 파일은 따로 지워야 해요.</p>
+  <label>확인을 위해 별칭을 그대로 적어 주세요<input type="text" name="confirm_alias" autocomplete="off" required></label>
+  <div class="row"><button class="btn small" type="submit" style="border-color:var(--warn);color:var(--warn)">학생과 기록 모두 지우기</button></div>
+</form>
+{% endblock %}
+{% block after %}<script src="{{ url_for('static', filename='teacher.js') }}"></script>{% endblock %}

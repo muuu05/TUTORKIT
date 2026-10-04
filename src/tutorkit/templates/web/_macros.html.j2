@@ -1,0 +1,9 @@
+{#- 선생님 화면 공통 조각 -#}
+{% macro status_chip(r, due=None, today=None, name=True) -%}
+{%- set who = (r.alias ~ ' ') if name else '' -%}
+{%- if r.status == 'done' -%}<span class="chip done{{ ' extra' if not r.assigned }}">{{ who if name else '완료 ' }}{% if r.total %}{{ r.score|int }}/{{ r.total }}{% endif %}</span>
+{%- elif r.status == 'doing' -%}<span class="chip doing{{ ' extra' if not r.assigned }}">{{ who }}하는 중</span>
+{%- elif due and today and due < today -%}<span class="chip late">{{ who }}안 함</span>
+{%- else -%}<span class="chip todo">{{ who }}안 함</span>
+{%- endif -%}
+{%- endmacro %}

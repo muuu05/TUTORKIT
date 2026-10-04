@@ -1,0 +1,43 @@
+{% extends "web/t_base.html.j2" %}
+{% from "web/_macros.html.j2" import status_chip %}
+{% set nav = 'dash' %}
+{% block title %}과제 현황{% endblock %}
+{% block content %}
+<h1>과제 현황</h1>
+<p class="muted small">오늘 {{ today }} · 진행 중인 과제 {{ cards|length }}개 · 학생 {{ students|length }}명</p>
+{% if not cards %}
+<p class="note">아직 과제가 없어요. PC에서 <span class="mono">tutorkit web assign</span>으로 수업 페이지나 변형 숙제를 올리면 여기에 나타나요.</p>
+{% endif %}
+<div class="stack">
+{% for c in cards %}
+{% set a = c.a %}{% set s = c.sum %}
+<section class="card dash-card">
+  <div class="row">
+    <span class="badge">{{ '수업 페이지' if a.kind == 'lesson' else '숙제' }}</span>
+    {% if a.due %}<span class="small {{ 'muted' if a.due >= today }}" style="{{ '' if a.due >= today else 'color:var(--warn);font-weight:700' }}">마감 {{ a.due[5:]|replace('-', '/') }}{{ ' 지남' if a.due < today }}</span>{% endif %}
+    <span class="grow"></span>
+    <a class="btn small" href="{{ url_for('teacher.assignment', aid=a.id) }}">자세히</a>
+  </div>
+  <h3 style="margin-top:6px"><a href="{{ url_for('teacher.assignment', aid=a.id) }}">{{ a.title }}</a></h3>
+  <div class="row small" style="margin-top:8px">
+    <span class="grow"><div class="meter" role="img" aria-label="완료 {{ s.done }}/{{ s.assigned }}"><i style="width: {{ (100 * s.done / s.assigned)|round|int if s.assigned else 0 }}%"></i></div></span>
+    <b>완료 {{ s.done }}/{{ s.assigned }}</b>{% if s.doing %}<span class="muted">· 하는 중 {{ s.doing }}</span>{% endif %}{% if s.extra %}<span class="muted">· 배정 외 {{ s.extra }}</span>{% endif %}
+  </div>
+  <div class="chips">{% for r in c.rows %}<a href="{{ url_for('teacher.student_page', sid=r.sid) }}">{{ status_chip(r, a.due, today) }}</a>{% endfor %}</div>
+</section>
+{% endfor %}
+</div>
+{% if closed %}
+<h2>닫은 과제</h2>
+<div class="tbl-wrap"><table class="tbl"><tr><th>과제</th><th>종류</th><th>만든 날</th></tr>
+{% for a in closed %}<tr><td class="wrapit"><a href="{{ url_for('teacher.assignment', aid=a.id) }}">{{ a.title }}</a></td><td>{{ '수업 페이지' if a.kind == 'lesson' else '숙제' }}</td><td>{{ a.created_at|kst }}</td></tr>{% endfor %}
+</table></div>
+{% endif %}
+<h2>내보내기</h2>
+<div class="row">
+  <a class="btn small" href="{{ url_for('teacher.export_events') }}">큰 통 (이벤트 · 가명 ID)</a>
+  <a class="btn small" href="{{ url_for('teacher.export_items') }}">문항 통계 CSV</a>
+  <a class="btn small ghost" href="{{ url_for('teacher.backup') }}">저장소 백업</a>
+</div>
+<p class="muted small">큰 통에는 별칭 대신 무작위 학생 ID만 들어가요. PC에서 <span class="mono">tutorkit web sync</span>를 하면 학생별 기록 파일과 리포트에도 반영돼요.</p>
+{% endblock %}
