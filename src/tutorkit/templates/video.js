@@ -2,7 +2,8 @@
  *
  * window.seek(t)   시각 t(초)의 화면을 만든다. 같은 t면 언제나 같은 화면 (CSS 애니메이션·타이머를 쓰지 않는다).
  *                  화면이 바뀌었으면 true — 렌더러는 false인 프레임에서 앞 프레임을 그대로 쓴다.
- * window.fitAll()  장면마다 글자 크기(--k)를 줄여 무대에 맞추고, 말풍선 크기를 정한다 → 넘침 보고.
+ * window.fitAll()  장면마다 글자 크기(--k)를 줄여 무대에 맞추고, 말풍선·질문 카드 크기를 정한다 → 넘침 보고.
+ * window.TK        질문 상태 — key[q] = 정답 번호, chosen[q] = 학생이 고른 번호 (누르는 수업 페이지에서만 채워짐).
  *
  * 요소의 data-t = 등장 시각, data-a = 움직임 종류 (아래 ANIM). 모든 시각은 render.py가 타임라인에서 정한다.
  */
@@ -12,6 +13,9 @@
   const KMIN = 0.58;          // 글자 크기 최소 비율
   const BUB_ONE = 140;        // 말풍선이 이보다 높으면 (3줄 이상) 작은 글자로
   const BUB_MAX = 184;        // 말풍선 최대 높이
+  const KEYS = [...(C.keys || "")].map((ch, q) => (((ch.charCodeAt(0) - 97 - 3 * q - 5) % 26) + 26) % 26);
+  const TK = (window.TK = window.TK || { chosen: {} });
+  TK.key = KEYS;
 
   // ---- 바뀐 값만 쓴다 (dirty 표시) ----------------------------------------
   let cache = new WeakMap();
@@ -21,10 +25,12 @@
   const A = (el, name, v) => { const c = memo(el); const k = "@" + name; v = String(v); if (c[k] !== v) { c[k] = v; el.setAttribute(name, v); dirty = true; } };
   const H = (el, html) => { const c = memo(el); if (c.$h !== html) { c.$h = html; el.innerHTML = html; dirty = true; } };
   const T = (el, text) => { const c = memo(el); if (c.$t !== text) { c.$t = text; el.textContent = text; dirty = true; } };
-  const show = (el, on) => A(el, "display", on ? "inline" : "none");
+  const show = (el, on) => { if (el) A(el, "display", on ? "inline" : "none"); };
 
   // ---- 수학 ----------------------------------------------------------------
   const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  const lerp = (a, b, e) => a + (b - a) * e;
+  const r1 = (v) => Math.round(v * 10) / 10;
   const r2 = (v) => Math.round(v * 100) / 100;
   const r3 = (v) => Math.round(v * 1000) / 1000;
   const eOut = (p) => 1 - Math.pow(1 - p, 3);
@@ -33,7 +39,8 @@
 
   // ---- 움직임 ---------------------------------------------------------------
   const DUR = { none: 0.01, up: 0.45, pop: 0.5, word: 0.32, slide: 0.42, card: 0.48, stamp: 0.36, hl: 0.5, ok: 0.42,
-                strike: 0.36, draw: 0.6, badge: 1.3, count: 3.4, burst: 0.75, confetti: 99 };
+                strike: 0.36, draw: 0.6, badge: 1.3, count: 3.4, burst: 0.75, confetti: 99, swap: 0.3, dim: 0.45,
+                line: 0.4, grow: 0.9, flow: 99, person: 99, modal: 0.3, opt: 0.42 };
   const ANIM = {
     none() {},
     up(el, p) {
@@ -77,6 +84,30 @@
     },
     ok(el, p) { S(el, "--okp", r3(eOut(p))); },
     strike(el, p) { const e = eOut(p); S(el, "--sp", r3(e)); S(el, "opacity", r3(1 - 0.5 * e)); },
+    line(el, p) { S(el, "--sp", r3(eOut(p))); },
+    dim(el, p) { const e = eOut(p); S(el, "opacity", r3(1 - 0.5 * e)); S(el, "filter", e > 0 ? `grayscale(${r2(e)})` : "none"); },
+    grow(el, p, t, it) { S(el, "width", `${r1(it.v * eOut(p) * 100)}%`); },
+    swap(el, p, t, it) {                         // [t, t2) 동안 보임 (영어 띠 · 바뀌는 꼬리표)
+      const vin = it.t < 0 ? 1 : clamp((t - it.t) / 0.3);
+      const vout = it.t2 === null ? 1 : clamp((it.t2 - t) / 0.25);
+      S(el, "opacity", r3(Math.min(vin, vout)));
+    },
+    modal(el, p, t, it) {                        // 질문 카드 — [t, t2) 동안
+      const vin = clamp((t - it.t) / 0.3);
+      const vout = it.t2 === null ? 1 : clamp((it.t2 - t) / 0.3);
+      const v = Math.min(vin, vout);
+      S(el, "opacity", r3(v));
+      S(el, "pointer-events", v > 0.5 ? "auto" : "none");
+      const card = it.card;
+      if (card) S(card, "transform", vin >= 1 ? "none" : `translateY(${r2((1 - eOut(vin)) * 40)}px) scale(${r3(0.94 + 0.06 * eOut(vin))})`);
+    },
+    opt(el, p, t, it) {                          // 선택지 — 정답 공개 때 정답은 노랑+체크, 나머지는 줄 긋고 흐리게
+      const key = KEYS[it.q], e = eOut(p);
+      if (it.i === key) { S(el, "--okp", r3(e)); S(el, "--sp", 0); S(el, "opacity", 1); }
+      else { S(el, "--okp", 0); S(el, "--sp", r3(e)); S(el, "opacity", r3(1 - 0.5 * e)); }
+      const picked = TK.chosen[it.q] === it.i;
+      if (it.picked !== picked) { it.picked = picked; el.classList.toggle("picked", picked); dirty = true; }
+    },
     draw(el, p, t, it) { S(el, "opacity", p > 0 ? 1 : 0); S(el, "stroke-dashoffset", r2((1 - eInOut(p)) * it.len)); },
     badge(el, p, t, it) {                        // 튀어나온 뒤 좌우로 흔들림
       const dt = t - it.t;
@@ -97,7 +128,7 @@
     },
     burst(el, p, t, it) {                        // 정답 칸에서 터지는 동그라미
       const dt = t - it.t;
-      const on = dt >= 0 && dt < 0.75;
+      const on = dt >= 0 && dt < 0.75 && (it.q === null || KEYS[it.q] === it.i);
       S(el, "opacity", on ? 1 : 0);
       if (!on) return;
       const q = dt / 0.75, e = eOut(q);
@@ -120,15 +151,66 @@
         S(c.el, "transform", `translate(${r2(x)}px, ${r2(y)}px) rotate(${r2(c.w * dt)}deg) scaleX(${r3(Math.cos(2 * Math.PI * c.ff * dt))})`);
       }
     },
+    flow(el, p, t, it) {                         // 걸러내기 — 조각이 거름망으로 들어가 몇 개만 별이 되어 나온다
+      const dt0 = t - it.t;
+      S(el, "opacity", dt0 >= 0 ? 1 : 0);
+      if (dt0 < 0) return;
+      for (const c of it.parts) {
+        const dt = dt0 - c.d;
+        if (dt < 0 || dt >= 1.9) { S(c.el, "opacity", 0); continue; }
+        let x, y, kept = false;
+        if (dt < 0.9) {
+          const e = eInOut(dt / 0.9);
+          x = lerp(15 + (c.j - 0.5) * 12, 50, e);
+          y = lerp(22 + (c.j - 0.5) * 18, 24, e) - Math.sin(Math.PI * e) * 7;
+        } else if (c.k) {
+          const e = eOut((dt - 0.9) / 0.9);
+          x = lerp(50, 84 + (c.j - 0.5) * 8, e);
+          y = 24 - Math.sin(Math.PI * e) * 9;
+          kept = true;
+        } else {
+          const e = (dt - 0.9) / 0.9;
+          x = 50 + (c.j - 0.5) * 22 * e;
+          y = lerp(26, 98, e * e);
+        }
+        S(c.el, "opacity", dt > 1.6 ? r3((1.9 - dt) / 0.3) : 1);
+        S(c.el, "left", `${r1(x)}%`);
+        S(c.el, "top", `${r1(y)}%`);
+        if (c.kept !== kept) { c.kept = kept; c.el.classList.toggle("kept", kept); dirty = true; }
+      }
+    },
+    person(el, p, t, it) {                       // 인물 — 등장 · 떨림 · 점프 · 숨쉬기 · 표정
+      const dt = t - it.t;
+      let tx = 0, ty = 0;
+      if (it.act === "enter") {
+        const q = clamp(dt / 0.9);
+        tx = (1 - eOut(q)) * (it.left ? -460 : 460);
+        ty = q < 1 ? -Math.abs(Math.sin(q * Math.PI * 4)) * 14 : 0;
+        S(el, "opacity", dt < 0 ? 0 : 1);
+      } else {
+        S(el, "opacity", r3(clamp((dt + 0.3) / 0.3)));
+      }
+      const face = it.to && t >= it.tc ? it.to : it.face;
+      if (it.act === "jump" && dt >= 0) { const q = (dt % 2.6) / 0.5; if (q < 1) ty = -40 * 4 * q * (1 - q); }
+      if (it.act === "shake" && face === it.face) tx += [0, 3, 0, -3][Math.floor(t * 14) % 4];
+      const bob = [0, -2, -3, -2][Math.floor((t + it.phase) / 0.6) % 4];
+      const fc = t - it.tc;
+      const sc = it.to && fc >= 0 && fc < 0.45 ? 1 + 0.07 * Math.sin((Math.PI * fc) / 0.45) : 1;
+      S(el, "transform", `translate(${r1(tx)}px, ${r1(ty + bob)}px) scale(${r3(sc)})`);
+      for (const g of it.faces) A(g, "display", g === it.faceMap[face] ? "inline" : "none");
+    },
   };
 
   // ---- 장면 ----------------------------------------------------------------
+  const num = (v) => (v === undefined || v === "" ? null : parseFloat(v));
   const parseItem = (el) => {
     const d = el.dataset;
-    const it = { el, a: d.a, t: parseFloat(d.t), t2: d.t2 ? parseFloat(d.t2) : null, b: d.b ? parseFloat(d.b) : null };
+    const it = { el, a: d.a, t: parseFloat(d.t), t2: num(d.t2), b: num(d.b), q: num(d.q), i: num(d.opt) };
     if (!(it.a in ANIM)) it.a = "none";
     if (it.a === "draw") { it.len = el.getTotalLength(); el.style.strokeDasharray = String(it.len); }
     if (it.a === "count") { it.ring = el.querySelector(".ring"); it.num = el.querySelector(".num"); }
+    if (it.a === "grow") it.v = parseFloat(d.v || "1");
+    if (it.a === "modal") it.card = el.querySelector(".ask-card");
     if (it.a === "burst") {
       it.parts = [...el.children].map((i) => ({ el: i, ang: (parseFloat(i.dataset.ang) * Math.PI) / 180, r: 120 }));
     }
@@ -138,12 +220,23 @@
         return { el: i, x0, d: d0, v, a, f, ph, w, ff };
       });
     }
+    if (it.a === "flow") {
+      it.parts = [...el.children].map((i) => ({ el: i, k: i.dataset.k === "1", d: parseFloat(i.dataset.d), j: parseFloat(i.dataset.j) }));
+    }
+    if (it.a === "person") {
+      it.face = d.face || "normal"; it.to = d.to || ""; it.tc = num(d.tc) ?? 1e9; it.act = d.act || "stand";
+      it.faces = [...el.querySelectorAll(".f")];
+      it.faceMap = Object.fromEntries(it.faces.map((g) => [[...g.classList].find((c) => c.startsWith("f-")).slice(2), g]));
+      const x = parseFloat(el.style.left || "50");
+      it.left = x < 50;
+      it.phase = (x * 0.037) % 0.6;
+    }
     return it;
   };
   const scenes = [...document.querySelectorAll(".scene")].map((el, i) => ({
     el, t0: C.scenes[i][0], t1: C.scenes[i][1],
     stage: el.querySelector(".stage"), fit: el.querySelector(".fit"), top: el.querySelector(".top"),
-    deco: el.querySelector(".doodles"),
+    deco: el.querySelector(".doodles"), cards: [...el.querySelectorAll(".ask-layer:not(.solo) .ask-card")],
     items: [...el.querySelectorAll("[data-a]")].map(parseItem),
   }));
   const segs = [...document.querySelectorAll(".progress .cur")];
@@ -154,7 +247,7 @@
   const $ = (id) => document.getElementById(id);
   const M = { body: $("m-body"), shadow: $("m-shadow"), al: $("m-al"), ar: $("m-ar"), pen: $("m-pen"),
               eo: $("m-eo"), ec: $("m-ec"), eh: $("m-eh"), ms: $("m-ms"), mo: $("m-mo"), m1: $("m-m1"), mt: $("m-mt"),
-              q: $("m-q"), spark: $("m-spark") };
+              q: $("m-q"), spark: $("m-spark"), sweat: $("m-sweat") };
   const POSE = {
     normal: { al: 0, ar: 0, eyes: "o", mouth: "ms", pen: 0 },
     wave: { al: 0, ar: -118, eyes: "o", mouth: "mo", pen: 0 },
@@ -162,14 +255,20 @@
     think: { al: 0, ar: 118, eyes: "up", mouth: "mt", pen: 0 },
     happy: { al: 112, ar: -112, eyes: "h", mouth: "mo", pen: 0 },
     cheer: { al: 112, ar: -112, eyes: "h", mouth: "mo", pen: 0 },     // happy + 계속 뜀 (마무리)
+    oops: { al: 26, ar: -26, eyes: "o", mouth: "mt", pen: 0 },        // 아쉬워요 (틀렸을 때)
   };
-  const HOLD = { wave: 2.4, happy: 2.6 };       // 이 시간이 지나면 기본 자세로 돌아감
+  const HOLD = { wave: 2.4, happy: 2.6, oops: 2.6 };   // 이 시간이 지나면 기본 자세로 돌아감
+  const resolve = (e) => {                     // answer → 정답이면 happy, 틀리면 oops (영상에서는 늘 happy)
+    if (!e || e[1] !== "answer") return e ? e[1] : "normal";
+    const ch = TK.chosen[e[2]];
+    return ch === undefined || ch === KEYS[e[2]] ? "happy" : "oops";
+  };
 
   const poseAt = (t) => {
     let i = -1;
     for (let k = 0; k < C.mascot.length; k++) { if (C.mascot[k][0] <= t) i = k; else break; }
-    let pose = i >= 0 ? C.mascot[i][1] : "normal";
-    let prev = i > 0 ? C.mascot[i - 1][1] : "normal";
+    let pose = i >= 0 ? resolve(C.mascot[i]) : "normal";
+    let prev = i > 0 ? resolve(C.mascot[i - 1]) : "normal";
     let dt = i >= 0 ? t - C.mascot[i][0] : t;
     if (i > 0 && HOLD[prev] !== undefined && C.mascot[i][0] - C.mascot[i - 1][0] > HOLD[prev]) prev = "normal";
     if (HOLD[pose] !== undefined && dt > HOLD[pose]) { dt -= HOLD[pose]; prev = pose; pose = "normal"; }
@@ -195,6 +294,7 @@
         if (l >= 0 && l < 1) { sy = 1 - 0.09 * Math.sin(Math.PI * l); sx = 1 + 0.07 * Math.sin(Math.PI * l); }
       }
     }
+    if (pose === "oops" && dt < 0.5) { const q = dt / 0.5; sy = 1 - 0.07 * Math.sin(Math.PI * q); sx = 1 + 0.05 * Math.sin(Math.PI * q); }
     const bob = [0, -1.5, -2.5, -1.5][Math.floor(t / 0.6) % 4];   // 숨쉬기 (끊어서 → 정지 프레임 재사용)
     A(M.body, "transform", `translate(0 ${r2(jy + bob)}) translate(100 200) scale(${r3(sx)} ${r3(sy)}) translate(-100 -200)`);
     A(M.shadow, "transform", `translate(100 206) scale(${r3(1 + jy / 110)} 1) translate(-100 -206)`);
@@ -219,12 +319,14 @@
       : pose === "happy" ? clamp(dt / 0.25) * (dt > 2.2 ? clamp(1 - (dt - 2.2) / 0.3) : 1) : 0;
     A(M.spark, "opacity", r3(sp));
     A(M.pen, "opacity", F.pen ? 1 : 0);
+    show(M.sweat, pose === "oops");
   };
 
   // ---- 말풍선 (자막) ---------------------------------------------------------
   const subtitle = (t) => {
     let cur = null;
     for (const s of C.subs) { if (t >= s[0] && t < s[1]) { cur = s; break; } }
+    TK.sub = cur ? cur[2] : "";
     if (!cur) { S(wrap, "opacity", 0); return; }
     H(bubble, cur[2]);
     A(bubble, "class", cur[3] ? `bubble ${cur[3]}` : "bubble");
@@ -242,12 +344,14 @@
 
   // ---- seek ------------------------------------------------------------------
   window.seek = (t) => {
+    t = Math.max(0, +t || 0);
     dirty = false;
     const last = scenes.length - 1;
     scenes.forEach((sc, i) => {
       const on = (t >= sc.t0 && t < sc.t1) || (i === last && t >= sc.t1);
       S(sc.el, "display", on ? "block" : "none");
       if (!on) return;
+      TK.scene = i;
       const pin = eOut(clamp((t - sc.t0) / 0.45));
       const pout = i === last ? 1 : clamp((sc.t1 - t) / 0.28);
       const tx = (1 - pin) * 70 - (1 - pout) * 40;
@@ -262,10 +366,11 @@
     progress(t);
     return dirty;
   };
+  window.markDirty = () => { dirty = true; };
 
   // ---- 자동 맞춤 · 넘침 검사 -------------------------------------------------
   window.fitAll = () => {
-    const out = { scenes: [], subs: [] };
+    const out = { scenes: [], subs: [], asks: [] };
     scenes.forEach((sc, i) => {
       sc.el.style.display = "block";
       const H0 = sc.stage.clientHeight, W0 = sc.stage.clientWidth;
@@ -278,6 +383,16 @@
         k = Math.max(KMIN, Math.round((k - 0.04) * 100) / 100);
       }
       out.scenes.push({ scene: i, k, ok, h: sc.fit.offsetHeight, w: sc.fit.scrollWidth });
+      for (const card of sc.cards) {               // 장면 위 질문 카드도 무대 안에
+        let ka = 1, fits = false;
+        for (;;) {
+          card.style.setProperty("--ka", String(ka));
+          if (card.offsetHeight <= H0 - 10 && card.scrollWidth <= W0 + 0.5) { fits = true; break; }
+          if (ka <= KMIN + 1e-9) break;
+          ka = Math.max(KMIN, Math.round((ka - 0.04) * 100) / 100);
+        }
+        out.asks.push({ scene: i, k: ka, ok: fits, h: card.offsetHeight });
+      }
       sc.el.style.display = "none";
     });
     wrap.style.opacity = "1";

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -175,6 +175,147 @@ class VariantData(_Strict):
     arrange: list[ArrangeSpec] = Field(default_factory=list)
 
 
+# ---------------------------------------------------------------------------
+# 지문 내용 애니메이션 (스토리보드) — 개념 그림(설명문·논설문) · 이야기 연기(일화·이야기)
+# ---------------------------------------------------------------------------
+AskKind = Literal["예측", "확인", "추론"]
+Feeling = Literal["normal", "happy", "sad", "angry", "surprised", "nervous", "relieved", "excited",
+                  "worried", "proud", "embarrassed", "disappointed", "grateful", "confused", "bored"]
+
+
+class AnimAsk(_Strict):
+    """학생에게 묻는 질문 — 누르는 수업 페이지에서는 답을 눌러야 넘어가고, 영상에서는 3·2·1 뒤 공개."""
+
+    q: str = Field(description="질문 (한국어, `영어` 표기 가능)")
+    options: list[str] = Field(min_length=2, max_length=5)
+    answer: int = Field(default=0, ge=0, le=4, description="정답 번호 (0부터)")
+    why: str = Field(description="정답 근거 — 지문의 문장 번호·표현을 들어서")
+    kind: AskKind = "확인"
+    after: int | None = Field(default=None, ge=0,
+                              description="장면 안 몇 번째 문장 뒤에 물을지 (0 = 장면 전 예측 질문, 비우면 끝)")
+
+
+class AnimCard(_Strict):
+    tag: str = Field(default="", description="작은 꼬리표 (예: 통념, 원인)")
+    text: str
+    icon: str = Field(default="", description="그림 이름 (선택): brain · book · star · bulb · clock · person · heart")
+
+
+class _Panel(_Strict):
+    s: str = Field(description='문장 범위 "1~2" 또는 "3"')
+    title: str = Field(default="", description="장면 제목 (예: 통념 → 반박)")
+    steps: list[int] = Field(default_factory=list, description="문장마다 드러낼 그림 단계 수 (비우면 고르게 나눔)")
+    ask: AnimAsk | None = None
+
+
+class ContrastPanel(_Panel):
+    """A ✗ → B ✓ — 통념과 주장, 오해와 사실, 과거와 현재."""
+
+    type: Literal["contrast"]
+    a: AnimCard
+    b: AnimCard
+    cue: str = Field(default="", description="전환 신호어 (지문 속 표현, 예: Yet)")
+
+
+class ChainPanel(_Panel):
+    """원인 → 결과 (2~4칸)."""
+
+    type: Literal["chain"]
+    nodes: list[AnimCard] = Field(min_length=2, max_length=4)
+
+
+class ProcessPanel(_Panel):
+    """들어감 → 거름(처리) → 나옴 (+ 버려지는 것)."""
+
+    type: Literal["process"]
+    input: str
+    box: str
+    output: str
+    drop: str = ""
+    icon: str = Field(default="filter", description="가운데 그림 (filter · brain · book · bulb · heart)")
+
+
+class CompareItem(_Strict):
+    text: str
+    level: int = Field(default=2, ge=1, le=3, description="상대적 크기 1~3 (숫자는 화면에 나오지 않음)")
+
+
+class ComparePanel(_Panel):
+    """두세 대상의 상대 비교 (막대)."""
+
+    type: Literal["compare"]
+    metric: str = Field(description="비교 기준 (예: 기억하는 양)")
+    items: list[CompareItem] = Field(min_length=2, max_length=3)
+
+
+class ClaimPanel(_Panel):
+    """주장 — (subject =) not이 아니라 is."""
+
+    type: Literal["claim"]
+    subject: str = ""
+    not_: str = Field(default="", alias="not")
+    is_: str = Field(alias="is")
+
+
+class ExamplePanel(_Panel):
+    """예시 장면 — 인물 + 상황 + 생각 말풍선."""
+
+    type: Literal["example"]
+    who: Literal["boy", "girl", "man", "woman"] = "boy"
+    text: str = Field(description="상황 (예: 어떤 사실이 생각나지 않을 때)")
+    think: str = Field(default="", description="생각 말풍선")
+    face: Feeling = "confused"
+    to: Feeling | None = Field(default=None, description="생각 말풍선이 뜰 때 바뀌는 표정")
+
+
+Panel = Annotated[ContrastPanel | ChainPanel | ProcessPanel | ComparePanel | ClaimPanel | ExamplePanel,
+                  Field(discriminator="type")]
+
+
+class Actor(_Strict):
+    """이야기 등장인물."""
+
+    id: str
+    name: str = Field(default="", description="지문 속 이름 (없으면 비움)")
+    look: Literal["boy", "girl", "man", "woman", "grandpa", "grandma"] = "boy"
+    color: Literal["yellow", "blush", "blue", "green", "gray"] = "yellow"
+
+
+class ShotActor(_Strict):
+    id: str
+    at: float = Field(default=0.5, ge=0, le=1, description="가로 위치 (0 왼쪽 ~ 1 오른쪽)")
+    face: Feeling = "normal"
+    to: Feeling | None = Field(default=None, description="장면 중 바뀌는 표정 (심경 변화)")
+    change: int | None = Field(default=None, ge=1, description="표정이 바뀌는 문장 번호 (비우면 장면 마지막 문장)")
+    act: Literal["stand", "enter", "jump", "shake", "walk"] = "stand"
+    say: str = Field(default="", description="말풍선 — 지문 속 대사(영어 원문 그대로)")
+
+
+class Shot(_Strict):
+    """이야기 한 장면."""
+
+    s: str = Field(description='문장 범위 "1~2"')
+    title: str = ""
+    place: Literal["classroom", "home", "street", "park", "stage", "night"] = "street"
+    actors: list[ShotActor] = Field(min_length=1, max_length=3)
+    ask: AnimAsk | None = None
+
+
+class AnimData(_Strict):
+    kind: Literal["concept", "story"] = "concept"
+    panels: list[Panel] = Field(default_factory=list, description="개념 그림 장면 (kind = concept)")
+    cast: list[Actor] = Field(default_factory=list, description="등장인물 (kind = story)")
+    shots: list[Shot] = Field(default_factory=list, description="이야기 장면 (kind = story)")
+    final: AnimAsk | None = Field(default=None, description="마지막 질문 (비우면 variants.mc 첫 문항)")
+
+
+def sentence_range(spec: str) -> list[int]:
+    """'1~3' → [1, 2, 3], '4' → [4]."""
+    a, _, b = spec.replace(" ", "").partition("~")
+    lo, hi = int(a), int(b or a)
+    return list(range(lo, hi + 1))
+
+
 class Passage(_Strict):
     schema_: str = Field(default=SCHEMA_ID, alias="schema")
     exam: str = Field(description="예: 2022년 11월 고1 전국연합학력평가")
@@ -193,6 +334,7 @@ class Passage(_Strict):
     done: str = Field(default="", description="정답 반영 내용 (교사용에만)")
     points: list[Point] = Field(default_factory=list)
     variants: VariantData = Field(default_factory=VariantData)
+    anim: AnimData | None = Field(default=None, description="지문 내용 애니메이션 스토리보드 (선택)")
     rules_ignore: list[str] = Field(default_factory=list, description="이 지문에서 끌 규칙 ID")
     note: str = ""
 

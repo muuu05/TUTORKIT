@@ -14,7 +14,14 @@ do에 쓰는 동작
     mascot:normal|wave|point|think|happy|cheer   마스코트 표정·동작 (cheer = 마무리에서 계속 폴짝)
     sfx:pop|ding|tick|swish                 효과음
 
+    지문 내용 애니메이션 (concept · shot · ask 장면)
+    en:K                                    K번째 문장(장면 안 순서)의 영어를 위쪽 띠에
+    step:J                                  그림의 J번째 단계 (0부터)
+    ask                                     질문 카드 — 누르는 수업 페이지에서는 다음 count에서 답을 기다림
+    face:ID · say:ID                        이야기 장면: 인물 ID의 표정이 바뀜 · 말풍선
+
 대본 JSON은 사람이 고칠 수 있다 (★ 내레이션 확인 후 `tutorkit video render`).
+목소리(supertonic)가 숫자·기호를 어색하게 읽으면 그 비트에 "spoken"(읽을 글)을 적는다 — 화면 글(say)은 그대로.
 """
 
 from __future__ import annotations
@@ -23,13 +30,14 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-SceneKind = Literal["title", "summary", "sentence", "quiz", "recap", "end"]
+SceneKind = Literal["title", "summary", "sentence", "quiz", "recap", "end", "concept", "shot", "ask"]
 
 
 class Beat(BaseModel):
     say: str = ""
     do: list[str] = Field(default_factory=list)
     min_seconds: float = 1.2
+    spoken: str = ""             # 목소리가 읽을 글 (비우면 say를 다듬어 읽음 — 숫자·기호 읽기가 어색할 때만 적는다)
 
 
 class Card(BaseModel):
@@ -45,6 +53,18 @@ class Quiz(BaseModel):
     answer: int
     after: str
     ask: str = "둘 중 맞는 것은?"
+    why: str = ""
+    point: dict | None = None    # 출제 포인트 (문항 은행의 포인트 단위 기록용: s · kind · target · right · tags · why)
+
+
+class Ask(BaseModel):
+    """질문 카드 — 개념 그림·이야기 장면 위에 뜨거나(concept·shot), 그 자체가 장면(ask)."""
+
+    q: str
+    options: list[str] = Field(min_length=2, max_length=5)
+    answer: int
+    why: str = ""
+    kind: str = "확인"
 
 
 class Scene(BaseModel):
@@ -57,13 +77,17 @@ class Scene(BaseModel):
     cards: list[Card] = Field(default_factory=list)
     bullets: list[str] = Field(default_factory=list)
     quiz: Quiz | None = None
+    sents: list[tuple[str, str]] = Field(default_factory=list)   # 개념 그림·이야기 장면이 다루는 문장 (영어, 해석)
+    panel: dict | None = None    # 개념 그림 (지문 anim.panels의 한 장면) — kind = concept
+    shot: dict | None = None     # 이야기 장면 (anim.shots의 한 장면 + 등장인물 cast) — kind = shot
+    ask: Ask | None = None       # 질문 카드
     beats: list[Beat] = Field(default_factory=list)
 
 
 class Script(BaseModel):
     schema_: str = Field(default="tutorkit.video/1", alias="schema")
     title: str
-    mode: Literal["passage", "review"]
+    mode: Literal["passage", "review", "anim"]
     student: str = ""
     sources: list[str] = Field(default_factory=list)
     scenes: list[Scene]

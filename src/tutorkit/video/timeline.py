@@ -18,7 +18,9 @@ if TYPE_CHECKING:                  # numpy는 소리를 다룰 때만 (대본·�
 
 INTRO = 0.6        # 장면이 들어오는 시간 (첫 비트 전)
 OUTRO = 0.6        # 마지막 비트 뒤 머무는 시간
-PAD = 0.35         # 음성 뒤 숨 고르기
+PAD = 0.35         # 자막만 있을 때 비트 끝 숨 고르기
+LEAD = 0.15        # 목소리가 있을 때: 비트 시작 → 목소리 시작 (MAJOR 정리 문서의 타이밍)
+VPAD = 0.40        # 목소리가 있을 때: 목소리 끝 → 다음 비트
 CPS = 7.0          # 목소리가 없을 때 자막 읽는 속도 (글자/초)
 SR = 44100         # audio.SR과 같다
 
@@ -40,6 +42,7 @@ class TBeat:
     say: str
     do: list[str]
     clip: np.ndarray | None = None
+    lead: float = 0.0        # 비트 시작에서 목소리가 시작하기까지 (초)
 
 
 @dataclass
@@ -69,15 +72,17 @@ def build(script: Script, voice: Voice) -> Timeline:
         for bi, b in enumerate(sc.beats):
             clip = None
             if b.say:
-                path = voice.audio_for(si, bi, b.say)
+                path = voice.audio_for(si, bi, b.spoken or b.say)
                 if path is not None:
                     from . import audio as A
 
                     clip = A.decode(path)
                     voiced += 1
-            speech = len(clip) / SR if clip is not None else (len(plain(b.say)) / CPS if b.say else 0.0)
-            dur = max(b.min_seconds, speech + PAD)
-            ts.beats.append(TBeat(si, bi, t, t + dur, b.say, list(b.do), clip))
+            if clip is not None:
+                lead, dur = LEAD, max(b.min_seconds, LEAD + len(clip) / SR + VPAD)
+            else:
+                lead, dur = 0.0, max(b.min_seconds, (len(plain(b.say)) / CPS if b.say else 0.0) + PAD)
+            ts.beats.append(TBeat(si, bi, t, t + dur, b.say, list(b.do), clip, lead))
             t += dur
         t += OUTRO
         ts.end = t
@@ -93,7 +98,7 @@ def audio_track(tl: Timeline, sfx: bool = True, voice: bool = True, pad: float =
     for ts in tl.scenes:
         for b in ts.beats:
             if voice and b.clip is not None:
-                placements.append((b.start, b.clip))
+                placements.append((b.start + b.lead, b.clip))
             if sfx:
                 for d in b.do:
                     if d.startswith("sfx:"):

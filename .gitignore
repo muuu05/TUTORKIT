@@ -9,6 +9,10 @@ dist/
 out/
 raw/
 *.pdf
+# 영상·수업 페이지·합성 목소리 (출력 폴더를 out/ 밖에 둔 경우까지)
+*.mp4
+*_수업.html
+*_목소리/
 !tests/fixtures/*.pdf
 # 문항 은행 색인 — 원본(data/sets, data/records)에서 다시 만든다
 data/.index.sqlite

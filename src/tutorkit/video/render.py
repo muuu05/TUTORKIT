@@ -32,7 +32,7 @@ from .voice import Voice
 W, H = 1920, 1080
 NEVER = 1e9                  # 일어나지 않는 동작의 시각
 BRAND = "tutorkit"
-MODE_LABEL = {"passage": "지문 해설", "review": "보충 설명"}
+MODE_LABEL = {"passage": "지문 해설", "review": "보충 설명", "anim": "내용 애니메이션"}
 CHROMIUM_ARGS = ["--font-render-hinting=none", "--disable-lcd-text", "--hide-scrollbars"]
 
 
@@ -140,6 +140,48 @@ def _times(ts: TScene) -> dict[str, float]:
     return out
 
 
+def _step_times(ts: TScene) -> dict[int, float]:
+    """그림 단계 → 시각 (한 비트 안의 여러 단계는 0.8초 간격으로)."""
+    out: dict[int, float] = {}
+    for b in ts.beats:
+        steps = [int(d[5:]) for d in b.do if d.startswith("step:") and d[5:].isdigit()]
+        for k, j in enumerate(steps):
+            out[j] = round(b.start + 0.15 + 0.8 * k, 3)
+    return out
+
+
+def _en_strip(sc: Scene, ts: TScene) -> list[dict]:
+    """영어 띠 — 문장마다 보이는 구간 [t, t2)."""
+    tm = _times(ts)
+    starts = [tm.get(f"en:{i + 1}") for i in range(len(sc.sents))]
+    out = []
+    for i, (en, _ko) in enumerate(sc.sents):
+        nxt = next((x for x in starts[i + 1:] if x is not None), None)
+        out.append({"en": en, "t": NEVER if starts[i] is None else starts[i], "t2": nxt})
+    return out
+
+
+ASK_LABEL = {"예측": "예측 질문", "확인": "확인 질문", "추론": "생각해 볼 질문"}
+
+
+def _ask_view(sc: Scene, ts: TScene, qi: int) -> dict | None:
+    """질문 카드 — 보이는 구간과 정답 공개 시각. 정답 번호는 HTML에 쓰지 않는다 (cues.keys에 가려서)."""
+    if sc.ask is None:
+        return None
+    tm = _times(ts)
+    close, seen = (NEVER if sc.kind == "ask" else ts.end), False
+    for b in ts.beats:
+        if "answer" in b.do:
+            seen = True
+            continue
+        if seen and b.do:
+            close = round(b.start, 3)
+            break
+    return {"qi": qi, "q": sc.ask.q, "label": ASK_LABEL.get(sc.ask.kind, "질문"), "options": list(sc.ask.options),
+            "t_show": tm.get("ask", ts.beats[0].start if ts.beats else ts.start),
+            "t_answer": tm.get("answer", NEVER), "t_close": close}
+
+
 def _confetti(seed: str, seconds: float) -> list[dict]:
     """색종이 — 장면 내내 조금씩 떨어지게 (초당 18장, 최대 120장). 같은 대본이면 같은 모양."""
     rng = random.Random(seed)
@@ -153,11 +195,31 @@ def _confetti(seed: str, seconds: float) -> list[dict]:
     return out
 
 
-def _view(sc: Scene, ts: TScene, title_seed: str) -> dict:
+def _shot_view(sc: Scene, ts: TScene) -> dict:
+    from .figures import person_svg, place_svg
+
+    shot, tm = sc.shot or {}, _times(ts)
+    cast = shot.get("cast", {})
+    enter = round((ts.beats[0].start if ts.beats else ts.start) - 0.3, 3)
+    actors = []
+    for a in shot.get("actors", []):
+        c = cast.get(a["id"], {})
+        to = a.get("to") or ""
+        actors.append({
+            "id": a["id"], "x": a.get("at", 0.5), "name": c.get("name", ""),
+            "svg": person_svg(c.get("look", "boy"), c.get("color", "yellow")),
+            "face": a.get("face", "normal"), "to": to, "tc": tm.get(f"face:{a['id']}", NEVER) if to else NEVER,
+            "act": a.get("act", "stand"), "t": enter,
+            "say": a.get("say", ""), "say_t": tm.get(f"say:{a['id']}", NEVER),
+        })
+    return {"place": place_svg(shot.get("place", "street")), "actors": actors}
+
+
+def _view(sc: Scene, ts: TScene, title_seed: str, qi: int | None = None) -> dict:
     tm = _times(ts)
     first = ts.beats[0].start if ts.beats else None
     v: dict = {"kind": sc.kind, "title": sc.title, "sub": sc.sub, "t0": ts.start, "t1": ts.end, "dur": ts.dur,
-               "quiz": None}
+               "quiz": None, "ask": None, "qi": qi}
     if sc.kind == "title":
         v["t_show"] = tm.get("show:title", first)
     elif sc.kind == "summary":
@@ -174,21 +236,44 @@ def _view(sc: Scene, ts: TScene, title_seed: str) -> dict:
                       for k, c in enumerate(sc.cards, 1)]
     elif sc.kind == "quiz" and sc.quiz:
         q = sc.quiz
-        v["quiz"] = {"before": q.before, "after": q.after, "ask": q.ask,
-                     "options": [{"text": o, "ok": i == q.answer} for i, o in enumerate(q.options)],
+        v["quiz"] = {"before": q.before, "after": q.after, "ask": q.ask, "qi": qi,
+                     "options": [{"text": o} for o in q.options],
                      "t_show": tm.get("show:quiz"), "t_count": tm.get("count", NEVER),
                      "t_answer": tm.get("answer", NEVER)}
     elif sc.kind == "recap":
         v["checks"] = [{"target": h or t, "tags": t if h else "", "t": tm.get(f"bullet:{i}")}
-                      for i, (h, t) in enumerate(map(_split, sc.bullets))]
+                       for i, (h, t) in enumerate(map(_split, sc.bullets))]
     elif sc.kind == "end":
         v["t_end"] = first
         v["confetti"] = _confetti(title_seed, ts.end - (first if first is not None else ts.start))
+    elif sc.kind == "concept" and sc.panel:
+        from .anim import panel_steps
+
+        st = _step_times(ts)
+        v["panel"] = sc.panel
+        if sc.panel["type"] == "example":
+            from .figures import person_svg
+
+            v["panel"] = {**sc.panel, "svg": person_svg(sc.panel.get("who", "boy"), "yellow")}
+        v["st"] = [st.get(j, -1.0) for j in range(panel_steps(sc.panel))]
+        v["en"] = _en_strip(sc, ts)
+        if sc.panel["type"] == "compare":
+            levels = [it.get("level", 2) for it in sc.panel["items"]]
+            v["win"] = levels.index(max(levels)) if levels.count(max(levels)) == 1 else None
+    elif sc.kind == "shot" and sc.shot:
+        v.update(_shot_view(sc, ts))
+        v["en"] = _en_strip(sc, ts)
+    if sc.ask is not None and qi is not None:
+        v["ask"] = _ask_view(sc, ts, qi)
+    if sc.kind in ("quiz", "concept", "shot", "ask"):
+        v["t_count"] = tm.get("count", NEVER)
     return v
 
 
 def _on_screen(sc: Scene) -> list[str]:
     out = [sc.ko, sc.gist]
+    if sc.ask:
+        out.append(sc.ask.q)
     for b in sc.bullets:
         h, t = _split(b)
         out += [h, t]
@@ -207,14 +292,44 @@ def subtitle_html(sc: Scene, say: str) -> str | None:
     return str(rich_safe(say))
 
 
-def _mascot(tl: Timeline) -> list[list]:
+def _mascot(tl: Timeline, qmap: dict[int, int]) -> list[list]:
+    """마스코트 자세 일정 [시각, 자세(, 질문 번호)] — answer는 정답이면 happy, 틀리면 oops (수업 페이지)."""
     out: list[list] = []
     for ts in tl.scenes:
         first = next((d[7:] for d in (ts.beats[0].do if ts.beats else []) if d.startswith("mascot:")), "normal")
         out.append([round(ts.start, 3), first])
         for b in ts.beats[1:]:
-            out += [[round(b.start, 3), d[7:]] for d in b.do if d.startswith("mascot:")]
+            for d in b.do:
+                if d.startswith("mascot:"):
+                    pose = d[7:]
+                    out.append([round(b.start, 3), pose, qmap.get(ts.index, -1)] if pose == "answer"
+                               else [round(b.start, 3), pose])
     return out
+
+
+def question_scenes(script: Script) -> dict[int, int]:
+    """질문이 있는 장면 → 질문 번호 (0부터, 대본 순서)."""
+    out, q = {}, 0
+    for i, sc in enumerate(script.scenes):
+        if (sc.kind == "quiz" and sc.quiz) or sc.ask is not None:
+            out[i] = q
+            q += 1
+    return out
+
+
+def answer_key(script: Script) -> list[int]:
+    keys = []
+    for sc in script.scenes:
+        if sc.kind == "quiz" and sc.quiz:
+            keys.append(sc.quiz.answer)
+        elif sc.ask is not None:
+            keys.append(sc.ask.answer)
+    return keys
+
+
+def encode_keys(keys: list[int]) -> str:
+    """정답을 HTML 소스에서 바로 보이지 않게 살짝 가린다 (보안이 아니라 엿보기 방지)."""
+    return "".join(chr(97 + (k + 3 * q + 5) % 26) for q, k in enumerate(keys))
 
 
 def mouth_track(tl: Timeline, fps: float) -> str:
@@ -243,23 +358,74 @@ def mouth_track(tl: Timeline, fps: float) -> str:
     return "".join(map(str, st.tolist()))
 
 
-def build_html(script: Script, tl: Timeline, fps: float = 30) -> str:
+def voice_data_uri(tl: Timeline, bitrate: str = "64k") -> str:
+    """수업 페이지에 넣을 목소리 — 목소리만 한 줄(mp3, 모노)로 → data: URI. 목소리가 없으면 ''.
+
+    효과음은 페이지가 직접 합성하므로 넣지 않는다 (답을 기다리는 동안 목소리만 멈추면 된다).
+    mp3는 거의 모든 브라우저(휴대폰 포함)에서 재생된다. mp3 인코더가 없는 ffmpeg면 m4a(AAC)로.
+    """
+    if not tl.voiced:
+        return ""
+    import base64
+
+    from .audio import ffmpeg_exe, write_wav
+    from .timeline import audio_track
+
+    with tempfile.TemporaryDirectory(prefix="tutorkit-voice-") as d:
+        wav = write_wav(Path(d) / "voice.wav", audio_track(tl, sfx=False, voice=True))
+        err = ""
+        for ext, mime, codec in (("mp3", "audio/mpeg", ["-c:a", "libmp3lame"]),
+                                 ("m4a", "audio/mp4", ["-c:a", "aac", "-movflags", "+faststart"])):
+            out = Path(d) / f"voice.{ext}"
+            res = subprocess.run([ffmpeg_exe(), "-v", "error", "-y", "-i", str(wav), "-ac", "1", *codec,
+                                  "-b:a", bitrate, str(out)], capture_output=True)
+            if res.returncode == 0 and out.exists():
+                return f"data:{mime};base64," + base64.b64encode(out.read_bytes()).decode("ascii")
+            err = res.stderr.decode(errors="replace")[-300:]
+        raise RuntimeError(f"ffmpeg(목소리) 실패: {err}")
+
+
+def build_html(script: Script, tl: Timeline, fps: float = 30, interactive: bool = False,
+               meta: dict | None = None) -> str:
+    """영상·수업 페이지 HTML. interactive=True면 누르는 수업 페이지(player.js) — 질문에서 답을 기다린다."""
+    from ..variants.model import CIRCLED
+    from .figures import icon_svg
+
+    qmap = question_scenes(script)
     pairs = list(zip(script.scenes, tl.scenes, strict=True))
-    scenes = [_view(sc, ts, f"{script.title}:{i}") for i, (sc, ts) in enumerate(pairs)]
+    scenes = [_view(sc, ts, f"{script.title}:{i}", qmap.get(i)) for i, (sc, ts) in enumerate(pairs)]
     subs: list[list] = []
-    for sc, ts in zip(script.scenes, tl.scenes, strict=True):
+    for sc, ts in pairs:
         for b in ts.beats:
             html = subtitle_html(sc, b.say)
             if html:
                 cont = bool(subs) and abs(subs[-1][1] - b.start) < 1e-6
                 subs.append([round(b.start, 3), round(b.end, 3), html, "", cont])
+    holds = []
+    for i, ts in enumerate(tl.scenes):
+        if i in qmap:
+            tm = _times(ts)
+            if "count" in tm and "answer" in tm:
+                holds.append({"q": qmap[i], "t": tm["count"], "resume": tm["answer"], "scene": i})
     cues = {"scenes": [[round(ts.start, 3), round(ts.end, 3)] for ts in tl.scenes], "subs": subs,
-            "mascot": _mascot(tl), "mouth": mouth_track(tl, fps), "mouthFps": fps, "total": round(tl.total, 3)}
+            "mascot": _mascot(tl, qmap), "mouth": mouth_track(tl, fps), "mouthFps": fps, "total": round(tl.total, 3),
+            "keys": encode_keys(answer_key(script)), "holds": holds, "interactive": interactive,
+            "sfx": [[round(b.start, 3), d[4:]] for ts in tl.scenes for b in ts.beats for d in b.do
+                    if d.startswith("sfx:")],
+            "titles": [sc.title for sc in script.scenes], **(meta or {})}
     read = lambda n: Markup((TEMPLATES / n).read_text(encoding="utf-8"))  # noqa: E731
+    css = read("video.css") + read("video_anim.css") + (read("player.css") if interactive else "")
     return env().get_template("video.html.j2").render(
         title=script.title, scenes=scenes, cues=cues, brand=BRAND, mode_label=MODE_LABEL.get(script.mode, ""),
-        css=read("video.css"), js=read("video.js"), mascot=read("video_mascot.svg"),
-        burst=[i * 36 + 8 for i in range(10)], at=_at, plus=_plus)
+        css=Markup(css), js=read("video.js"), player_js=read("player.js") if interactive else "",
+        mascot=read("video_mascot.svg"), interactive=interactive, circled=CIRCLED, icon=icon_svg,
+        burst=[i * 36 + 8 for i in range(10)], at=_at, at2=_at2, plus=_plus)
+
+
+def _at2(t: float | None, anim: str, t2: float | None) -> Markup:
+    """data-t · data-a · data-t2 (보이는 끝 시각)."""
+    end = "" if t2 is None or t2 >= NEVER else f' data-t2="{t2:.3f}"'
+    return Markup(f'data-t="{-1.0 if t is None else t:.3f}" data-a="{anim}"{end}')
 
 
 # ---------------------------------------------------------------------------
@@ -269,10 +435,11 @@ def build_html(script: Script, tl: Timeline, fps: float = 30) -> str:
 class Probe:
     scenes: list[dict]           # {scene, k, ok, h, w}
     subs: list[dict]             # {sub, cls, ok, h}
+    asks: list[dict] = field(default_factory=list)   # 장면 위 질문 카드 {scene, k, ok, h}
 
     @property
     def ok(self) -> bool:
-        return all(s["ok"] for s in self.scenes) and all(s["ok"] for s in self.subs)
+        return all(s["ok"] for s in self.scenes + self.subs + self.asks)
 
 
 @dataclass
@@ -348,7 +515,7 @@ class Renderer:
                 _, raw = await self._open(browser)
             finally:
                 await browser.close()
-        return Probe(raw["scenes"], raw["subs"])
+        return Probe(raw["scenes"], raw["subs"], raw.get("asks", []))
 
     def probe(self) -> Probe:
         if self._probe is None:
@@ -430,7 +597,9 @@ class Renderer:
         for ts in self.timeline.scenes:
             beats = ts.beats or [TBeat(ts.index, 0, ts.start + INTRO, ts.end, "", [])]
             for b in beats:
-                t = min(b.end, ts.end) - 0.05
+                end = min(b.end, ts.end)
+                # 움직임이 끝나고, 다음 글로 넘어가기 전
+                t = end - 0.35 if end - b.start > 1.2 else (b.start + end) / 2
                 if any(d == "count" for d in b.do):
                     t = b.start + 1.4
                 out.append((f"{ts.index + 1:02d}-{b.beat + 1:02d}", t))

@@ -195,6 +195,8 @@ def _units(q, r) -> list[tuple[int, str]]:
     if not pts or r is None or isinstance(r, list) or q.answer is None:
         return []
     chosen = r - 1
+    if q.vtype == "quiz":                         # 영상·수업 페이지의 두 갈래 퀴즈 — 포인트 하나
+        return [(0, "correct" if chosen == q.answer else "missed")]
     if q.vtype in ("grammar", "vocab"):
         if chosen == q.answer:
             return [(q.answer, "correct")]

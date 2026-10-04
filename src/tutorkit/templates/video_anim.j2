@@ -1,0 +1,156 @@
+{#- 지문 내용 애니메이션 장면 — 개념 그림 6종 · 이야기 장면 · 질문 카드.
+    st[j] = 그림 j단계가 나타나는 시각, en = 영어 띠(문장마다 보이는 구간). 시각은 render.py가 정한다. -#}
+
+{% macro check() %}<svg viewBox="0 0 24 24"><path d="M5 12.5 L10 17.5 L19 7"/></svg>{% endmacro %}
+{% macro arrow(t) %}<svg class="arrow" viewBox="0 0 140 44"><path d="M8 22 H118 M100 6 L124 22 L100 38" {{ at(t, 'draw') }}/></svg>{% endmacro %}
+
+{% macro en_strip(sc) %}
+<div class="cx-en">
+  {% for e in sc.en %}<div class="cx-s" {{ at2(e.t, 'swap', e.t2) }}>{{ e.en }}</div>{% endfor %}
+</div>
+{% endmacro %}
+
+{# ---------------- 개념 그림 ---------------- #}
+{% macro fig_contrast(p, st) %}
+<div class="fig fig-contrast">
+  <div class="cv-side" {{ at(st[0], 'pop') }}>
+    <div class="cv-card bad" {{ at(st[2], 'dim') }}>
+      {% if p.a.tag %}<span class="tag">{{ p.a.tag }}</span>{% endif %}
+      {% if p.a.icon %}<div class="ic">{{ icon(p.a.icon) }}</div>{% endif %}
+      <div class="cv-text"><span class="strk">{{ p.a.text|rich }}<span class="cv-x" {{ at(st[2], 'line') }}></span></span></div>
+    </div>
+  </div>
+  <div class="cv-mid">
+    {% if p.cue %}<span class="cv-cue" {{ at(st[1], 'stamp') }}>{{ p.cue }}</span>{% endif %}
+    {{ arrow(plus(st[1], 0.3)) }}
+  </div>
+  <div class="cv-side" {{ at(st[2], 'pop') }}>
+    <div class="cv-card good">
+      {% if p.b.tag %}<span class="tag">{{ p.b.tag }}</span>{% endif %}
+      {% if p.b.icon %}<div class="ic">{{ icon(p.b.icon) }}</div>{% endif %}
+      <div class="cv-text">{{ p.b.text|rich }}</div>
+      <span class="ok-badge" {{ at(plus(st[2], 0.35), 'stamp') }}>{{ check() }}</span>
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro fig_chain(p, st) %}
+<div class="fig fig-chain n{{ p.nodes|length }}">
+  {% for nd in p.nodes %}
+  {% if not loop.first %}{{ arrow(st[loop.index0]) }}{% endif %}
+  <div class="ch-node" {{ at(plus(st[loop.index0], 0 if loop.first else 0.35), 'pop') }}>
+    {% if nd.icon %}<div class="ic">{{ icon(nd.icon) }}</div>{% endif %}
+    {% if nd.tag %}<span class="tag">{{ nd.tag }}</span>{% endif %}
+    <div class="ch-text">{{ nd.text|rich }}</div>
+  </div>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{% macro fig_process(p, st) %}
+<div class="fig fig-process">
+  <div class="pr-col pr-in" {{ at(st[0], 'up') }}>
+    <div class="pr-pile">{% for i in range(9) %}<i></i>{% endfor %}</div>
+    <div class="pr-lab">{{ p.input|rich }}</div>
+  </div>
+  <div class="pr-col pr-box" {{ at(plus(st[0], 0.35), 'pop') }}>
+    <div class="pr-icon">{{ icon(p.icon or 'filter') }}</div>
+    <div class="pr-lab strong">{{ p.box|rich }}</div>
+  </div>
+  <div class="pr-col pr-out" {{ at(plus(st[2], 0), 'pop') }}>
+    <div class="pr-stars">{{ icon('star') }}{{ icon('star') }}{{ icon('star') }}</div>
+    <div class="pr-lab">{{ p.output|rich }}</div>
+  </div>
+  <div class="pr-flow" {{ at(st[1], 'flow') }}>{% for i in range(14) %}<i data-k="{{ 1 if i % 4 == 1 else 0 }}" data-d="{{ '%.2f'|format(i * 0.16) }}" data-j="{{ '%.2f'|format((i * 37 % 11) / 11) }}"></i>{% endfor %}</div>
+  {% if p.drop %}<div class="pr-drop" {{ at(plus(st[1], 1.6), 'up') }}><span>{{ p.drop|rich }}</span></div>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro fig_compare(p, st, win) %}
+<div class="fig fig-compare">
+  <div class="cp-metric" {{ at(st[0], 'up') }}><span>{{ p.metric|rich }}</span></div>
+  {% for it in p['items'] %}
+  <div class="cp-row" {{ at(plus(st[0], 0.25 * loop.index0), 'slide') }}>
+    <div class="cp-lab">{{ it.text|rich }}</div>
+    <div class="cp-track"><div class="cp-bar" {{ at(plus(st[1], 0.3 * loop.index0), 'grow') }} data-v="{{ '%.3f'|format((it.level or 2) / 3) }}"></div></div>
+    <span class="cp-win">{% if win == loop.index0 %}<span {{ at(st[2], 'stamp') }}>{{ icon('crown') }}</span>{% endif %}</span>
+  </div>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{% macro fig_claim(p, st) %}
+<div class="fig fig-claim">
+  {% if p.subject %}<div class="cl-sub" {{ at(st[0], 'up') }}>{{ p.subject|rich }}</div>{% endif %}
+  <div class="cl-row">
+    {% if p['not'] %}
+    <div class="cl-not" {{ at(st[1], 'pop') }}><span class="tx">{{ p['not']|rich }}</span><span class="cv-x" {{ at(st[2], 'line') }}></span></div>
+    {{ arrow(plus(st[2], 0.25)) }}
+    {% endif %}
+    <div class="cl-is" {{ at(plus(st[2], 0.45), 'pop') }}><span class="hlx" {{ at(plus(st[2], 0.8), 'hl') }}>{{ p['is']|rich }}</span></div>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro fig_example(p, st) %}
+<div class="fig fig-example">
+  <div class="ex-stage">
+    <div class="actor ex-person" {{ at(st[0], 'person') }} data-face="{{ p.face or 'confused' }}" data-to="{{ p.to or '' }}" data-tc="{{ '%.3f'|format(st[1]) }}" data-act="enter">{{ p.svg }}</div>
+    {% if p.think %}<div class="ex-think" {{ at(plus(st[1], 0.2), 'pop') }}><div class="cloud">{{ p.think|rich }}</div><i class="d1"></i><i class="d2"></i></div>{% endif %}
+  </div>
+  <div class="ex-cap" {{ at(plus(st[0], 0.3), 'up') }}>{{ p.text|rich }}</div>
+</div>
+{% endmacro %}
+
+{% macro concept(sc) %}
+<div class="cx">
+  {{ en_strip(sc) }}
+  {% set p = sc.panel %}
+  {% if p.type == 'contrast' %}{{ fig_contrast(p, sc.st) }}
+  {% elif p.type == 'chain' %}{{ fig_chain(p, sc.st) }}
+  {% elif p.type == 'process' %}{{ fig_process(p, sc.st) }}
+  {% elif p.type == 'compare' %}{{ fig_compare(p, sc.st, sc.win) }}
+  {% elif p.type == 'claim' %}{{ fig_claim(p, sc.st) }}
+  {% elif p.type == 'example' %}{{ fig_example(p, sc.st) }}
+  {% endif %}
+</div>
+{% endmacro %}
+
+{# ---------------- 이야기 장면 ---------------- #}
+{% macro shot(sc) %}
+<div class="cx">
+  {{ en_strip(sc) }}
+  <div class="theater">
+    {{ sc.place }}
+    {% for a in sc.actors %}
+    <div class="actor" style="left: {{ '%.1f'|format(a.x * 100) }}%" {{ at(a.t, 'person') }} data-face="{{ a.face }}" data-to="{{ a.to }}" data-tc="{{ '%.3f'|format(a.tc) }}" data-act="{{ a.act }}">
+      {{ a.svg }}
+      {% if a.name %}<span class="name">{{ a.name }}</span>{% endif %}
+      {% if a.to %}<span class="feel"><b {{ at2(-1, 'swap', a.tc) }}>{{ a.face }}</b><b {{ at(a.tc, 'pop') }}>{{ a.to }}</b></span>{% endif %}
+    </div>
+    {% if a.say %}<div class="say" style="left: {{ '%.1f'|format(a.x * 100) }}%"><span {{ at(a.say_t, 'pop') }}>{{ a.say }}</span></div>{% endif %}
+    {% endfor %}
+  </div>
+</div>
+{% endmacro %}
+
+{# ---------------- 질문 카드 ---------------- #}
+{% macro ask_card(a, solo=False) %}
+<div class="ask-layer{{ ' solo' if solo else '' }}" {{ at2(a.t_show, 'modal', a.t_close) }} data-q="{{ a.qi }}">
+  <div class="ask-card">
+    <div class="ask-head"><span class="ask-chip">{{ a.label }}</span></div>
+    <div class="ask-q">{{ a.q|rich }}</div>
+    <div class="ask-opts n{{ a.options|length }}">
+      {% for o in a.options %}
+      <button class="ask-opt" type="button" data-q="{{ a.qi }}" data-opt="{{ loop.index0 }}" {{ at(a.t_answer, 'opt') }}>
+        <span class="no">{{ circled[loop.index0] }}</span><span class="tx">{{ o|rich }}</span>
+        <span class="chk">{{ check() }}</span><span class="x"></span>
+        <span class="burst" data-q="{{ a.qi }}" data-opt="{{ loop.index0 }}" {{ at(a.t_answer, 'burst') }}>{% for ang in burst %}<i data-ang="{{ ang }}" class="{{ loop.cycle('b1', 'b2') }}"></i>{% endfor %}</span>
+      </button>
+      {% endfor %}
+    </div>
+    <div class="ask-hint">답을 눌러 보세요</div>
+  </div>
+</div>
+{% endmacro %}

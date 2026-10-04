@@ -144,9 +144,45 @@ def _fmt(v, indent: int = 0, key: str | None = None, parent: str | None = None) 
     return json.dumps(v, ensure_ascii=False)
 
 
+_ANIM_ORDER = {
+    "panel": ("type", "s", "title"),
+    "ask": ("kind", "after", "q", "options", "answer", "why"),
+    "shot": ("s", "title", "place", "actors"),
+    "actor": ("id", "at", "face", "to", "change", "act", "say"),
+}
+
+
+def _ordered(d: dict, first: tuple[str, ...], last: tuple[str, ...] = ()) -> dict:
+    head = {k: d[k] for k in first if k in d}
+    tail = {k: d[k] for k in last if k in d}
+    return {**head, **{k: v for k, v in d.items() if k not in head and k not in tail}, **tail}
+
+
+def _order_anim(anim: dict) -> dict:
+    """스토리보드를 사람이 읽기 좋은 순서로 (type · 범위 · 제목 → 내용 → steps · ask)."""
+    def ask(a):
+        return _ordered(a, _ANIM_ORDER["ask"]) if isinstance(a, dict) else a
+
+    panels = [_ordered({**p, **({"ask": ask(p["ask"])} if "ask" in p else {})}, _ANIM_ORDER["panel"], ("steps", "ask"))
+              for p in anim.get("panels", [])]
+    shots = [_ordered({**sh, "actors": [_ordered(a, _ANIM_ORDER["actor"]) for a in sh.get("actors", [])],
+                       **({"ask": ask(sh["ask"])} if "ask" in sh else {})}, _ANIM_ORDER["shot"], ("ask",))
+             for sh in anim.get("shots", [])]
+    out = {**anim}
+    if panels:
+        out["panels"] = panels
+    if shots:
+        out["shots"] = shots
+    if "final" in out:
+        out["final"] = ask(out["final"])
+    return out
+
+
 def dump_passage(passage: Passage) -> str:
     data = passage.model_dump(by_alias=True, exclude_defaults=True, mode="json")
     data = {"schema": SCHEMA_ID, **{k: v for k, v in data.items() if k != "schema"}}
+    if "anim" in data:
+        data["anim"] = _order_anim(data["anim"])
     return _fmt(data) + "\n"
 
 

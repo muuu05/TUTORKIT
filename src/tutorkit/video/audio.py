@@ -87,11 +87,46 @@ def mix(total_seconds: float, placements: list[tuple[float, np.ndarray]]) -> np.
     return buf
 
 
-def write_wav(path: str | Path, samples: np.ndarray) -> Path:
+def write_wav(path: str | Path, samples: np.ndarray, sr: int = SR) -> Path:
     pcm = (np.clip(samples, -1, 1) * 32767).astype("<i2")
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
-        w.setframerate(SR)
+        w.setframerate(int(sr))
         w.writeframes(pcm.tobytes())
     return Path(path)
+
+
+def trim_silence(x: np.ndarray, sr: int, db: float = -45.0, head: float = 0.03, tail: float = 0.08,
+                 frame: float = 0.01) -> np.ndarray:
+    """앞뒤 무음 자르기 — db보다 작은 소리를 무음으로 보고, 말 앞 head초 · 뒤 tail초만 남긴다."""
+    n = max(1, int(sr * frame))
+    k = len(x) // n
+    if k == 0:
+        return x
+    rms = np.sqrt(np.mean(x[: k * n].reshape(k, n).astype(np.float64) ** 2, axis=1))
+    loud = np.nonzero(rms > 10 ** (db / 20))[0]
+    if len(loud) == 0:
+        return x[:0]
+    s = max(0, int(loud[0]) * n - int(head * sr))
+    e = min(len(x), (int(loud[-1]) + 1) * n + int(tail * sr))
+    return x[s:e]
+
+
+def normalize_rms(x: np.ndarray, db: float = -20.0, peak: float = 0.98) -> np.ndarray:
+    """음량 맞추기 — 클립 전체 RMS를 db(dBFS)로. 봉우리가 peak를 넘으면 그만큼 덜 키운다."""
+    if len(x) == 0:
+        return x
+    rms = float(np.sqrt(np.mean(x.astype(np.float64) ** 2)))
+    if rms < 1e-6:
+        return x
+    g = 10 ** (db / 20) / rms
+    top = float(np.max(np.abs(x))) * g
+    if top > peak:
+        g *= peak / top
+    return (x * g).astype(np.float32)
+
+
+def dbfs(x: np.ndarray) -> float:
+    rms = float(np.sqrt(np.mean(x.astype(np.float64) ** 2))) if len(x) else 0.0
+    return 20 * math.log10(rms) if rms > 0 else -120.0

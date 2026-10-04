@@ -140,7 +140,8 @@ def test_recorded_voice(tmp_path):
     s = tiny_script()
     tl = build(s, v)
     b0 = tl.scenes[0].beats[0]
-    assert tl.voiced == 1 and b0.end - b0.start == pytest.approx(2.5 + 0.35, abs=0.01)
+    assert tl.voiced == 1 and b0.end - b0.start == pytest.approx(0.15 + 2.5 + 0.40, abs=0.01)   # 앞 0.15 · 뒤 0.40
+    assert b0.lead == pytest.approx(0.15)
     assert "M706" in rules_of(s, tl, voice="recorded")          # 02-01 녹음이 없음
     guide = recording_guide(s)
     assert "01-01" in guide and "02-01" in guide and "`" not in guide

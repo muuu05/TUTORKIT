@@ -23,7 +23,7 @@
 | `tutorkit naesin` | 내신 대비 지문 분석 자료 — 01 완성 지문 + 핵심 정리 / 02 문장별 원문·해석 / 03 어법·어휘 출제 포인트 |
 | `tutorkit variant` | 변형 문제 12유형 — 어법·어휘(밑줄·네모), 순서, 삽입, 빈칸, 주제·제목·요지 등, 요약문, 무관한 문장, 서술형(어법 고치기·배열 영작) |
 | `tutorkit record` · `report` · `recommend` | 학생 답 기록 → 자동 채점 → 유형·어법 영역별 리포트(PDF) → 다음 수업 제안 |
-| `tutorkit video` | 설명 영상(16:9 mp4) — 지문 전체 해설 · 학생이 놓친 포인트 보충. 마스코트·형광펜·퀴즈가 있는 짧은 애니메이션 |
+| `tutorkit video` | 설명 영상(16:9 mp4) · 누르는 수업 페이지 — 지문 전체 해설 · 학생이 놓친 포인트 보충 · 지문 내용 애니메이션(개념 그림 · 이야기 연기). 질문에서 학생이 답을 눌러야 넘어가고, 결과 줄을 `record`로 기록 |
 | `tutorkit vocab` | 어휘 시험지 — 빈칸형·동의어형 + 교사용 정답 쪽 |
 | `tutorkit check` | 데이터 규칙 검사만 (PDF 없음) |
 | `tutorkit extract` | 기출 문제지(2단)·해설지(3단) PDF에서 문항 원문·[해석]·정답표 추출 |
@@ -88,6 +88,8 @@ tutorkit report 민지 --pdf out/민지_리포트.pdf --pool examples/naesin
 tutorkit video passage examples/original/01_forgetting.json -o out --stills
 tutorkit video passage examples/original/01_forgetting.json -o out
 tutorkit video review 민지 --pool examples/naesin -o out
+tutorkit video anim examples/original/02_first_speech.json -o out --bank   # 누르는 수업 페이지
+tutorkit record 민지 "2026-10-06_02_first_speech_s1 ①①①"                  # 학생이 보낸 결과 줄
 ```
 
 출력 폴더에는 PDF와 함께 `이름_report.json`(규칙 검사 결과), 변형 문제는 `이름_questions.json`(생성 문항 데이터)이 저장됩니다.
@@ -117,7 +119,7 @@ tutorkit video review 민지 --pool examples/naesin -o out
 | L 레이아웃 | 02는 2쪽째, 03은 마지막 한 쪽 / 무채색만 / 지문 테두리 박스 금지 / 넉넉한 여백 / 정답은 풀이 쪽에만 |
 | V 변형 문제 | 선지 5개·정답 1개, 표지 개수, 정답 번호 3연속 금지·쏠림 방지 |
 | W 어휘 시험지 | 빈칸형 선지는 모두 범위 단어, 정답·밑줄 단어 중복 금지 |
-| M 설명 영상 | 대본 동작마다 화면 대상, 한 화면 읽을 거리, 영상 길이, 퀴즈 정답, 화면 넘침, 빠진 녹음 |
+| M 설명 영상 | 대본 동작마다 화면 대상, 한 화면 읽을 거리, 영상 길이, 퀴즈 정답, 화면 넘침, 빠진 녹음, 스토리보드(범위·질문·대사·글 길이) |
 
 **error**는 PDF·영상을 만들지 않고, **warn**은 만들되 알립니다. 예외가 꼭 필요하면 지문 JSON에
 `"rules_ignore": ["D106"]`과 `"note": "사유"`를 함께 적습니다.
@@ -155,6 +157,9 @@ tutorkit video review 민지 --pool examples/naesin -o out
 
 - `video passage` — 지문 전체 해설: 흐름 → 문장별 해석·형광펜·포인트 카드 → 확인 퀴즈 → 정리
 - `video review` — 학생 기록에서 놓친 포인트만: 다시 풀기(3·2·1) → 정답과 근거 → 문장 전체 → 체크리스트
+- `video anim` — 지문 내용 애니메이션: 스토리보드(`anim`)대로 개념 그림(설명문) · 이야기 연기(일화) + 예측·확인 질문
+- `--play` — 누르는 수업 페이지(HTML 한 장): 질문에서 답을 눌러야 넘어가고, 끝의 결과 줄을 `tutorkit record`로 기록
+- 목소리: 자막만 · 선생님 녹음 · 합성 목소리 Supertonic(`--voice supertonic:M4`, MAJOR와 같은 방식, `pip install supertonic`)
 - 내레이션은 데이터(해석·근거·요지)에 있는 말만 씁니다. 대본 JSON을 확인·수정한 뒤 `video render`로 만듭니다 (★).
 - 목소리: 기본은 말풍선 자막 + 효과음, `--voice recorded:폴더`로 선생님 녹음을 붙일 수 있습니다.
   다른 음성 방식은 `Voice` 부품 하나만 추가하면 됩니다.

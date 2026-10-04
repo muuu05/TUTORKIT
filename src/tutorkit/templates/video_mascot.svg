@@ -44,6 +44,7 @@
       <path d="M154 124 Q169 133 173 149" stroke="#161616" stroke-width="7" fill="none" stroke-linecap="round"/>
       <circle cx="173.5" cy="152" r="7.5" fill="#FFFFFF" stroke="#161616" stroke-width="4.5"/>
     </g>
+    <path id="m-sweat" display="none" d="M146 56 Q138 72 146 78 Q154 72 146 56 Z" fill="#E4F2FB" stroke="#161616" stroke-width="3.5" stroke-linejoin="round"/>
     <g id="m-q" transform="translate(178 22) scale(0)">
       <circle r="19" fill="#FFFFFF" stroke="#161616" stroke-width="4"/>
       <path d="M-5.5 -4 Q-5.5 -10 0.5 -10 Q6.5 -10 6.5 -4.5 Q6.5 -0.5 1.5 1.5 Q0 2.2 0 5"

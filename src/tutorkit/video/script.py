@@ -87,8 +87,11 @@ def _quiz_for(passage: Passage, point: Point, rng: random.Random, tag_no: int | 
     before, after = _context(text, loc.start, loc.end)
     options = [loc.right, loc.wrongs[0]]
     rng.shuffle(options)
+    tags, auto = point_tags(point)
+    meta = {"s": loc.s, "kind": point.kind, "target": point.target, "right": loc.right, "tags": tags,
+            "auto_tags": auto, "why": point.why}
     quiz = Quiz(before=before, options=options, answer=options.index(loc.right), after=after,
-                ask=ASK.get(point.kind, "둘 중 맞는 것은?"))
+                ask=ASK.get(point.kind, "둘 중 맞는 것은?"), why=point.why, point=meta)
     return quiz, loc.right
 
 

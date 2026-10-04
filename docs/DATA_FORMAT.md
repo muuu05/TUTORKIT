@@ -26,6 +26,7 @@
              "form": "출제 형태 [ {정답} / 오답 ]", "why": "근거",
              "tags": ["관계사"]}],                  // 선택: 어법 영역 (비우면 근거 문장으로 자동 추정)
  "variants": { ... },                           // 변형 문제용 작성 데이터 (아래)
+ "anim": { ... },                               // 지문 내용 애니메이션 스토리보드 (docs/VIDEO.md 4절)
  "rules_ignore": ["D106"],                      // 이 지문에서 끌 규칙
  "note": "규칙을 끈 사유 등 메모"
 }
@@ -72,6 +73,15 @@
  "arrange": [{"s": 6, "ko": ""}]         // ko를 비우면 그 문장의 해석을 우리말로
 }
 ```
+
+## 지문 내용 애니메이션 스토리보드 (`anim`)
+
+`tutorkit video anim`이 쓰는 그림 계획입니다. 설명문은 개념 그림(`kind: "concept"`, `panels`),
+일화·이야기는 이야기 연기(`kind: "story"`, `cast` + `shots`). 장면마다 문장 범위 `s`와 선택 질문 `ask`
+(`q` · `options` 2~5개 · `answer` · `why` · `kind` 예측|확인|추론 · `after`)를 적습니다.
+그림 속 글과 질문은 **지문 내용만으로** 쓰고, 이야기의 말풍선 `say`는 지문 속 대사 그대로입니다 (규칙 M711~M715).
+형식과 그림 종류는 [VIDEO.md 4절](VIDEO.md#4-지문-내용-애니메이션--스토리보드-anim),
+예시는 [01_forgetting.json](../examples/original/01_forgetting.json) · [02_first_speech.json](../examples/original/02_first_speech.json).
 
 ## 어법 영역 태그
 

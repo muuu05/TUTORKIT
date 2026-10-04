@@ -1,13 +1,17 @@
 {#- 설명 영상 한 편 = HTML 한 장. 장면은 모두 들어 있고, video.js의 seek(t)가 시각 t의 화면을 만든다.
-    data-t = 등장 시각(초), data-a = 움직임 종류 (video.js의 ANIM). 시각은 render.py가 타임라인에서 계산한다. -#}
+    data-t = 등장 시각(초), data-a = 움직임 종류 (video.js의 ANIM). 시각은 render.py가 타임라인에서 계산한다.
+    interactive = 누르는 수업 페이지 (player.js가 실시간으로 재생하고, 질문에서 학생의 답을 기다린다). -#}
+{% import 'video_anim.j2' as A with context %}
 <!doctype html>
-<html>
+<html lang="ko"{% if interactive %} class="pm"{% endif %}>
 <head>
 <meta charset="utf-8">
+{% if interactive %}<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">{% endif %}
 <title>{{ title }}</title>
 <style>{{ css }}</style>
 </head>
-<body>
+<body class="{{ 'is-player' if interactive else 'is-video' }}">
+{% if interactive %}<div class="player"><div class="viewport"><div class="scaler">{% endif %}
 <div class="frame">
 {% for sc in scenes %}
 <section class="scene k-{{ sc.kind }}" style="display:none">
@@ -51,10 +55,9 @@
       <div class="qline" {{ at(plus(q.t_show, 0.2), 'up') }}>{{ q.before }} <span class="opts">
         {%- for o in q.options -%}
         {% if not loop.first %}<span class="sl">/</span>{% endif -%}
-        <span class="opt" {{ at(q.t_answer, 'ok' if o.ok else 'strike') }}>{{ o.text }}
-          {%- if o.ok %}<span class="chk"><svg viewBox="0 0 24 24"><path d="M5 12.5 L10 17.5 L19 7"/></svg></span>
-          <span class="burst" {{ at(q.t_answer, 'burst') }}>{% for ang in burst %}<i data-ang="{{ ang }}" class="{{ loop.cycle('b1', 'b2') }}"></i>{% endfor %}</span>
-          {%- else %}<span class="x"></span>{% endif -%}
+        <span class="opt" data-q="{{ q.qi }}" data-opt="{{ loop.index0 }}" {{ at(q.t_answer, 'opt') }}>{{ o.text }}
+          <span class="chk">{{ A.check() }}</span><span class="x"></span>
+          <span class="burst" data-q="{{ q.qi }}" data-opt="{{ loop.index0 }}" {{ at(q.t_answer, 'burst') }}>{% for ang in burst %}<i data-ang="{{ ang }}" class="{{ loop.cycle('b1', 'b2') }}"></i>{% endfor %}</span>
         </span>
         {%- endfor -%}
       </span> {{ q.after }}</div>
@@ -69,10 +72,17 @@
       <div class="e-big" {{ at(sc.t_end, 'pop') }}>{{ sc.title }}</div>
       <div class="e-stamp" {{ at(plus(sc.t_end, 0.7), 'stamp') }}><span>CLEAR</span></div>
       {% if sc.sub %}<div class="e-sub" {{ at(plus(sc.t_end, 0.3), 'up') }}>{{ sc.sub }}</div>{% endif %}
+    {% elif sc.kind == 'concept' and sc.panel %}
+      {{ A.concept(sc) }}
+    {% elif sc.kind == 'shot' and sc.actors is defined %}
+      {{ A.shot(sc) }}
+    {% elif sc.kind == 'ask' and sc.ask %}
+      {{ A.ask_card(sc.ask, solo=True) }}
     {% endif %}
     </div>
-    {% if sc.kind == 'quiz' and sc.quiz %}
-    <div class="count" {{ at(sc.quiz.t_count, 'count') }}>
+    {% if sc.ask and sc.kind in ('concept', 'shot') %}{{ A.ask_card(sc.ask) }}{% endif %}
+    {% if sc.qi is not none %}
+    <div class="count" {{ at(sc.t_count, 'count') }}>
       <svg viewBox="0 0 170 170"><circle class="bg" cx="85" cy="85" r="70"/><circle class="ring" cx="85" cy="85" r="70"/></svg>
       <div class="num">3</div>
     </div>
@@ -95,7 +105,45 @@
 <div class="subtitle"><div class="bubble"></div></div>
 <div class="progress">{% for sc in scenes %}<div class="seg" style="flex-grow: {{ '%.3f'|format(sc.dur) }}"><div class="cur"></div></div>{% endfor %}</div>
 </div>
+{% if interactive %}
+</div></div>
+<div class="controls">
+  <button class="c-prev" type="button" aria-label="이전 장면"><svg viewBox="0 0 24 24"><path d="M6 5 V19 M19 5 L9 12 L19 19 Z"/></svg></button>
+  <button class="c-play" type="button" aria-label="재생/일시정지"><svg class="i-play" viewBox="0 0 24 24"><path d="M8 5 L19 12 L8 19 Z"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5 V19 M17 5 V19"/></svg></button>
+  <button class="c-next" type="button" aria-label="다음 장면"><svg viewBox="0 0 24 24"><path d="M18 5 V19 M5 5 L15 12 L5 19 Z"/></svg></button>
+  <div class="c-scene"></div>
+  <button class="c-mute" type="button" aria-label="소리 켜기/끄기"><svg class="i-snd" viewBox="0 0 24 24"><path d="M4 9 H8 L13 5 V19 L8 15 H4 Z M16 9 Q18 12 16 15 M18.5 7 Q22 12 18.5 17"/></svg><svg class="i-mut" viewBox="0 0 24 24"><path d="M4 9 H8 L13 5 V19 L8 15 H4 Z M16 9 L21 15 M21 9 L16 15"/></svg></button>
+</div>
+<div class="panel">
+  <div class="panel-fb"></div>
+  <div class="panel-sub"></div>
+  <div class="panel-ask"></div>
+</div>
+<div class="start-screen">
+  <div class="start-card">
+    <div class="start-label">{{ mode_label }}</div>
+    <div class="start-title">{{ title }}</div>
+    <button class="start-btn" type="button"><svg viewBox="0 0 24 24"><path d="M8 5 L19 12 L8 19 Z"/></svg>시작하기</button>
+    <div class="start-note">소리를 켜고 들어 주세요 · 질문이 나오면 답을 눌러야 다음으로 넘어가요</div>
+  </div>
+</div>
+<div class="result-screen" hidden>
+  <div class="result-card">
+    <div class="result-title">수업 끝!</div>
+    <div class="result-score"></div>
+    <ol class="result-list"></ol>
+    <div class="result-code-wrap">
+      <div class="result-code-label">선생님께 보낼 결과</div>
+      <div class="result-code"></div>
+      <button class="copy-btn" type="button">결과 복사하기</button>
+    </div>
+    <button class="again-btn" type="button">처음부터 다시 보기</button>
+  </div>
+</div>
+</div>
+{% endif %}
 <script>window.CUES = {{ cues|tojson }};</script>
 <script>{{ js }}</script>
+{% if interactive %}<script>{{ player_js }}</script>{% endif %}
 </body>
 </html>

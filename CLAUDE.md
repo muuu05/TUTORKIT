@@ -47,12 +47,17 @@ tutorkit은 김병무 선생님의 수능·내신 영어 과외 자료를 만드
 - `data/records/*.jsonl`은 학생이 고른 답만 담는다. 직접 고치지 말고, 잘못 기록했으면 선생님께 확인 후 그 줄만 지운다.
 - 리포트·제안은 판단 근거일 뿐이다. 다음 수업 구성은 선생님이 정한다 (★).
 
-## 설명 영상 (자세히: docs/VIDEO.md)
+## 설명 영상 · 수업 페이지 (자세히: docs/VIDEO.md)
 
 - 내레이션은 데이터(해석·근거·요지·학생 기록)에 있는 말만 — 대본 JSON에 새 설명을 지어 넣지 않는다.
-- 순서: `--stills`(정지 화면 시트)로 먼저 보여 드리고 ★ 대본·화면 확인 → 영상 렌더링.
-- 기출 원문이 들어간 영상은 공개 업로드용으로 만들지 않는다 (해당 학생에게만 전달).
-- 목소리 서비스의 API 키는 환경 변수로만 — 저장소·대본·채팅에 남기지 않는다.
+- 순서: `--stills`(정지 화면 시트)로 먼저 보여 드리고 ★ 대본·화면 확인 → 영상 렌더링 · 수업 페이지.
+- 기출 원문이 들어간 영상·수업 페이지는 공개 업로드·공개 링크용으로 만들지 않는다 (해당 학생에게만 전달).
+- 목소리 서비스의 API 키는 환경 변수로만 — 저장소·대본·채팅에 남기지 않는다. (Supertonic은 키가 필요 없는 로컬 모델)
+- 스토리보드(`anim`)는 **지문 내용만으로** 쓴다: 그림 속 글은 지문의 주장·대상·관계를 짧게(M715), 이야기 말풍선은
+  지문 속 대사 그대로(M714), 질문의 `why`는 근거 문장 번호를 들어서(M713). 쓴 뒤 ★ 선생님 확인.
+  설명문 → 개념 그림(contrast·chain·process·compare·claim·example), 일화·심경 변화 → 이야기 연기(cast·shots).
+- 수업에 쓰는 수업 페이지만 `--play --bank`로 저장한다. 학생이 보낸 결과 줄은 `tutorkit record 별칭 "결과 줄"`.
+- 합성 목소리가 숫자·기호를 어색하게 읽으면 대본 비트의 `spoken`을 고친다 (화면 글 `say`는 그대로).
 
 ## 명령
 
@@ -66,9 +71,12 @@ tutorkit migrate DATA --write                     # v1 JSON → v2
 tutorkit record 별칭 세트ID "③① 2/3"              # 학생 답 기록 → 채점
 tutorkit report 별칭 --pdf out/리포트.pdf --pool examples/naesin
 tutorkit recommend 별칭 --pool examples/naesin
-tutorkit video passage DATA -o out [--stills | --preview | --script-only] [--voice recorded:폴더]
-tutorkit video review 별칭 --pool examples/naesin -o out [--since 날짜 --max 5]
-tutorkit video render out/이름_script.json -o out
+tutorkit video passage DATA -o out [--stills | --preview | --script-only] [--voice recorded:폴더] [--play --bank]
+tutorkit video review 별칭 --pool examples/naesin -o out [--since 날짜 --max 5] [--play --bank]
+tutorkit video anim DATA -o out [--stills] [--bank --date 날짜] [--video]     # 기본: 누르는 수업 페이지
+tutorkit video voice out/이름_script.json --voice supertonic:M4                # 합성 목소리만 먼저
+tutorkit video render out/이름_script.json -o out [--voice supertonic:M4] [--play]
+tutorkit record 별칭 "세트ID ②①③"                 # 수업 페이지의 결과 줄 그대로
 tutorkit bank list | stats | rebuild
 tutorkit rules | types | schema | doctor
 ```

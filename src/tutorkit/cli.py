@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 import typer
@@ -249,14 +250,23 @@ def bank_rebuild(data: Path = DATA_OPT):
 
 @app.command()
 def record(student: str = typer.Argument(..., help="학생 별칭 (실명 대신 별칭 권장)"),
-           set_ref: str = typer.Argument(..., help="세트 ID (bank list) 또는 이름_questions.json 경로"),
-           responses: str = typer.Argument(..., help='학생 답: "③①④ 2/3 ⑤" (서술형은 점수/만점을 띄어서, 무응답 -)'),
+           set_ref: str = typer.Argument(..., help="세트 ID (bank list) 또는 이름_questions.json 경로 "
+                                                   "— 수업 페이지의 결과 줄을 통째로 넣어도 됨"),
+           responses: str = typer.Argument("", help='학생 답: "③①④ 2/3 ⑤" (서술형은 점수/만점을 띄어서, 무응답 -)'),
            data: Path = DATA_OPT,
            date: str = typer.Option("", help="푼 날짜 YYYY-MM-DD (기본: 오늘)")):
-    """학생 답을 기록하고 바로 채점한다."""
+    """학생 답을 기록하고 바로 채점한다.
+
+    수업 페이지의 결과 줄은 그대로 붙여 넣으면 된다: tutorkit record 민지 "2026-10-06_01_forgetting_s1 ②①③①"
+    """
     from . import bank as B
     from .variants.model import CIRCLED, QuestionSet
 
+    if not responses.strip():
+        set_ref, _, responses = set_ref.strip().partition(" ")
+        if not responses.strip():
+            raise _bank_error(B.BankError("학생 답이 없음 — 세트 ID 뒤에 답을 쓰거나, "
+                                          "결과 줄을 통째로 따옴표로 감싸 주세요"))
     try:
         if set_ref.endswith(".json") and Path(set_ref).exists():
             qset = QuestionSet.model_validate_json(Path(set_ref).read_text(encoding="utf-8"))
@@ -325,64 +335,141 @@ def recommend(student: str = typer.Argument(...),
 
 
 # ---------------------------------------------------------------------------
-# 설명 영상
+# 설명 영상 · 수업 페이지
 # ---------------------------------------------------------------------------
 video_app = typer.Typer(no_args_is_help=True, rich_markup_mode=None,
-                        help="설명 영상 — 지문 해설 · 학생 보충 (16:9 mp4 + 자막 · 효과음, 목소리는 선택)")
+                        help="설명 영상 · 수업 페이지 — 지문 해설 · 학생 보충 · 지문 내용 애니메이션 "
+                             "(16:9 mp4 또는 누르는 수업 페이지)")
 app.add_typer(video_app, name="video")
 
 V_OUT = typer.Option(Path("out"), "-o", "--out", help="출력 폴더")
 V_NAME = typer.Option("", "--name", help="파일 이름 (기본: 지문 파일 이름 / 별칭_보충_날짜)")
-V_VOICE = typer.Option("silent", "--voice", help="silent (자막+효과음) | recorded:녹음폴더")
+V_VOICE = typer.Option("silent", "--voice", help="silent (자막+효과음) | recorded:녹음폴더 | supertonic:M4")
 V_FPS = typer.Option(30.0, "--fps", help="초당 프레임")
 V_PREVIEW = typer.Option(False, "--preview", help="빠른 미리보기 영상 (960×540, 15fps)")
 V_STILLS = typer.Option(False, "--stills", help="영상 대신 비트마다 정지 화면 + 미리보기 시트 (몇 초면 끝)")
 V_SCRIPT = typer.Option(False, "--script-only", help="대본 JSON과 녹음 대본만 (브라우저 없이)")
 V_WORKERS = typer.Option(1, "--workers", help="동시에 찍을 브라우저 탭 수 (코어가 많으면 2~4)")
 V_IGNORE = typer.Option("", "--ignore", help="끌 규칙 ID, 쉼표로 (예: M702)")
+V_PLAY = typer.Option(False, "--play/--video", help="누르는 수업 페이지(HTML) / mp4 영상 (기본)")
+V_BANK = typer.Option(False, "--bank", help="수업 페이지의 질문을 문항 은행에 저장 (결과 줄에 세트 ID가 들어감)")
+V_DATA = typer.Option(Path("data"), "--data", help="문항 은행·학생 기록 폴더")
+V_DATE = typer.Option("", "--date", help="수업 날짜 YYYY-MM-DD (기본: 오늘) — 세트 ID에 들어감")
+
+
+@dataclass
+class VOpts:
+    """영상 명령의 공통 옵션."""
+
+    out: Path
+    voice: str = "silent"
+    fps: float = 30.0
+    preview: bool = False
+    stills: bool = False
+    script_only: bool = False
+    workers: int = 1
+    ignore: str = ""
+    play: bool = False
+    bank: bool = False
+    data: Path = Path("data")
+    date: str = ""
+    seed: int = 1
 
 
 def _mmss(sec: float) -> str:
     return f"{int(sec // 60)}분 {int(round(sec % 60)):02d}초"
 
 
-def _video_out(script, out: Path, name: str, voice: str, fps: float, preview: bool, stills: bool,
-               script_only: bool, workers: int, ignore: str) -> int:
-    """대본 → (규칙) → 정지 화면 또는 mp4 + 자막. 종료 코드를 돌려준다."""
+def _browser_problem(e: Exception) -> str | None:
+    """Playwright·Chromium이 없어서 난 오류면 안내 문구, 아니면 None."""
+    if isinstance(e, ImportError):
+        return f"영상 부품이 없습니다 ({e}) — pip install -e \".[video]\" 후 python -m playwright install chromium"
+    if "Executable doesn't exist" in str(e) or "playwright install" in str(e):
+        return "Chromium이 없습니다 — python -m playwright install chromium"
+    return None
+
+
+def _video_out(script, name: str, o: VOpts) -> int:
+    """대본 → (규칙) → 정지 화면 · mp4 + 자막 · 누르는 수업 페이지. 종료 코드를 돌려준다."""
     from .rules.video import VideoCheck
-    from .video.timeline import build, srt
+    from .video.timeline import build
     from .video.voice import make_voice, recording_guide
 
+    out = o.out
     out.mkdir(parents=True, exist_ok=True)
     script_path = out / f"{name}_script.json"
     script_path.write_text(script.model_dump_json(by_alias=True, indent=1), encoding="utf-8")
     guide_path = out / f"{name}_녹음대본.txt"
     guide_path.write_text(recording_guide(script), encoding="utf-8")
     try:
-        v = make_voice(voice)
+        v = make_voice(o.voice, folder=out / f"{name}_목소리")
         tl = build(script, v)
-    except (ValueError, RuntimeError) as e:
+    except (ValueError, RuntimeError, OSError) as e:
         _echo(f"✗ 목소리: {e}")
         return 2
-    ctx = _ctx("personal", None, ignore)
+    ctx = _ctx("personal", None, o.ignore)
     rep = Report(run(Scope.VIDEO, VideoCheck(script, tl, None, v.name), ctx, where=name))
     kind = f"목소리 {tl.voiced}비트" if tl.voiced else "자막 + 효과음"
     _echo(f"{name}: 장면 {len(script.scenes)}개 · {_mmss(tl.total)} · {kind}")
     _echo(f"  대본 → {script_path}  (★ 내레이션 확인 · 고친 뒤 `tutorkit video render`)")
     _echo(f"  녹음 대본 → {guide_path}")
+    _voice_report(v)
     if rep.violations:
         _echo(rep.format("  대본 검사"))
     if not rep.ok:
         _echo("  오류가 있어 영상을 만들지 않았습니다.")
         return 1
-    if script_only:
+    qset = None
+    if o.play:
+        from .video.lesson import script_questions
+
+        qset = script_questions(script, name, o.seed)
+        if qset.questions:
+            qpath = out / f"{name}_questions.json"
+            qpath.write_text(qset.model_dump_json(by_alias=True, indent=1), encoding="utf-8")
+            _echo(f"  질문 {len(qset.questions)}개 → {qpath}")
+    if o.script_only:
         return 0
     try:
-        from .video.render import Renderer
-    except ImportError as e:
-        _echo(f"✗ 영상 부품이 없습니다 ({e}) — pip install -e \".[video]\" 후 python -m playwright install chromium")
-        return 2
-    with Renderer(script, v, fps=15 if preview and fps == 30 else fps, preview=preview) as r:
+        code = _render(script, name, o, v, ctx)
+    except Exception as e:  # noqa: BLE001 — 브라우저가 없으면 안내만
+        msg = _browser_problem(e)
+        if msg is None:
+            raise
+        if not o.play or o.stills:
+            _echo(f"✗ {msg}")
+            return 2
+        _echo(f"  (화면 넘침 검사 건너뜀: {msg})")
+        code = 0
+    if code or not o.play or o.stills:
+        return code
+    return _play_page(script, name, o, tl, qset)
+
+
+def _voice_report(v) -> None:
+    """합성 목소리: 새로 만든 수 · 들어 볼 비트 (너무 느리거나 빠름 · 뺀 글자)."""
+    if getattr(v, "name", "") != "supertonic":
+        return
+    _echo(f"  목소리 {v.settings['style']}: 새로 만듦 {v.made}개 · 전체 {len(v.clips)}개 → {v.folder}")
+    for stem, c in v.flagged():
+        why = []
+        if c.get("flag"):
+            why.append(f"{c['flag']} {c['rate']}음절/초")
+        if c.get("dropped"):
+            why.append(f"뺀 글자 {' '.join(c['dropped'])}")
+        _echo(f"    ! {stem} ({', '.join(why)}) {c['text'][:40]}")
+    if v.flagged():
+        _echo("    → 들어 보고 어색하면 대본 JSON의 그 비트에 \"spoken\": \"읽을 글\"을 적고 다시 만드세요")
+
+
+def _render(script, name: str, o: VOpts, v, ctx) -> int:
+    """브라우저로 화면 검사 → 정지 화면 또는 mp4 (수업 페이지는 검사만)."""
+    from .rules.video import VideoCheck
+    from .video.render import Renderer
+    from .video.timeline import srt
+
+    fps = 15 if o.preview and o.fps == 30 else o.fps
+    with Renderer(script, v, fps=fps, preview=o.preview) as r:
         probe = r.probe()
         vs = run(Scope.VIDEO_RENDER, VideoCheck(script, r.timeline, probe, v.name), ctx, where=name)
         shrunk = [f"{s['scene'] + 1}({round(s['k'] * 100)}%)" for s in probe.scenes if s["k"] < 1]
@@ -391,22 +478,75 @@ def _video_out(script, out: Path, name: str, voice: str, fps: float, preview: bo
         if vs:
             _echo(Report(vs).format("  화면 검사"))
         if any(x.severity.value == "error" for x in vs):
-            _echo("  화면이 넘쳐 영상을 만들지 않았습니다 — --stills로 확인하세요.")
+            _echo("  화면이 넘쳐 만들지 않았습니다 — --stills로 확인하세요.")
             return 1
-        if stills:
-            paths = r.stills(out / f"{name}_장면")
+        if o.stills:
+            paths = r.stills(o.out / f"{name}_장면")
             _echo(f"  정지 화면 {len(paths) - 1}장 + 미리보기 시트 → {paths[-1]}")
+            return 0
+        if o.play:
             return 0
 
         def progress(done: int, total: int, captured: int) -> None:
             _echo(f"  ▸ {round(done / total * 100):3d}%  프레임 {done}/{total} (새로 찍음 {captured})")
 
-        res = r.video(out / f"{name}{'_미리보기' if preview else ''}.mp4", workers=workers, progress=progress)
-        srt_path = out / f"{name}.srt"
+        res = r.video(o.out / f"{name}{'_미리보기' if o.preview else ''}.mp4", workers=o.workers, progress=progress)
+        srt_path = o.out / f"{name}.srt"
         srt_path.write_text(srt(r.timeline), encoding="utf-8")
     _echo(f"  영상 → {res.path} ({_mmss(res.seconds)}, {res.size[0]}×{res.size[1]})")
     _echo(f"  자막 → {srt_path}")
     return 0
+
+
+def _play_page(script, name: str, o: VOpts, tl, qset) -> int:
+    """누르는 수업 페이지 (HTML 한 장) — 질문에서 학생의 답을 기다리고, 끝에 결과 줄을 보여 준다."""
+    from .video.render import build_html, voice_data_uri
+
+    meta: dict = {"lesson": name}
+    set_id = ""
+    if o.bank and qset is not None and qset.questions:
+        from . import bank as B
+
+        set_id, path, created = B.save_set(qset, o.data, o.date or None)
+        meta["set_id"] = set_id
+        _echo(f"  문항 은행 {'저장' if created else '이미 있음'}: {set_id} → {path}")
+    if tl.voiced:
+        try:
+            meta["voice"] = voice_data_uri(tl)
+        except RuntimeError as e:
+            _echo(f"  ! 목소리를 페이지에 넣지 못했습니다 ({e}) — 자막 + 효과음으로 만듭니다")
+    page = o.out / f"{name}_수업.html"
+    page.write_text(build_html(script, tl, o.fps, interactive=True, meta=meta), encoding="utf-8")
+    kb = page.stat().st_size / 1024
+    _echo(f"  수업 페이지 → {page} ({kb:,.0f} KB) — 학생 휴대폰·PC 브라우저에서 열기")
+    if qset is not None and qset.questions:
+        if set_id:
+            _echo(f'  기록: 학생이 보낸 결과 줄 그대로 → tutorkit record 별칭 "{set_id} ②①…"')
+        else:
+            _echo(f'  기록: tutorkit record 별칭 {o.out / (name + "_questions.json")} "②①…"  '
+                  "(--bank로 만들면 결과 줄에 세트 ID가 들어감)")
+    return 0
+
+
+def _vopts(out: Path, voice: str, fps: float, preview: bool, stills: bool, script_only: bool, workers: int,
+           ignore: str, play: bool = False, bank: bool = False, data: Path = Path("data"), date: str = "",
+           seed: int = 1) -> VOpts:
+    if bank and not play:
+        raise typer.BadParameter("--bank는 수업 페이지(--play)에서만 씁니다 — 영상의 퀴즈는 학생이 답을 보낼 수 없어요")
+    return VOpts(out, voice, fps, preview, stills, script_only, workers, ignore, play, bank, data, date, seed)
+
+
+def _passages_for_video(data: list[str], ignore: str) -> list[Loaded]:
+    loaded = _load(data)
+    rep = check_data(loaded, _ctx("personal", None, ignore))
+    if not rep.ok:
+        _echo(rep.format(f"데이터 검사 ({len(loaded)}지문)"))
+        raise typer.Exit(1)
+    return loaded
+
+
+def _each_name(name: str, loaded: list[Loaded], i: int) -> str:
+    return (name if len(loaded) == 1 else f"{name}_{i + 1:02d}") if name else loaded[i].path.stem
 
 
 @video_app.command("passage")
@@ -414,21 +554,40 @@ def video_passage(data: list[str] = typer.Argument(..., help="지문 파일·폴
                   out: Path = V_OUT, name: str = V_NAME,
                   quizzes: int = typer.Option(2, help="확인 퀴즈 수"),
                   seed: int = typer.Option(1, help="퀴즈 고르기·선택지 순서"),
+                  play: bool = V_PLAY, bank: bool = V_BANK, data_dir: Path = V_DATA, date: str = V_DATE,
                   voice: str = V_VOICE, fps: float = V_FPS, preview: bool = V_PREVIEW, stills: bool = V_STILLS,
                   script_only: bool = V_SCRIPT, workers: int = V_WORKERS, ignore: str = V_IGNORE):
     """지문 전체 해설 — 흐름 → 문장별 해석·형광펜·포인트 카드 → 확인 퀴즈 → 정리."""
     from .video.script import passage_script
 
-    loaded = _load(data)
-    rep = check_data(loaded, _ctx("personal", None, ignore))
-    if not rep.ok:
-        _echo(rep.format(f"데이터 검사 ({len(loaded)}지문)"))
-        raise typer.Exit(1)
+    o = _vopts(out, voice, fps, preview, stills, script_only, workers, ignore, play, bank, data_dir, date, seed)
+    loaded = _passages_for_video(data, ignore)
+    codes = [_video_out(passage_script(L.passage, quizzes, seed), _each_name(name, loaded, i), o)
+             for i, L in enumerate(loaded)]
+    raise typer.Exit(max(codes))
+
+
+@video_app.command("anim")
+def video_anim(data: list[str] = typer.Argument(..., help="스토리보드(anim)가 있는 지문 파일·폴더·glob"),
+               out: Path = V_OUT, name: str = V_NAME,
+               play: bool = typer.Option(True, "--play/--video", help="누르는 수업 페이지(기본) / mp4 영상"),
+               bank: bool = V_BANK, data_dir: Path = V_DATA, date: str = V_DATE,
+               voice: str = V_VOICE, fps: float = V_FPS, preview: bool = V_PREVIEW, stills: bool = V_STILLS,
+               script_only: bool = V_SCRIPT, workers: int = V_WORKERS, ignore: str = V_IGNORE):
+    """지문 내용 애니메이션 — 개념 그림(설명문) · 이야기 연기(일화) + 예측·확인 질문. 기본은 누르는 수업 페이지."""
+    from .video.anim import anim_script
+
+    o = _vopts(out, voice, fps, preview, stills, script_only, workers, ignore, play, bank, data_dir, date)
+    loaded = _passages_for_video(data, ignore)
     codes = []
     for i, L in enumerate(loaded):
-        nm = (name if len(loaded) == 1 else f"{name}_{i + 1:02d}") if name else L.path.stem
-        codes.append(_video_out(passage_script(L.passage, quizzes, seed), out, nm, voice, fps, preview, stills,
-                                script_only, workers, ignore))
+        try:
+            script = anim_script(L.passage)
+        except ValueError as e:
+            _echo(f"✗ {e}")
+            codes.append(1)
+            continue
+        codes.append(_video_out(script, _each_name(name, loaded, i), o))
     raise typer.Exit(max(codes))
 
 
@@ -440,13 +599,15 @@ def video_review(student: str = typer.Argument(..., help="학생 별칭"),
                  max_points: int = typer.Option(5, "--max", help="다룰 포인트 수 (최근 것부터)"),
                  seed: int = typer.Option(1, help="선택지 순서"),
                  out: Path = V_OUT, name: str = V_NAME,
+                 play: bool = V_PLAY, bank: bool = V_BANK, date: str = V_DATE,
                  voice: str = V_VOICE, fps: float = V_FPS, preview: bool = V_PREVIEW, stills: bool = V_STILLS,
                  script_only: bool = V_SCRIPT, workers: int = V_WORKERS, ignore: str = V_IGNORE):
-    """학생 보충 설명 — 기록에서 놓친 포인트만: 문장 → 형광펜 → 퀴즈(3·2·1) → 정답과 근거 → 체크리스트."""
+    """학생 보충 설명 — 기록에서 놓친 포인트만: 문장 → 형광펜 → 퀴즈 → 정답과 근거 → 체크리스트."""
     from . import bank as B
     from . import report as R
     from .video.script import review_script
 
+    o = _vopts(out, voice, fps, preview, stills, script_only, workers, ignore, play, bank, data, date, seed)
     con = B.open_index(data)
     rep = R.build_report(con, B.safe_student(student), since or None)
     if not rep.misses:
@@ -458,18 +619,19 @@ def video_review(student: str = typer.Argument(..., help="학생 별칭"),
         _echo(f"  ! 지문 데이터가 없는 출처: {', '.join(missing)} — 그 포인트는 근거만 보여 줍니다 (--pool 확인)")
     script = review_script(student, rep.misses, pool_map, max_points, seed)
     nm = name or f"{student}_보충_{rep.misses[0].date}"
-    raise typer.Exit(_video_out(script, out, nm, voice, fps, preview, stills, script_only, workers, ignore))
+    raise typer.Exit(_video_out(script, nm, o))
 
 
-@video_app.command("render")
-def video_render(script_file: Path = typer.Argument(..., help="video passage/review가 만든 이름_script.json"),
-                 out: Path = V_OUT, name: str = V_NAME,
-                 voice: str = V_VOICE, fps: float = V_FPS, preview: bool = V_PREVIEW, stills: bool = V_STILLS,
-                 workers: int = V_WORKERS, ignore: str = V_IGNORE):
-    """(고친) 대본 JSON으로 영상 만들기 — 내레이션을 다듬었거나 녹음을 붙일 때."""
+@video_app.command("voice")
+def video_voice(script_file: Path = typer.Argument(..., help="video passage/review/anim이 만든 이름_script.json"),
+                out: Path = V_OUT, name: str = V_NAME,
+                voice: str = typer.Option("supertonic:M4", "--voice", help="supertonic:목소리 (M1~M5 · F1~F5)")):
+    """합성 목소리만 미리 만들기 — 비트마다 음성 파일(이름_목소리/03-02.wav)과 목록(manifest.json)."""
     from pydantic import ValidationError
 
     from .video.model import Script
+    from .video.timeline import build
+    from .video.voice import make_voice
 
     try:
         script = Script.model_validate_json(script_file.read_text(encoding="utf-8"))
@@ -477,7 +639,36 @@ def video_render(script_file: Path = typer.Argument(..., help="video passage/rev
         _echo(f"✗ 대본을 읽지 못했습니다: {e}")
         raise typer.Exit(2) from e
     nm = name or script_file.stem.removesuffix("_script")
-    raise typer.Exit(_video_out(script, out, nm, voice, fps, preview, stills, False, workers, ignore))
+    try:
+        v = make_voice(voice, folder=out / f"{nm}_목소리")
+        tl = build(script, v)
+    except (ValueError, RuntimeError, OSError) as e:
+        _echo(f"✗ 목소리: {e}")
+        raise typer.Exit(2) from e
+    _echo(f"{nm}: 목소리 {tl.voiced}비트 · {_mmss(tl.total)}")
+    _voice_report(v)
+    _echo(f"  다음: tutorkit video render {script_file} --voice {voice} [--play]")
+
+
+@video_app.command("render")
+def video_render(script_file: Path = typer.Argument(..., help="video passage/review/anim이 만든 이름_script.json"),
+                 out: Path = V_OUT, name: str = V_NAME,
+                 play: bool = V_PLAY, bank: bool = V_BANK, data_dir: Path = V_DATA, date: str = V_DATE,
+                 voice: str = V_VOICE, fps: float = V_FPS, preview: bool = V_PREVIEW, stills: bool = V_STILLS,
+                 workers: int = V_WORKERS, ignore: str = V_IGNORE):
+    """(고친) 대본 JSON으로 영상·수업 페이지 만들기 — 내레이션을 다듬었거나 녹음을 붙일 때."""
+    from pydantic import ValidationError
+
+    from .video.model import Script
+
+    o = _vopts(out, voice, fps, preview, stills, False, workers, ignore, play, bank, data_dir, date)
+    try:
+        script = Script.model_validate_json(script_file.read_text(encoding="utf-8"))
+    except (OSError, ValidationError) as e:
+        _echo(f"✗ 대본을 읽지 못했습니다: {e}")
+        raise typer.Exit(2) from e
+    nm = name or script_file.stem.removesuffix("_script")
+    raise typer.Exit(_video_out(script, nm, o))
 
 
 @app.command()
@@ -601,7 +792,8 @@ def doctor():
             note = " (내 계정에만 설치됨 — PDF에서 안 보이면 '모든 사용자용으로 설치')"
         _echo(f"  {'✓' if good else '✗'} 글꼴 {fam}{note}")
     _echo("영상 (video) — PDF 엔진이 없어도 됨:")
-    for label, check in (("numpy", _has_numpy), ("ffmpeg", _has_ffmpeg), ("Playwright + Chromium", _has_chromium)):
+    for label, check in (("numpy", _has_numpy), ("ffmpeg", _has_ffmpeg), ("Playwright + Chromium", _has_chromium),
+                         ("목소리 Supertonic (선택: --voice supertonic:M4)", _has_supertonic)):
         good, note = check()
         _echo(f"  {'✓' if good else '·'} {label}{' — ' + note if note else ''}")
     _echo("check · record · report(글) · recommend · bank는 위 부품 없이도 됩니다.")
@@ -643,6 +835,28 @@ def _font_dirs() -> list[tuple[str, Path]]:
                 ("user", Path.home() / "Library" / "Fonts")]
     return [("system", Path("/usr/share/fonts")), ("system", Path("/usr/local/share/fonts")),
             ("user", Path.home() / ".local" / "share" / "fonts")]
+
+
+def _has_supertonic() -> tuple[bool, str]:
+    import importlib.util
+
+    if importlib.util.find_spec("supertonic") is None:
+        return False, "pip install supertonic (처음 목소리를 만들 때 모델을 내려받음)"
+    from importlib.metadata import version
+
+    note = version("supertonic")
+    try:
+        import brotli
+
+        bv = getattr(brotli, "__version__", "")
+        if bv:
+            from .video.supertonic import _version
+
+            if _version(bv) < (1, 2, 0):
+                note += f" · brotli {bv}는 자동으로 피해 감"
+    except ImportError:
+        pass
+    return True, note
 
 
 def _has_numpy() -> tuple[bool, str]:
