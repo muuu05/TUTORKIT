@@ -34,6 +34,28 @@
 </table></div>
 {% else %}<p class="note">아직 이 과제를 받은 학생이 없어요. 아래에서 학생을 더해 주세요.</p>{% endif %}
 
+{% set NK = {'new': '새 과제', 'due': '마감 전날', 'manual': '직접 보냄'} %}
+{% set on_count = rows|selectattr('assigned')|map(attribute='sid')|select('in', devices)|list|length %}
+<h2>알림 <span class="muted small">알림을 켠 학생 {{ on_count }}/{{ sum.assigned }}명</span></h2>
+<div class="card">
+  {% if not push_ready %}
+  <p class="small muted" style="margin:0">이 서버는 알림을 보낼 수 없어요 (docs/WEB.md의 알림 절).</p>
+  {% else %}
+  {% if sent %}<p class="note" style="margin-top:0">알림을 보냈어요 — {{ sent }}명 (알림을 켠 기기로)</p>{% endif %}
+  {% if push_error %}<p class="alert small" style="margin-top:0" role="alert">{{ push_error }}</p>{% endif %}
+  <div class="small">알림을 켠 학생:
+    {% for r in rows if r.assigned and devices.get(r.sid) %}{{ r.alias }}{{ ', ' if not loop.last }}{% else %}<span class="muted">아직 없어요 — 학생이 '내 과제' 화면에서 [알림 켜기]를 누르면 돼요</span>{% endfor %}</div>
+  <form method="post" action="{{ url_for('teacher.assignment_remind', aid=a.id) }}" style="margin-top:10px"
+        data-confirm="아직 끝내지 않은 학생에게 알림을 보낼까요?">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <button class="btn small" type="submit" {{ 'disabled' if not a.active or not on_count }}>안 한 학생에게 알림 보내기</button>
+  </form>
+  <p class="muted small" style="margin:8px 0 0">새 과제 알림은 과제를 올릴 때, 마감 알림은 마감 전날 저녁 7시 뒤에 아직 안 한 학생에게 자동으로 가요.</p>
+  {% if notices %}<div class="small" style="margin-top:8px"><b>보낸 알림</b>
+    {% for n in notices %}{{ n.sent_at|kst }} {{ NK[n.kind] }} {{ n.students }}명{{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}
+  {% endif %}
+</div>
+
 <h2>문항별 <span class="muted small">끝낸 학생의 첫 답 기준</span></h2>
 <div class="tbl-wrap"><table class="tbl">
 <tr><th>번호</th><th>유형</th><th class="num">정답률</th><th>선택 분포 (정답 노랑)</th><th>발문</th></tr>

@@ -2,18 +2,24 @@
 
     tutorkit web init --data webdata      # 처음 한 번: 저장소 · 비밀 · 선생님 키(한 번만 보여 줌)
     tutorkit web serve --data webdata     # 내 컴퓨터에서 시험 (http://127.0.0.1:8000)
-    배포: wsgi.py (PythonAnywhere) 또는 Dockerfile (Fly.io) — docs/WEB.md
+    배포: Dockerfile + fly.toml (Fly.io) 또는 wsgi.py (PythonAnywhere) — docs/WEB.md
 
 화면
-    /            학생: 코드 입력 → 내 과제 목록
+    /            학생: 코드 입력 → 내 과제 목록 (홈 화면에 추가하면 앱처럼 · 알림 켜기)
     /a/<과제>     학생: 수업 페이지 · 숙제 (코드를 넣은 기기에서만)
-    /t           선생님: 과제별로 누가 했는지 · 점수 · 다시 본 횟수 · 문항별 정답률, 학생 관리, 내보내기
+    /t           선생님: 과제별로 누가 했는지 · 점수 · 다시 본 횟수 · 문항별 정답률, 학생 관리, 학습 분석 DB
     /api/t/…     명령줄용 (tutorkit web assign · status · sync) — 선생님 키로
+
+저장소 폴더 (TUTORKIT_WEB_DATA)
+    tutorkit.db    운영 DB — 학생(별칭 · 코드 해시) · 과제 · 시도 · 알림 주소
+    analytics.db   학습 분석 DB — 별칭 없이 학생 ID로 모은 행동 기록 (analytics.py)
+    secret.key     세션 서명 비밀 · vapid.pem 알림 서명 열쇠 — 둘 다 이 폴더에만 (채팅 · 저장소에 남기지 않음)
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import os
 import secrets
 from pathlib import Path
@@ -22,14 +28,27 @@ from . import db
 from .security import hash_key, new_teacher_key
 
 SECRET_FILE = "secret.key"
+VAPID_FILE = "vapid.pem"
+log = logging.getLogger("tutorkit.web")
 
 
 def data_dir(data: str | Path | None = None) -> Path:
     return Path(data or os.environ.get("TUTORKIT_WEB_DATA") or "webdata").expanduser()
 
 
+def _push_module():
+    try:
+        from . import webpush
+    except ImportError:                                  # cryptography가 없는 서버 — 알림만 꺼진다
+        return None
+    return webpush
+
+
 def prepare(data: str | Path | None = None) -> Path:
-    """저장소 준비 (데이터베이스 · 비밀 · 코드 소금). 선생님 키는 만들지 않는다 — 여러 번 불러도 안전."""
+    """저장소 준비 — 운영 DB · 학습 분석 DB · 비밀 · 코드 소금 · 알림 열쇠, 이전 판 옮기기.
+
+    선생님 키는 만들지 않는다. 여러 번 불러도 안전하다 (서버를 켤 때마다 부른다).
+    """
     d = data_dir(data)
     d.mkdir(parents=True, exist_ok=True)
     secret = d / SECRET_FILE
@@ -39,13 +58,23 @@ def prepare(data: str | Path | None = None) -> Path:
             os.chmod(secret, 0o600)
         except OSError:
             pass
-    con = db.connect(d / db.DB_NAME)
+    db.init_analytics(d / db.ANALYTICS_NAME)
+    con = db.connect(d / db.DB_NAME, d / db.ANALYTICS_NAME)
     try:
         db.init(con)
         if not db.get_meta(con, "code_pepper"):
             db.set_meta(con, "code_pepper", secrets.token_hex(32))
+        from . import analytics
+
+        moved = analytics.migrate_old_events(con)           # 2.0.0.dev4 → 운영 DB 안의 events를 학습 분석 DB로
+        if moved:
+            log.info("행동 기록 %d개를 학습 분석 DB로 옮김", moved)
+        analytics.backfill(con)
     finally:
         con.close()
+    wp = _push_module()
+    if wp is not None:
+        wp.load_key(d / VAPID_FILE)
     return d
 
 
@@ -89,18 +118,26 @@ def create_app(data: str | Path | None = None, dev: bool = False, testing: bool 
 
     from ..render import TEMPLATES, rich
     from ..render.variants import stem
-    from . import student, teacher
+    from . import pwa, student, teacher
 
     d = data_dir(data)
-    if not (d / db.DB_NAME).exists() or not (d / SECRET_FILE).exists():
+    if not store_exists(d):
         raise RuntimeError(f"서버 저장소가 없습니다 ({d}) — 먼저 `tutorkit web init --data {d}`")
+    prepare(d)                                             # 새 판으로 올린 뒤 처음 켤 때 표 · 옮기기
     app = Flask("tutorkit.web", template_folder=str(TEMPLATES), static_folder=str(TEMPLATES / "web" / "static"),
                 static_url_path="/static")
     app.config.update(
         SECRET_KEY=(d / SECRET_FILE).read_text(encoding="utf-8").strip(), DATA=str(d), DB=str(d / db.DB_NAME),
+        ANALYTICS=str(d / db.ANALYTICS_NAME), VAPID_KEY=str(d / VAPID_FILE),
         SESSION_COOKIE_NAME="tk", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=not dev, PERMANENT_SESSION_LIFETIME=dt.timedelta(days=180),
-        MAX_CONTENT_LENGTH=25 * 1024 * 1024, TESTING=testing, TEMPLATES_AUTO_RELOAD=dev, JSON_AS_ASCII=False)
+        MAX_CONTENT_LENGTH=25 * 1024 * 1024, TESTING=testing, TEMPLATES_AUTO_RELOAD=dev, JSON_AS_ASCII=False,
+        APP_NAME=os.environ.get("TUTORKIT_APP_NAME", "").strip() or "tutorkit",
+        PUSH_SUBJECT=os.environ.get("TUTORKIT_WEB_URL", "").strip().rstrip("/") or None,
+        PUSH_INLINE=testing, PUSH_ALLOW_ANY=False)
+    wp = _push_module()
+    app.config["PUSH_READY"] = wp is not None and (d / VAPID_FILE).exists()
+    app.config["VAPID_PUBLIC"] = wp.public_key(wp.load_key(d / VAPID_FILE)) if app.config["PUSH_READY"] else ""
     proxies = int(os.environ.get("TUTORKIT_WEB_PROXIES", "0" if dev or testing else "1"))
     if proxies:
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxies, x_proto=proxies, x_host=proxies)
@@ -109,7 +146,7 @@ def create_app(data: str | Path | None = None, dev: bool = False, testing: bool 
     env.autoescape = True                      # .html.j2도 반드시 자동 이스케이프
     env.trim_blocks = env.lstrip_blocks = True
     env.filters.update(rich=rich, stem=stem, kst=db.kst_short)
-    env.globals.update(circled=("①", "②", "③", "④", "⑤"))
+    env.globals.update(circled=("①", "②", "③", "④", "⑤"), app_name=app.config["APP_NAME"])
     env.tests["hangul"] = lambda s: any("가" <= ch <= "힣" for ch in (s or ""))
 
     @app.teardown_appcontext
@@ -127,7 +164,8 @@ def create_app(data: str | Path | None = None, dev: bool = False, testing: bool 
         h.setdefault("Content-Security-Policy",
                      "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
                      "img-src 'self' data:; media-src 'self' data: blob:; font-src 'self' data:; "
-                     "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+                     "connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; "
+                     "base-uri 'none'; form-action 'self'")
         return resp
 
     @app.get("/robots.txt")
@@ -141,17 +179,23 @@ def create_app(data: str | Path | None = None, dev: bool = False, testing: bool 
         "login": RateLimiter(5, 600), "login_all": RateLimiter(30, 600),     # 선생님 키
         "api": RateLimiter(10, 600),
     }
+    app.register_blueprint(pwa.bp)
     app.register_blueprint(student.bp)
     app.register_blueprint(teacher.bp)
     app.register_blueprint(teacher.api)
+    if app.config["PUSH_READY"] and not testing and os.environ.get("TUTORKIT_WEB_REMINDERS", "1") != "0":
+        from . import notify
+
+        notify.start_timer(app)                           # 마감 전날 알림 (10분마다 확인)
     return app
 
 
 def get_db():
+    """요청마다 연결 하나 — 운영 DB에 학습 분석 DB를 붙여서."""
     from flask import current_app, g
 
     if "con" not in g:
-        g.con = db.connect(current_app.config["DB"])
+        g.con = db.connect(current_app.config["DB"], current_app.config["ANALYTICS"])
     return g.con
 
 

@@ -25,7 +25,7 @@ jobs:
 
       - name: 설치
         run: |
-          pip install -e ".[dev,video]"
+          pip install -e ".[dev,video,web]"
           python -m playwright install --with-deps chromium
 
       - name: 환경 점검

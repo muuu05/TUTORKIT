@@ -1,12 +1,18 @@
-"""웹 서비스 저장소 — SQLite 파일 하나 (tutorkit.db).
+"""웹 서비스 저장소 — SQLite 파일 두 개.
 
-    students     학생 — 별칭과 코드 해시. id는 무작위 's_…' (큰 통에서 이름 대신 쓰는 가명)
+운영 DB (tutorkit.db) — 수업을 굴리는 데 필요한 것
+    students     학생 — 별칭과 코드 해시. id는 무작위 's_…' (학습 분석 DB에서 이름 대신 쓰는 ID)
     assignments  과제 — 수업 페이지(lesson) · 변형 숙제(homework). 문항 세트(정답 포함)는 서버에만 둔다
     targets      과제를 받은 학생 — '했는지 안 했는지'의 기준
     attempts     학생 × 과제 한 줄 — 첫 시도의 답 · 지금 답 · 점수 · 다시 본 횟수 · 시각
-    events       큰 통 — 모든 학생의 모든 행동(열기 · 답 · 다시 보기 · 끝)을 시간 순서대로. 지우지 않는다
+    push_subs    알림을 허용한 기기의 알림 주소 — 학생이 [알림 켜기]를 누른 기기만. 끄기 · 코드 재발급 · 삭제 때 지운다
+    notices      보낸 알림 (새 과제 · 마감 전날 · 선생님이 보냄) — 같은 마감 알림을 두 번 보내지 않으려고
     meta         선생님 키 해시 · 코드 소금 · 스키마 판
 
+학습 분석 DB (analytics.db) — 어떤 콘텐츠가 학생에게 도움이 되는지 판단하려고 따로 쌓는 것.
+    별칭 · 코드 · 과제 제목 · 문항 글이 없다. 표는 analytics.py 참고.
+
+두 파일은 한 연결에 붙여(ATTACH, 이름 an) 한 트랜잭션으로 쓴다 — 시도와 행동 기록이 어긋나지 않게.
 시각은 UTC ISO 문자열('…Z'), 날짜(기록 파일의 date)는 한국 시간으로 계산한다.
 """
 
@@ -17,9 +23,11 @@ import secrets
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"           # 1: events가 운영 DB 안에 있던 판 (2.0.0.dev4)
+ANALYTICS_VERSION = "1"
 KST = dt.timezone(dt.timedelta(hours=9))
 DB_NAME = "tutorkit.db"
+ANALYTICS_NAME = "analytics.db"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
@@ -62,19 +70,76 @@ CREATE TABLE IF NOT EXISTS attempts (
   replays INTEGER NOT NULL DEFAULT 0,
   UNIQUE (assignment_id, student_id)
 );
+CREATE TABLE IF NOT EXISTS push_subs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  student_id TEXT NOT NULL REFERENCES students(id),
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  last_ok TEXT,
+  fails INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS push_by_student ON push_subs (student_id);
+CREATE TABLE IF NOT EXISTS notices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  assignment_id TEXT NOT NULL,
+  student_id TEXT,
+  kind TEXT NOT NULL CHECK (kind IN ('new', 'due', 'manual')),
+  sent_at TEXT NOT NULL,
+  devices INTEGER NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS notices_due_once ON notices (assignment_id, student_id) WHERE kind = 'due';
+CREATE INDEX IF NOT EXISTS notices_by_assignment ON notices (assignment_id, id);
+"""
+
+ANALYTICS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS learners (
+  id TEXT PRIMARY KEY,
+  since TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS contents (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  items INTEGER NOT NULL DEFAULT 0,
+  sources TEXT NOT NULL DEFAULT '[]',
+  set_key TEXT NOT NULL DEFAULT '',
+  due TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS assigned (
+  content TEXT NOT NULL,
+  learner TEXT NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (content, learner)
+);
+CREATE TABLE IF NOT EXISTS items (
+  content TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  qid TEXT NOT NULL,
+  vtype TEXT NOT NULL,
+  type_label TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT '',
+  answer INTEGER,
+  options INTEGER NOT NULL DEFAULT 0,
+  points TEXT NOT NULL DEFAULT '[]',
+  PRIMARY KEY (content, n)
+);
+CREATE INDEX IF NOT EXISTS items_by_qid ON items (qid);
 CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   at TEXT NOT NULL,
-  student_id TEXT NOT NULL,
-  assignment_id TEXT NOT NULL,
-  attempt_id TEXT,
+  learner TEXT NOT NULL,
+  content TEXT NOT NULL,
+  attempt TEXT,
   type TEXT NOT NULL,
   q INTEGER,
   t REAL,
   data TEXT NOT NULL DEFAULT '{}'
 );
-CREATE INDEX IF NOT EXISTS events_by_student ON events (student_id, id);
-CREATE INDEX IF NOT EXISTS events_by_assignment ON events (assignment_id, id);
+CREATE INDEX IF NOT EXISTS events_by_learner ON events (learner, id);
+CREATE INDEX IF NOT EXISTS events_by_content ON events (content, id);
 """
 
 
@@ -84,6 +149,10 @@ def now() -> str:
 
 def parse(ts: str) -> dt.datetime:
     return dt.datetime.strptime(ts.rstrip("Z"), "%Y-%m-%dT%H:%M:%S.%f").replace(tzinfo=dt.timezone.utc)
+
+
+def stamp(t: dt.datetime) -> str:
+    return t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
 def kst_date(ts: str) -> str:
@@ -106,18 +175,40 @@ def new_id(prefix: str = "", n: int = 10) -> str:
     return prefix + "".join(secrets.choice(alphabet) for _ in range(n))
 
 
-def connect(path: str | Path) -> sqlite3.Connection:
-    """연결 하나. 네트워크 파일 시스템(PythonAnywhere 등)에서도 안전하도록 WAL은 쓰지 않는다."""
+def connect(path: str | Path, analytics: str | Path | None = None) -> sqlite3.Connection:
+    """연결 하나. analytics를 주면 학습 분석 DB를 'an'으로 붙인다.
+
+    네트워크 파일 시스템(PythonAnywhere 등)에서도 안전하도록 WAL은 쓰지 않는다 — 기본(롤백 저널)이어야
+    두 파일에 걸친 트랜잭션도 한꺼번에 저장되거나 한꺼번에 되돌려진다.
+    """
     con = sqlite3.connect(str(path), timeout=15, isolation_level=None)   # 자동 커밋 + 필요한 곳만 트랜잭션
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
     con.execute("PRAGMA busy_timeout = 15000")
+    if analytics is not None:
+        con.execute("ATTACH DATABASE ? AS an", (str(analytics),))
     return con
 
 
 def init(con: sqlite3.Connection) -> None:
     con.executescript(SCHEMA)
     con.execute("INSERT OR IGNORE INTO meta (k, v) VALUES ('schema', ?)", (SCHEMA_VERSION,))
+
+
+def init_analytics(path: str | Path) -> None:
+    con = connect(path)
+    try:
+        con.executescript(ANALYTICS_SCHEMA)
+        con.execute("INSERT OR IGNORE INTO meta (k, v) VALUES ('schema', ?)", (ANALYTICS_VERSION,))
+        con.execute("INSERT OR IGNORE INTO meta (k, v) VALUES ('about', ?)",
+                    ("tutorkit 학습 분석 DB — 별칭 없이 학생 ID로 모은 행동 기록 (docs/WEB.md)",))
+    finally:
+        con.close()
+
+
+def has_table(con: sqlite3.Connection, name: str, schema: str = "main") -> bool:
+    return con.execute(f"SELECT 1 FROM {schema}.sqlite_master WHERE type = 'table' AND name = ?",
+                       (name,)).fetchone() is not None
 
 
 def get_meta(con: sqlite3.Connection, k: str) -> str | None:
@@ -130,7 +221,7 @@ def set_meta(con: sqlite3.Connection, k: str, v: str) -> None:
 
 
 class Tx:
-    """with Tx(con): … — 한 번에 저장(중간에 실패하면 되돌림)."""
+    """with Tx(con): … — 한 번에 저장(중간에 실패하면 되돌림). 붙인 학습 분석 DB까지 같은 트랜잭션."""
 
     def __init__(self, con: sqlite3.Connection):
         self.con = con

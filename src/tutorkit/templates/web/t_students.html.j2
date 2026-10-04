@@ -3,7 +3,8 @@
 {% block title %}학생{% endblock %}
 {% block content %}
 <h1>학생</h1>
-<p class="muted small">실명 대신 별칭으로 등록해요. 학생마다 코드가 하나씩 나오고, 서버에는 코드의 해시만 남아요.</p>
+<p class="muted small">실명 대신 별칭으로 등록해요. 학생마다 코드가 하나씩 나오고, 서버에는 코드의 해시만 남아요.
+  '알림'은 학생이 앱에서 [알림 켜기]를 누른 기기 수예요.</p>
 
 {% if new %}
 <div class="card" style="margin:12px 0">
@@ -23,10 +24,11 @@
 <h2>등록한 학생 <span class="muted small">{{ students|length }}</span></h2>
 {% if students %}
 <div class="tbl-wrap"><table class="tbl">
-<tr><th>별칭</th><th>상태</th><th>등록</th></tr>
+<tr><th>별칭</th><th>상태</th><th>알림</th><th>등록</th></tr>
 {% for s in students %}
 <tr><td><a href="{{ url_for('teacher.student_page', sid=s.id) }}">{{ s.alias }}</a></td>
   <td>{% if s.active %}<span class="chip done">활성</span>{% else %}<span class="chip todo">쉬는 중</span>{% endif %}</td>
+  <td>{% if devices.get(s.id) %}<span class="pill">켬 {{ devices[s.id] }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>
   <td>{{ s.created_at|kst }}</td></tr>
 {% endfor %}
 </table></div>

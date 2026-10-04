@@ -8,9 +8,20 @@ from __future__ import annotations
 import json
 from urllib.parse import urlsplit
 
-from flask import Blueprint, abort, jsonify, make_response, redirect, render_template, request, session, url_for
+from flask import (
+    Blueprint,
+    abort,
+    current_app,
+    jsonify,
+    make_response,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 
-from . import db, get_db, limiter, service
+from . import db, get_db, limiter, notify, service
 from .security import client_ip
 from .service import ServiceError
 
@@ -82,7 +93,10 @@ def login():
 
 @bp.post("/logout")
 def logout():
-    session.pop("sid", None)
+    """다른 학생으로 — 이 기기에서 켠 알림도 끈다 (다음 학생이 앞 학생의 알림을 받지 않게)."""
+    sid, endpoint = session.pop("sid", None), session.pop("push", None)
+    if sid and endpoint:
+        notify.unsubscribe(get_db(), sid, endpoint)
     return redirect(url_for("student.home"))
 
 
@@ -176,3 +190,44 @@ def api_submit(aid: str):
     except ServiceError as e:
         return jsonify(error=str(e)), 400
     return jsonify(ok=True, **res)
+
+
+# ---------------------------------------------------------------------------
+# 알림 켜기 · 끄기 — 학생이 누른 기기의 알림 주소(구독)만
+# ---------------------------------------------------------------------------
+def _push_student():
+    s = current_student()
+    if s is None:
+        abort(make_response(jsonify(error="코드를 먼저 입력해 주세요"), 401))
+    if not same_origin():
+        abort(make_response(jsonify(error="다른 곳에서 온 요청"), 403))
+    if not current_app.config.get("PUSH_READY"):
+        abort(make_response(jsonify(error="이 서버는 알림을 보낼 수 없어요"), 503))
+    return s
+
+
+@bp.post("/api/push")
+def api_push_on():
+    s = _push_student()
+    p = request.get_json(silent=True) or {}
+    keys = p.get("keys") if isinstance(p.get("keys"), dict) else {}
+    con = get_db()
+    try:
+        notify.subscribe(con, s["id"], p.get("endpoint"), keys.get("p256dh"), keys.get("auth"),
+                         allow_any=bool(current_app.config.get("PUSH_ALLOW_ANY")))
+    except ServiceError as e:
+        return jsonify(error=str(e)), 400
+    session["push"] = p["endpoint"]
+    if request.host_url.startswith("https://"):            # 알림 서명(VAPID)의 '보낸 곳' — 우리 사이트 주소
+        db.set_meta(con, "site_url", request.host_url.rstrip("/"))
+    return jsonify(ok=True)
+
+
+@bp.post("/api/push/off")
+def api_push_off():
+    s = _push_student()
+    p = request.get_json(silent=True) or {}
+    if isinstance(p.get("endpoint"), str):
+        notify.unsubscribe(get_db(), s["id"], p["endpoint"])
+    session.pop("push", None)
+    return jsonify(ok=True)

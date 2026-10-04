@@ -1,4 +1,4 @@
-"""선생님 쪽 — 대시보드(누가 했는지) · 과제 · 학생 · 내보내기, 그리고 명령줄용 API.
+"""선생님 쪽 — 대시보드(누가 했는지) · 과제 · 학생 · 알림 · 학습 분석 DB, 그리고 명령줄용 API.
 
 로그인은 선생님 키 하나 (서버에는 해시만). 화면의 모든 POST는 CSRF 토큰을 확인한다.
 API는 'Authorization: Bearer 선생님키' — 키는 PC의 환경 변수 TUTORKIT_TEACHER_KEY에만 둔다.
@@ -17,10 +17,22 @@ import time
 from functools import wraps
 from pathlib import Path
 
-from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, send_file, session, url_for
+from flask import (
+    Blueprint,
+    Response,
+    abort,
+    current_app,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    session,
+    url_for,
+)
 
 from ..variants.model import QuestionSet
-from . import db, get_db, limiter, public_url, service
+from . import analytics, db, get_db, limiter, notify, public_url, service
 from .security import check_key, client_ip
 from .service import ServiceError
 
@@ -122,8 +134,11 @@ def assignment(aid: str):
     rows = service.status_rows(con, aid)
     assigned = {r.sid for r in rows if r.assigned}
     others = [s for s in service.students(con, active_only=True) if s["id"] not in assigned]
+    devices = notify.device_counts(con)
     return render_template("web/t_assignment.html.j2", a=a, rows=rows, sum=service.summary(rows),
-                           items=service.item_stats(con, a), others=others,
+                           items=service.item_stats(con, a), others=others, devices=devices,
+                           notices=notify.recent_notices(con, aid), push_ready=current_app.config["PUSH_READY"],
+                           sent=request.args.get("sent"), push_error=request.args.get("push_error"),
                            link=public_url(url_for("student.open_assignment", aid=aid)), today=db.today_kst())
 
 
@@ -147,10 +162,30 @@ def assignment_edit(aid: str):
         known = {s["id"] for s in service.students(con)}
         add = [sid for sid in f.getlist("add") if sid in known]
         if add:
-            service.add_targets(con, aid, add)
+            added = service.add_targets(con, aid, add)
+            notify.dispatch(current_app, notify.plan_new(con, aid, added), aid)     # 새로 받은 학생에게 알림
     except ServiceError as e:
         abort(400, str(e))
     return redirect(url_for("teacher.assignment", aid=aid))
+
+
+@bp.post("/a/<aid>/remind")
+@teacher_required
+def assignment_remind(aid: str):
+    """[안 한 학생에게 알림] — 알림을 켠 학생 중 아직 끝내지 않은 학생에게 (같은 과제는 30분에 한 번)."""
+    check_csrf()
+    con = get_db()
+    service.assignment(con, aid) or abort(404)
+    if not current_app.config["PUSH_READY"]:
+        return redirect(url_for("teacher.assignment", aid=aid, push_error="이 서버는 알림을 보낼 수 없어요"))
+    try:
+        jobs = notify.plan_manual(con, aid)
+    except ServiceError as e:
+        return redirect(url_for("teacher.assignment", aid=aid, push_error=str(e)))
+    if not jobs:
+        return redirect(url_for("teacher.assignment", aid=aid, push_error="알림을 켠 학생 중 안 한 학생이 없어요"))
+    notify.dispatch(current_app, jobs, aid)
+    return redirect(url_for("teacher.assignment", aid=aid, sent=len(jobs)))
 
 
 @bp.post("/a/<aid>/reset/<sid>")
@@ -178,7 +213,9 @@ def assignment_preview(aid: str):
 @bp.get("/students")
 @teacher_required
 def students_page():
-    return render_template("web/t_students.html.j2", students=service.students(get_db()), new=None, error=None)
+    con = get_db()
+    return render_template("web/t_students.html.j2", students=service.students(con), new=None, error=None,
+                           devices=notify.device_counts(con))
 
 
 @bp.post("/students")
@@ -189,9 +226,10 @@ def students_add():
     try:
         s, code = service.add_student(con, request.form.get("alias", ""))
     except ServiceError as e:
-        return render_template("web/t_students.html.j2", students=service.students(con), new=None, error=str(e)), 400
+        return render_template("web/t_students.html.j2", students=service.students(con), new=None, error=str(e),
+                               devices=notify.device_counts(con)), 400
     return render_template("web/t_students.html.j2", students=service.students(con),
-                           new={"alias": s["alias"], "code": code}, error=None)
+                           new={"alias": s["alias"], "code": code}, error=None, devices=notify.device_counts(con))
 
 
 @bp.get("/s/<sid>")
@@ -200,7 +238,8 @@ def student_page(sid: str):
     con = get_db()
     s = service.student(con, sid) or abort(404)
     return render_template("web/t_student.html.j2", s=s, history=service.student_history(con, sid),
-                           events=service.recent_events(con, sid), new_code=None)
+                           events=service.recent_events(con, sid), new_code=None,
+                           devices=notify.device_counts(con).get(sid, 0))
 
 
 @bp.post("/s/<sid>/code")
@@ -211,13 +250,13 @@ def student_code(sid: str):
     s = service.student(con, sid) or abort(404)
     code = service.reissue_code(con, sid)
     return render_template("web/t_student.html.j2", s=s, history=service.student_history(con, sid),
-                           events=service.recent_events(con, sid), new_code=code)
+                           events=service.recent_events(con, sid), new_code=code, devices=0)
 
 
 @bp.post("/s/<sid>/delete")
 @teacher_required
 def student_delete(sid: str):
-    """학생과 그 학생의 모든 기록(시도 · 큰 통 이벤트)을 지운다 — 학생이 그만두거나 삭제를 원할 때."""
+    """학생과 그 학생의 모든 기록(시도 · 알림 주소 · 학습 분석 DB의 행동)을 지운다 — 그만두거나 삭제를 원할 때."""
     check_csrf()
     con = get_db()
     s = service.student(con, sid) or abort(404)
@@ -238,15 +277,31 @@ def student_active(sid: str):
 
 
 # ---------------------------------------------------------------------------
-# 내보내기 — 큰 통(가명) · 문항 통계 · 백업
+# 학습 분석 DB · 내보내기 · 백업
 # ---------------------------------------------------------------------------
+@bp.get("/analytics")
+@teacher_required
+def analytics_page():
+    con = get_db()
+    return render_template("web/t_analytics.html.j2", st=analytics.stats(con))
+
+
 @bp.get("/export/events.jsonl")
 @teacher_required
 def export_events():
+    """학습 분석 DB의 행동 기록 — 별칭 없이 학생 ID로."""
     con = get_db()
-    body = "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in service.export_events(con))
+    body = "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in analytics.export(con))
     return Response(body, mimetype="application/x-ndjson",
                     headers={"Content-Disposition": f"attachment; filename=tutorkit_events_{db.today_kst()}.jsonl"})
+
+
+@bp.get("/export/contents.json")
+@teacher_required
+def export_contents():
+    body = json.dumps(analytics.snapshot(get_db()), ensure_ascii=False, indent=1)
+    return Response(body, mimetype="application/json",
+                    headers={"Content-Disposition": f"attachment; filename=tutorkit_contents_{db.today_kst()}.json"})
 
 
 @bp.get("/export/items.csv")
@@ -265,18 +320,29 @@ def export_items():
                     headers={"Content-Disposition": f"attachment; filename=tutorkit_items_{db.today_kst()}.csv"})
 
 
-@bp.get("/backup.db")
-@teacher_required
-def backup():
-    """저장소 통째 백업 (SQLite 백업 기능으로 일관된 사본)."""
-    tmp = Path(tempfile.mkdtemp(prefix="tk-backup-")) / f"tutorkit_{db.today_kst()}.db"
-    src = get_db()
+def _sqlite_copy(src: sqlite3.Connection, name: str, schema: str = "main"):
+    """SQLite 백업 기능으로 일관된 사본을 내려받게."""
+    tmp = Path(tempfile.mkdtemp(prefix="tk-backup-")) / f"{name}_{db.today_kst()}.db"
     dst = sqlite3.connect(str(tmp))
-    src.backup(dst)
+    src.backup(dst, name=schema)
     dst.close()
     resp = send_file(tmp, as_attachment=True, download_name=tmp.name)
     resp.call_on_close(lambda: shutil.rmtree(tmp.parent, ignore_errors=True))
     return resp
+
+
+@bp.get("/backup.db")
+@teacher_required
+def backup():
+    """운영 DB 백업 (학생 별칭 · 코드 해시 · 과제 · 시도)."""
+    return _sqlite_copy(get_db(), "tutorkit")
+
+
+@bp.get("/export/analytics.db")
+@teacher_required
+def export_analytics_db():
+    """학습 분석 DB 파일 통째로 (별칭 없음)."""
+    return _sqlite_copy(get_db(), "tutorkit_analytics", schema="an")
 
 
 # ---------------------------------------------------------------------------
@@ -325,13 +391,21 @@ def api_assign():
         qset = QuestionSet.model_validate(p.get("qset") or {})
     except Exception as e:  # noqa: BLE001
         return jsonify(error=f"문항 세트를 읽지 못함: {str(e)[:200]}"), 400
+    con = get_db()
     try:
-        aid, missing = service.create_assignment(get_db(), p.get("kind", ""), p.get("title", ""), qset,
+        aid, missing = service.create_assignment(con, p.get("kind", ""), p.get("title", ""), qset,
                                                  p.get("page"), p.get("students") or [], p.get("due"),
                                                  bool(p.get("show_answers", True)))
     except ServiceError as e:
         return jsonify(error=str(e)), 400
-    return jsonify(id=aid, url=public_url(url_for("student.open_assignment", aid=aid)), missing=missing)
+    notified: list[str] = []
+    if p.get("notify", True) and current_app.config["PUSH_READY"]:
+        jobs = notify.plan_new(con, aid, [s["id"] for s in service.targets(con, aid)])
+        notify.dispatch(current_app, jobs, aid)
+        names = {s["id"]: s["alias"] for s in service.students(con)}
+        notified = [names[sid] for sid, _ in jobs]
+    return jsonify(id=aid, url=public_url(url_for("student.open_assignment", aid=aid)), missing=missing,
+                   notified=notified, push=bool(current_app.config["PUSH_READY"]))
 
 
 @api.get("/assignments")
@@ -354,7 +428,7 @@ def api_sync():
     con = get_db()
     after = request.args.get("after", "0")
     after_id = int(after) if after.isdigit() else 0
-    events = list(service.export_events(con, after_id))
-    return jsonify(records=service.finished_records(con), events=events,
+    events = list(analytics.export(con, after_id))
+    return jsonify(records=service.finished_records(con), events=events, analytics=analytics.snapshot(con),
                    students=[{"id": s["id"], "alias": s["alias"]} for s in service.students(con)],
                    last=events[-1]["id"] if events else after_id, server_time=db.now())

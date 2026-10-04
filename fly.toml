@@ -1,21 +1,26 @@
-# Fly.io 설정 — `fly launch --no-deploy`가 앱 이름을 정해 이 파일을 고친다 (docs/WEB.md)
+# Fly.io 설정 — docs/WEB.md 4절. `fly launch --copy-config --no-deploy --name 앱이름`이 app 이름을 바꾼다.
+# 기계 한 대 + 디스크 한 개 (SQLite 파일 두 개가 이 디스크에) — 첫 배포는 꼭 `fly deploy --ha=false`
 app = "tutorkit-web"
-primary_region = "nrt"          # 도쿄 (한국에서 가까움)
+primary_region = "nrt"          # 도쿄 (서울 지역은 없음 — 한국에서 가장 가까움)
+swap_size_mb = 256              # 잠깐 메모리가 몰려도 꺼지지 않게
 
 [env]
   TUTORKIT_WEB_DATA = "/data"
   TUTORKIT_WEB_PROXIES = "1"
+  TUTORKIT_WEB_IP_HEADER = "Fly-Client-IP"     # 틀린 코드 횟수 제한에 쓰는 기기 주소 (저장하지 않음)
+  # TUTORKIT_WEB_URL = "https://앱이름.fly.dev"  # 정하면 링크 · 알림 서명에 이 주소를 씀 (없으면 들어온 주소)
+  # TUTORKIT_APP_NAME = "tutorkit"              # 학생 홈 화면에 보일 앱 이름
 
 [[mounts]]
-  source = "tutorkit_data"      # 학생 기록이 쌓이는 디스크 (fly volumes create tutorkit_data --region nrt --size 1)
+  source = "tutorkit_data"      # 학생 기록이 쌓이는 디스크 — 매일 자동 스냅샷(기본 5일 보관)
   destination = "/data"
+  initial_size = "1gb"
 
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = "off"    # 학생이 링크를 열 때 기다리지 않게 항상 켜 둠
+  auto_stop_machines = "off"    # 늘 켜 둠 — 링크를 열 때 기다리지 않고, 마감 전날 알림 타이머도 돈다
   auto_start_machines = true
-  min_machines_running = 1
 
 [[vm]]
   size = "shared-cpu-1x"

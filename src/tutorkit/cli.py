@@ -740,7 +740,7 @@ def _web_call(method: str, path: str, server: str = "", body: dict | None = None
     key = os.environ.get("TUTORKIT_TEACHER_KEY", "")
     if not base:
         _echo("✗ 서버 주소가 없습니다 — 환경 변수 TUTORKIT_SERVER "
-              "(예: https://아이디.pythonanywhere.com) 또는 --server")
+              "(예: https://앱이름.fly.dev) 또는 --server")
         raise typer.Exit(2)
     if not key:
         _echo("✗ 선생님 키가 없습니다 — 환경 변수 TUTORKIT_TEACHER_KEY에 넣어 주세요 (docs/WEB.md)")
@@ -785,8 +785,9 @@ def web_assign(file: Path = typer.Argument(..., help="이름_수업.html (수업
                hide_answers: bool = typer.Option(False, "--hide-answers", help="숙제 제출 뒤에도 정답·해설을 숨김"),
                data_dir: Path = DATA_OPT,
                date: str = typer.Option("", "--date", help="수업 날짜 (세트 ID에 들어감, 기본: 오늘)"),
+               no_notify: bool = typer.Option(False, "--no-notify", help="받는 학생에게 새 과제 알림을 보내지 않음"),
                server: str = W_SERVER):
-    """과제 올리기 → 학생에게 보낼 링크. 문항 세트는 내 문항 은행에도 저장한다 (sync 때 기록 파일과 맞추려고)."""
+    """과제 올리기 → 학생에게 보낼 링크 + 알림. 문항 세트는 내 문항 은행에도 저장한다 (sync 때 기록 파일과 맞추려고)."""
     from . import bank as B
     from .variants.model import QuestionSet
     from .web.service import objective_only
@@ -819,13 +820,20 @@ def web_assign(file: Path = typer.Argument(..., help="이름_수업.html (수업
     names = [x.strip() for x in students.split(",") if x.strip()]
     r = _web_call("POST", "/api/t/assignments", server,
                   {"kind": kind, "title": title or qset.name, "qset": json.loads(qset.model_dump_json(by_alias=True)),
-                   "page": page, "students": names, "due": due or None, "show_answers": not hide_answers})
+                   "page": page, "students": names, "due": due or None, "show_answers": not hide_answers,
+                   "notify": not no_notify})
     _echo(f"{'수업 페이지' if kind == 'lesson' else '숙제'} 올림: {title or qset.name} ({len(qset.questions)}문항)")
     _echo(f"  학생에게 보낼 링크 → {r['url']}")
     if names:
         _echo(f"  받는 학생: {', '.join(n for n in names if n not in r.get('missing', []))}")
     if r.get("missing"):
         _echo(f"  ! 서버에 없는 별칭: {', '.join(r['missing'])} — `tutorkit web add-student`로 먼저 등록")
+    if names and not no_notify and r.get("push"):
+        if r.get("notified"):
+            _echo(f"  알림 보냄: {', '.join(r['notified'])} (알림을 켠 학생)")
+        else:
+            _echo("  알림을 켠 학생이 없어 링크만 만들었어요 — "
+                  "학생이 '내 과제' 화면에서 [알림 켜기]를 누르면 다음부터 알림이 가요")
 
 
 @web_app.command("status")
@@ -846,13 +854,32 @@ def web_status(all_: bool = typer.Option(False, "--all", help="닫은 과제까�
             _echo(f"   {label[st['status']]:<4} {st['alias']}{score}{more}{extra}")
 
 
+def _move_old_events(web: Path, an: Path) -> None:
+    """2.0.0.dev4의 data/web/events.jsonl → data/analytics/events.jsonl (열 이름을 새 판으로)."""
+    old = web / "events.jsonl"
+    if not old.exists():
+        return
+    with (an / "events.jsonl").open("a", encoding="utf-8") as f:
+        for line in old.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            e = json.loads(line)
+            e = {"id": e.get("id"), "at": e.get("at"), "learner": e.get("learner", e.get("student")),
+                 "content": e.get("content", e.get("assignment")), "type": e.get("type"), "q": e.get("q"),
+                 "qid": e.get("qid"), "t": e.get("t"), "data": e.get("data", {})}
+            f.write(json.dumps(e, ensure_ascii=False) + "\n")
+    old.unlink()
+
+
 @web_app.command("sync")
 def web_sync(data_dir: Path = DATA_OPT, server: str = W_SERVER):
-    """서버 기록 가져오기 → data/records(학생별 기록 · 리포트용) + data/web(큰 통: 가명 이벤트)."""
+    """서버 기록 가져오기 → data/records(학생별 기록 · 리포트용) + data/analytics(학습 분석 DB 사본)."""
     from . import bank as B
 
-    web = data_dir / "web"
+    web, an = data_dir / "web", data_dir / "analytics"
     web.mkdir(parents=True, exist_ok=True)
+    an.mkdir(parents=True, exist_ok=True)
+    _move_old_events(web, an)
     state_path = web / "sync.json"
     state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {"last": 0, "attempts": []}
     r = _web_call("GET", f"/api/t/sync?after={int(state.get('last', 0))}", server)
@@ -878,15 +905,18 @@ def web_sync(data_dir: Path = DATA_OPT, server: str = W_SERVER):
         synced.add(rec["attempt"])
         new_records += 1
     if r["events"]:
-        with (web / "events.jsonl").open("a", encoding="utf-8") as f:
+        with (an / "events.jsonl").open("a", encoding="utf-8") as f:
             for e in r["events"]:
                 f.write(json.dumps(e, ensure_ascii=False) + "\n")
+    if r.get("analytics"):
+        (an / "contents.json").write_text(json.dumps(r["analytics"], ensure_ascii=False, indent=1), encoding="utf-8")
+    # 학생 ID ↔ 별칭 표는 학습 분석 사본(data/analytics)과 떨어진 data/web에만
     (web / "students.json").write_text(json.dumps({s["id"]: s["alias"] for s in r["students"]}, ensure_ascii=False,
                                                   indent=1), encoding="utf-8")
     state_path.write_text(json.dumps({"last": r["last"], "attempts": sorted(synced), "at": r["server_time"]},
                                      indent=1), encoding="utf-8")
     _echo(f"기록 {new_records}줄 추가 → {B.records_dir(data_dir)}   "
-          f"큰 통 이벤트 {len(r['events'])}개 → {web / 'events.jsonl'}")
+          f"학습 분석 DB 행동 {len(r['events'])}개 → {an / 'events.jsonl'}")
     if skipped:
         _echo(f"  ! 내 문항 은행에 세트가 없어 건너뜀: {', '.join(skipped)} — 그 세트를 올린 PC에서 sync")
     if new_records:

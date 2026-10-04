@@ -61,11 +61,17 @@ tutorkit은 김병무 선생님의 수능·내신 영어 과외 자료를 만드
 
 ## 웹 서비스 (자세히: docs/WEB.md)
 
-- 학생은 **별칭 + 코드**로만 구분한다. 실명 · 연락처 · 기기 주소를 저장하는 기능을 더하지 않는다.
-- 선생님 키 · 학생 코드 · 배포 키(SSH 비밀 키)는 채팅 · 저장소 · 대본에 남기지 않는다 (키는 PC 환경 변수, 코드는 해시만).
+- 학생은 **별칭 + 코드**로만 구분한다. 실명 · 연락처 · 기기 주소(IP)를 저장하는 기능을 더하지 않는다.
+  알림 주소(푸시 구독)만 예외 — 학생이 [알림 켜기]로 허락한 기기만 두고, 끄기 · 다른 학생으로 · 코드 재발급 · 삭제 때 지우며,
+  내보내기 · 학습 분석 DB에는 넣지 않는다.
+- 선생님 키 · 학생 코드 · 배포 키(SSH 비밀 키) · 서버 저장소의 비밀 파일(`secret.key` · `vapid.pem`)은 채팅 · 저장소 · 대본에
+  남기지 않는다 (키는 PC 환경 변수, 코드는 해시만).
 - 채점은 서버가 저장된 세트로 다시 한다 — 페이지가 보낸 판정을 믿는 코드를 만들지 않는다. 숙제 페이지에 제출 전 정답을 넣지 않는다 (L406).
-- 큰 통(events)은 지우지 않는다 (학생 삭제 요청만 예외). 내보낼 때는 가명 ID만.
-- 서버 저장소(`tutorkit.db`)를 직접 고치지 않는다. 필요하면 service.py의 함수로, 선생님 확인 후.
+- **학습 분석 DB**(`analytics.db`)는 지우지 않는다 (학생 삭제 요청만 예외). 별칭 · 과제 제목 · 세트 이름 · 문항 글 · 지문 문장을
+  넣지 않는다 — 학생은 학생 ID, 문항은 qid, 세트는 해시로. 운영 DB와 같은 트랜잭션으로 쓴다 (analytics.py).
+- 알림 문구는 잠금 화면에 보일 수 있다 — 과제 제목 · 마감까지만. 점수 · 틀린 문항 같은 내용을 알림에 넣지 않는다.
+- 서버 저장소(`tutorkit.db` · `analytics.db`)를 직접 고치지 않는다. 필요하면 service.py · analytics.py의 함수로, 선생님 확인 후.
+- Fly.io는 기계 한 대(`fly deploy --ha=false`) — SQLite 파일이 디스크 하나에 있다. 기계 · 일꾼(gunicorn -w)을 늘리지 않는다.
 
 ## 명령
 
@@ -85,10 +91,11 @@ tutorkit video anim DATA -o out [--stills] [--bank --date 날짜] [--video]     
 tutorkit video voice out/이름_script.json --voice supertonic:M4                # 합성 목소리만 먼저
 tutorkit video render out/이름_script.json -o out [--voice supertonic:M4] [--play]
 tutorkit record 별칭 "세트ID ②①③"                 # 수업 페이지의 결과 줄 그대로
-tutorkit web assign out/이름_수업.html --students 민지,현우 [--due 날짜]   # 웹 서비스에 과제 올리기 → 링크
+tutorkit web assign out/이름_수업.html --students 민지,현우 [--due 날짜] [--no-notify]   # 과제 올리기 → 링크 + 알림
 tutorkit web assign out/이름_questions.json --students 민지 [--hide-answers]  # 변형 숙제 (서술형은 빠짐)
 tutorkit web status | sync | add-student 별칭                                 # 누가 했는지 · 기록 가져오기 · 학생 등록
 tutorkit web init | key | serve --data webdata                               # 서버 저장소 · 선생님 키 · 내 PC에서 시험
+python -m tutorkit.web init | key | prepare | remind --data 저장소           # 서버 콘솔 (Fly.io: fly ssh console -C "…")
 tutorkit bank list | stats | rebuild
 tutorkit rules | types | schema | doctor
 ```

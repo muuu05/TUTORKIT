@@ -19,4 +19,6 @@ data/.index.sqlite
 # 웹 서비스 서버 저장소 (내 PC 시험용) — 비밀 값 · 코드 해시가 들어 있어 커밋하지 않는다
 webdata/
 tutorkit.db
+analytics.db
 secret.key
+vapid.pem

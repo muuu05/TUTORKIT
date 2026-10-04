@@ -1,0 +1,10 @@
+{% extends "web/base.html.j2" %}
+{% block title %}인터넷 연결 없음{% endblock %}
+{% block content %}
+<div class="enter">
+  <div class="brand"><b>tutorkit</b></div>
+  <h1>인터넷에 연결되어 있지 않아요</h1>
+  <p class="muted">와이파이나 데이터를 켠 뒤 다시 열어 주세요. 연결이 끊기기 전에 고른 답은 서버에 저장돼 있어요.</p>
+  <a class="btn primary" href="/">다시 열기</a>
+</div>
+{% endblock %}

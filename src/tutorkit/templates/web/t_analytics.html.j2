@@ -1,0 +1,46 @@
+{% extends "web/t_base.html.j2" %}
+{% set nav = 'analytics' %}
+{% block title %}학습 분석 DB{% endblock %}
+{% block content %}
+{% set EV = {'open': '열기', 'result': '결과 보기', 'review': '다시 열기', 'start': '시작', 'scene': '장면', 'hold': '질문',
+             'answer': '답', 'seek': '장면 이동', 'pause': '멈춤', 'play': '재생', 'again': '처음부터 다시',
+             'finish': '끝', 'submit': '제출', 'reset': '초기화', 'notice': '알림'} %}
+<h1>학습 분석 DB</h1>
+<p class="muted small">모든 학생의 행동을 별칭 없이 학생 ID로 모아 두는 별도 데이터베이스예요 (운영 DB와 파일이 따로).
+  어떤 콘텐츠가 학생에게 도움이 되는지, 어느 문항 · 장면이 어려운지 판단하는 데 써요. 지우지 않고 쌓기만 해요.</p>
+
+<div class="stat" style="margin-top:14px">
+  <div><b>{{ st.learners }}</b><span>학습자</span></div>
+  <div><b>{{ st.contents }}</b><span>콘텐츠 (과제)</span></div>
+  <div><b>{{ st.questions }}</b><span>문항</span></div>
+  <div><b>{{ st.events }}</b><span>행동 기록</span></div>
+</div>
+<p class="muted small">{% if st.first %}기록 기간 {{ st.first|kst }} ~ {{ st.last|kst }}{% else %}아직 기록이 없어요.{% endif %}</p>
+
+{% if st.types %}
+<h2>행동 종류</h2>
+<div class="tbl-wrap"><table class="tbl"><tr><th>종류</th><th class="num">개수</th></tr>
+{% for k, n in st.types|dictsort(by='value', reverse=true) %}<tr><td>{{ EV.get(k, k) }} <span class="muted mono small">{{ k }}</span></td><td class="num">{{ n }}</td></tr>{% endfor %}
+</table></div>
+{% endif %}
+
+<h2>내려받기</h2>
+<div class="row">
+  <a class="btn small" href="{{ url_for('teacher.export_events') }}">행동 기록 (JSONL)</a>
+  <a class="btn small" href="{{ url_for('teacher.export_contents') }}">콘텐츠 · 문항 정보 (JSON)</a>
+  <a class="btn small ghost" href="{{ url_for('teacher.export_analytics_db') }}">DB 파일 통째로</a>
+</div>
+
+<h2>들어 있는 것</h2>
+<div class="card small">
+  <ul style="margin:0;padding-left:18px">
+    <li><b>learners</b> 학습자 ID · 처음 등록한 때 — 별칭은 운영 DB에만</li>
+    <li><b>contents</b> 콘텐츠 종류 · 문항 수 · 원 지문 · 마감 — 과제 제목 · 세트 이름은 넣지 않아요 (별칭이 들어갈 수 있어서)</li>
+    <li><b>assigned</b> 누가 무엇을 받았는지 — 완료율의 분모</li>
+    <li><b>items</b> 문항 ID(qid) · 유형 · 정답 번호 · 출제 포인트(문장 번호 · 영역) — 문항 글은 넣지 않아요</li>
+    <li><b>events</b> 열기 · 답 · 장면 · 다시 보기 · 끝 · 제출 · 알림 — 끝 · 제출에는 첫 시도 결과도</li>
+  </ul>
+</div>
+<p class="muted small">PC에서 <span class="mono">tutorkit web sync</span>를 하면 <span class="mono">data/analytics/</span>에 사본이 쌓여요.
+  학생이 기록 삭제를 원하면 학생 화면의 [학생과 기록 모두 지우기]로 이 DB에서도 지워져요.</p>
+{% endblock %}

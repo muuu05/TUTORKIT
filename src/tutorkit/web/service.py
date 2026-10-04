@@ -1,9 +1,10 @@
-"""웹 서비스의 일 — 학생 · 과제 · 시도 · 큰 통(events). 화면(views)과 API가 같은 함수를 쓴다.
+"""웹 서비스의 일 — 학생 · 과제 · 시도, 그리고 학습 분석 DB에 남기는 행동. 화면(views)과 API가 같은 함수를 쓴다.
 
 과제 두 종류
-    lesson     누르는 수업 페이지 (video anim · passage --play) — 페이지가 행동을 보내고(events), 서버가 다시 채점
+    lesson     누르는 수업 페이지 (video anim · passage --play) — 페이지가 행동을 보내고, 서버가 다시 채점
     homework   변형 문제 숙제 — 답을 고를 때마다 저장, 제출하면 서버가 채점 (정답은 제출 뒤에만)
 
+운영 DB(시도 · 점수)와 학습 분석 DB(행동)는 같은 트랜잭션으로 함께 바뀐다 (analytics.py).
 '다시 본 기록'(replays) = 수업 페이지의 처음부터 다시 · 뒤로 돌아가기, 끝낸 뒤 다시 열기.
 """
 
@@ -14,7 +15,7 @@ import sqlite3
 from dataclasses import dataclass, field
 
 from ..variants.model import CIRCLED, QuestionSet
-from . import db
+from . import analytics, db
 from .security import code_hash, new_code
 
 LESSON_EVENTS = {"start", "scene", "hold", "answer", "seek", "pause", "play", "again", "finish"}
@@ -56,8 +57,10 @@ def add_student(con: sqlite3.Connection, alias: str) -> tuple[sqlite3.Row, str]:
         if not con.execute("SELECT 1 FROM students WHERE code_hash = ?", (h,)).fetchone():
             break
     sid = db.new_id("s_")
-    con.execute("INSERT INTO students (id, alias, code_hash, created_at) VALUES (?, ?, ?, ?)",
-                (sid, alias, h, db.now()))
+    t = db.now()
+    with db.Tx(con):
+        con.execute("INSERT INTO students (id, alias, code_hash, created_at) VALUES (?, ?, ?, ?)", (sid, alias, h, t))
+        analytics.add_learner(con, sid, t)
     return student(con, sid), code
 
 
@@ -67,18 +70,21 @@ def reissue_code(con: sqlite3.Connection, sid: str) -> str:
         code = new_code()
         h = code_hash(pp, code)
         if not con.execute("SELECT 1 FROM students WHERE code_hash = ?", (h,)).fetchone():
-            # ver를 올리면 이전 코드로 들어와 있던 기기도 나가진다
-            con.execute("UPDATE students SET code_hash = ?, ver = ver + 1 WHERE id = ?", (h, sid))
+            with db.Tx(con):
+                # ver를 올리면 이전 코드로 들어와 있던 기기도 나가진다 — 그 기기들의 알림도 끊는다
+                con.execute("UPDATE students SET code_hash = ?, ver = ver + 1 WHERE id = ?", (h, sid))
+                con.execute("DELETE FROM push_subs WHERE student_id = ?", (sid,))
             return code
     raise ServiceError("코드를 만들지 못함")
 
 
 def delete_student(con: sqlite3.Connection, sid: str) -> None:
-    """학생 삭제 — 배정 · 시도 · 큰 통 이벤트까지 모두 (되돌릴 수 없음)."""
+    """학생 삭제 — 배정 · 시도 · 알림 주소 · 학습 분석 DB의 행동 기록까지 모두 (되돌릴 수 없음)."""
     with db.Tx(con):
-        for table in ("events", "attempts", "targets"):
+        for table in ("attempts", "targets", "push_subs", "notices"):
             con.execute(f"DELETE FROM {table} WHERE student_id = ?", (sid,))
         con.execute("DELETE FROM students WHERE id = ?", (sid,))
+        analytics.forget(con, sid)
 
 
 def student(con: sqlite3.Connection, sid: str) -> sqlite3.Row | None:
@@ -141,12 +147,14 @@ def create_assignment(con: sqlite3.Connection, kind: str, title: str, qset: Ques
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (aid, kind, title, qset.set_id, qset.model_dump_json(by_alias=True), page,
                      int(show_answers), due or None, db.now()))
+        analytics.register_content(con, assignment(con, aid))
         for a in aliases or []:
             s = student_by_alias(con, a)
             if s is None:
                 missing.append(a)
                 continue
             con.execute("INSERT OR IGNORE INTO targets VALUES (?, ?)", (aid, s["id"]))
+            analytics.assign(con, aid, s["id"])
     return aid, missing
 
 
@@ -179,9 +187,15 @@ def targets(con: sqlite3.Connection, aid: str) -> list[sqlite3.Row]:
                        "WHERE t.assignment_id = ? ORDER BY s.alias", (aid,)).fetchall()
 
 
-def add_targets(con: sqlite3.Connection, aid: str, sids: list[str]) -> None:
-    for sid in sids:
-        con.execute("INSERT OR IGNORE INTO targets VALUES (?, ?)", (aid, sid))
+def add_targets(con: sqlite3.Connection, aid: str, sids: list[str]) -> list[str]:
+    """학생 더하기 → 새로 받은 학생 ID (이미 받은 학생은 빼고)."""
+    added = []
+    with db.Tx(con):
+        for sid in sids:
+            if con.execute("INSERT OR IGNORE INTO targets VALUES (?, ?)", (aid, sid)).rowcount:
+                added.append(sid)
+            analytics.assign(con, aid, sid)
+    return added
 
 
 def update_assignment(con: sqlite3.Connection, aid: str, **fields) -> None:
@@ -189,8 +203,11 @@ def update_assignment(con: sqlite3.Connection, aid: str, **fields) -> None:
     sets = {k: v for k, v in fields.items() if k in allowed}
     if "due" in sets and sets["due"] and not _is_date(sets["due"]):
         raise ServiceError("마감은 YYYY-MM-DD")
-    for k, v in sets.items():
-        con.execute(f"UPDATE assignments SET {k} = ? WHERE id = ?", (v if v != "" else None, aid))
+    with db.Tx(con):
+        for k, v in sets.items():
+            con.execute(f"UPDATE assignments SET {k} = ? WHERE id = ?", (v if v != "" else None, aid))
+        if "due" in sets:
+            analytics.set_due(con, aid, sets["due"] or None)
 
 
 def student_assignments(con: sqlite3.Connection, sid: str) -> list[dict]:
@@ -212,7 +229,7 @@ def _status(started: str | None, finished: str | None) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 시도 · 큰 통
+# 시도 (운영 DB) + 행동 (학습 분석 DB)
 # ---------------------------------------------------------------------------
 def attempt(con: sqlite3.Connection, aid: str, sid: str) -> sqlite3.Row | None:
     return con.execute("SELECT * FROM attempts WHERE assignment_id = ? AND student_id = ?", (aid, sid)).fetchone()
@@ -222,7 +239,7 @@ REVIEW_AFTER = 60          # 끝낸 지 이만큼(초) 지나서 다시 열어�
 
 
 def open_attempt(con: sqlite3.Connection, a: sqlite3.Row, sid: str) -> sqlite3.Row:
-    """과제를 열 때 — 시도가 없으면 만들고, 끝낸 뒤 다시 열면 '다시 봄'으로 센다. 여는 행동을 큰 통에 남긴다."""
+    """과제를 열 때 — 시도가 없으면 만들고, 끝낸 뒤 다시 열면 '다시 봄'으로 센다. 여는 행동을 학습 분석 DB에 남긴다."""
     t = db.now()
     with db.Tx(con):
         row = attempt(con, a["id"], sid)
@@ -246,10 +263,13 @@ def open_attempt(con: sqlite3.Connection, a: sqlite3.Row, sid: str) -> sqlite3.R
 
 
 def _event(con, att: sqlite3.Row, kind: str, t: float | None, q: int | None, data: dict) -> None:
-    con.execute("INSERT INTO events (at, student_id, assignment_id, attempt_id, type, q, t, data) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (db.now(), att["student_id"], att["assignment_id"], att["id"], kind, q, t,
-                 json.dumps(data, ensure_ascii=False)))
+    analytics.log(con, att["student_id"], att["assignment_id"], att["id"], kind, q=q, t=t, data=data)
+
+
+def _result(first: dict, qs) -> dict:
+    """첫 시도 결과 — 끝 · 제출 이벤트에 함께 적는다 (학습 분석 DB만으로 콘텐츠별 결과를 보려고)."""
+    score = sum(1 for k, v in first.items() if int(k) < len(qs) and v == qs[int(k)].answer)
+    return {"score": score, "total": len(qs), "first": {k: first[k] for k in sorted(first, key=int)}}
 
 
 def _num(x, cast=float):
@@ -260,7 +280,7 @@ def _num(x, cast=float):
 
 
 def lesson_events(con: sqlite3.Connection, a: sqlite3.Row, sid: str, events: list[dict]) -> dict:
-    """수업 페이지가 보낸 행동들 → 큰 통에 쌓고, 시도(첫 시도의 답 · 다시 본 횟수 · 끝)를 고친다."""
+    """수업 페이지가 보낸 행동들 → 학습 분석 DB에 쌓고, 시도(첫 시도의 답 · 다시 본 횟수 · 끝)를 고친다."""
     if a["kind"] != "lesson":
         raise ServiceError("수업 페이지 과제가 아님")
     if not isinstance(events, list) or len(events) > MAX_EVENTS:
@@ -289,7 +309,7 @@ def lesson_events(con: sqlite3.Connection, a: sqlite3.Row, sid: str, events: lis
                 if choice is None or not 0 <= choice < n:
                     continue
                 ok = choice == qs[q].answer                       # 서버가 다시 채점 (페이지의 판정은 믿지 않음)
-                is_first = not was_finished and str(q) not in first   # 끝낸 뒤 다시 본 답은 첫 시도가 아님
+                is_first = not finished and str(q) not in first       # 끝낸 뒤 다시 본 답은 첫 시도가 아님
                 if is_first:
                     first[str(q)] = choice
                 answers[str(q)] = choice
@@ -310,6 +330,7 @@ def lesson_events(con: sqlite3.Connection, a: sqlite3.Row, sid: str, events: lis
                 data = {"k": k}
             elif kind == "finish" and not finished:
                 finished = db.now()
+                data = _result(first, qs)                         # 처음 끝낸 순간의 첫 시도 결과
             _event(con, att, kind, t=None if t is None else round(t, 2), q=q if kind in ("answer", "hold") else None,
                    data=data)
             stored += 1
@@ -364,12 +385,12 @@ def submit(con: sqlite3.Connection, a: sqlite3.Row, sid: str) -> dict:
         t = db.now()
         con.execute("UPDATE attempts SET finished_at = ?, score = ?, total = ?, first = answers, updated_at = ? "
                     "WHERE id = ?", (t, score, len(qs), t, att["id"]))
-        _event(con, att, "submit", t=None, q=None, data={"score": score, "total": len(qs)})
+        _event(con, att, "submit", t=None, q=None, data=_result(answers, qs))
     return {"score": score, "total": len(qs), "already": False}
 
 
 def reset_attempt(con: sqlite3.Connection, aid: str, sid: str) -> None:
-    """선생님: 다시 풀게 하기 — 시도만 지우고, 큰 통(events)은 남긴다."""
+    """선생님: 다시 풀게 하기 — 시도만 지우고, 학습 분석 DB의 행동 기록은 남긴다."""
     with db.Tx(con):
         att = attempt(con, aid, sid)
         if att is None:
@@ -458,49 +479,19 @@ def student_history(con: sqlite3.Connection, sid: str) -> list[dict]:
                     wrong.append({"no": i + 1, "type_label": q.type_label, "stem": q.stem,
                                   "chosen": CIRCLED[c] if c is not None and c < 5 else "–",
                                   "answer": CIRCLED[q.answer] if q.answer is not None else "–"})
-        scenes = rewatched_scenes(con, sid, r["id"]) if r["kind"] == "lesson" else []
+        scenes = analytics.rewatched_scenes(con, sid, r["id"]) if r["kind"] == "lesson" else []
         out.append(dict(r) | {"status": _status(r["started_at"], r["finished_at"]), "wrong": wrong,
                               "scenes": scenes})
     return out
 
 
-def rewatched_scenes(con: sqlite3.Connection, sid: str, aid: str) -> list[tuple[int, int]]:
-    """수업 페이지에서 두 번 이상 본 장면 [(장면 번호 1부터, 본 횟수)]."""
-    seen: dict[int, int] = {}
-    for r in con.execute("SELECT data FROM events WHERE student_id = ? AND assignment_id = ? AND type = 'scene'",
-                         (sid, aid)):
-        k = json.loads(r["data"]).get("k")
-        if isinstance(k, int):
-            seen[k] = seen.get(k, 0) + 1
-    return sorted((k + 1, n) for k, n in seen.items() if n > 1)
-
-
 def recent_events(con: sqlite3.Connection, sid: str, limit: int = 30) -> list[sqlite3.Row]:
-    """화면용 최근 활동 — 장면·질문 표시 같은 세부 이벤트는 빼고 (큰 통에는 남아 있음)."""
-    return con.execute("SELECT e.*, a.title FROM events e JOIN assignments a ON a.id = e.assignment_id "
-                       "WHERE e.student_id = ? AND e.type NOT IN ('scene', 'hold', 'play', 'pause') "
-                       "ORDER BY e.id DESC LIMIT ?", (sid, limit)).fetchall()
+    return analytics.recent(con, sid, limit)
 
 
 # ---------------------------------------------------------------------------
-# 큰 통 · 동기화
+# 동기화 (PC의 tutorkit web sync)
 # ---------------------------------------------------------------------------
-def export_events(con: sqlite3.Connection, after: int = 0):
-    """큰 통 내보내기 — 이름 없이 가명 ID만. 문항은 세트 ID · 문항 ID(qid)로."""
-    qids: dict[str, list[str]] = {}
-    sets: dict[str, str] = {}
-    for r in con.execute("SELECT id, set_id, qset FROM assignments"):
-        qids[r["id"]] = [q.qid for q in QuestionSet.model_validate_json(r["qset"]).questions]
-        sets[r["id"]] = r["set_id"]
-    for e in con.execute("SELECT * FROM events WHERE id > ? ORDER BY id", (after,)):
-        q = e["q"]
-        ids = qids.get(e["assignment_id"], [])
-        yield {"id": e["id"], "at": e["at"], "student": e["student_id"], "assignment": e["assignment_id"],
-               "set_id": sets.get(e["assignment_id"], ""), "type": e["type"], "q": q,
-               "qid": ids[q] if q is not None and 0 <= q < len(ids) else None, "t": e["t"],
-               "data": json.loads(e["data"])}
-
-
 def finished_records(con: sqlite3.Connection) -> list[dict]:
     """끝낸 시도 → tutorkit 기록 파일 한 줄 모양 (date · set · responses 1~5/None) + 시도 ID."""
     out = []

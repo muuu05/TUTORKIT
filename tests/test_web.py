@@ -1,4 +1,4 @@
-"""웹 서비스 — 학생 코드 · 수업 페이지 기록 · 숙제 채점 · 선생님 화면 · API · 명령줄 sync (Flask 시험 클라이언트)."""
+"""웹 서비스 — 학생 코드 · 수업 페이지 기록 · 숙제 채점 · 선생님 화면 · 학습 분석 DB · 알림 · 웹 앱 · 명령줄 sync."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from .conftest import EXAMPLES
 
 pytest.importorskip("flask")
 
-from tutorkit.web import create_app, init_data, set_teacher_key  # noqa: E402
+from tutorkit.web import create_app, init_data, prepare, set_teacher_key  # noqa: E402
 from tutorkit.web import db as wdb  # noqa: E402
 from tutorkit.web.security import check_key, code_hash, norm_code  # noqa: E402
 from tutorkit.web.service import objective_only  # noqa: E402
@@ -62,6 +62,11 @@ def assign(srv, kind, qs, page=None, students=("민지", "현우"), **kw):
         "page": page, "students": list(students), "due": kw.get("due"), "show_answers": kw.get("show_answers", True)})
     assert r.status_code == 200, r.json
     return r.json["id"]
+
+
+def both(srv):
+    """운영 DB + 학습 분석 DB(an)를 붙인 연결."""
+    return wdb.connect(srv["data"] / wdb.DB_NAME, srv["data"] / wdb.ANALYTICS_NAME)
 
 
 def student_client(srv, alias):
@@ -297,10 +302,13 @@ def test_delete_student_removes_everything(server):
     sid = server["api"].get("/api/t/students", headers=server["H"]).json["students"][0]["id"]
     assert t.post(f"/t/s/{sid}/delete", data={"csrf": token, "confirm_alias": "아무개"}).status_code == 400
     assert t.post(f"/t/s/{sid}/delete", data={"csrf": token, "confirm_alias": "민지"}).status_code == 302
-    con = wdb.connect(server["data"] / wdb.DB_NAME)
-    for table in ("students", "attempts", "events", "targets"):
+    con = both(server)
+    for table in ("students", "attempts", "targets", "push_subs"):
         assert con.execute(f"SELECT COUNT(*) FROM {table} WHERE {'id' if table == 'students' else 'student_id'} = ?",
                            (sid,)).fetchone()[0] == 0
+    for table, col in (("events", "learner"), ("assigned", "learner"), ("learners", "id")):   # 학습 분석 DB에서도
+        assert con.execute(f"SELECT COUNT(*) FROM an.{table} WHERE {col} = ?", (sid,)).fetchone()[0] == 0
+    assert con.execute("SELECT COUNT(*) FROM an.learners").fetchone()[0] == 1           # 다른 학생은 그대로
 
 
 def test_export_is_pseudonymous(server):
@@ -310,8 +318,15 @@ def test_export_is_pseudonymous(server):
     t, _ = teacher_client(server)
     body = t.get("/t/export/events.jsonl").get_data(as_text=True)
     rows = [json.loads(x) for x in body.splitlines()]
-    assert rows and all(r["student"].startswith("s_") for r in rows) and "민지" not in body
+    assert rows and all(r["learner"].startswith("s_") for r in rows) and "민지" not in body
+    contents = t.get("/t/export/contents.json").get_json()
+    assert contents["contents"][0]["id"] == aid and contents["contents"][0]["items"][0]["qid"]
     assert t.get("/t/export/items.csv").status_code == 200 and t.get("/t/backup.db").status_code == 200
+    blob = t.get("/t/export/analytics.db").data
+    assert blob.startswith(b"SQLite format 3") and "민지".encode() not in blob
+    page = t.get("/t/analytics").get_data(as_text=True)
+    assert "학습자" in page and "built-in" not in page
+    assert re.search(r"<b>(\d+)</b><span>문항</span>", page).group(1) == str(len(qs.questions))
 
 
 def test_security_headers_and_robots(server):
@@ -356,12 +371,21 @@ def test_cli_assign_status_sync(server, original, tmp_path, monkeypatch):
         c.post(f"/api/a/{aid}/submit", headers=XH)
         r = run(cli, ["web", "status"])
         assert r.exit_code == 0 and "완료 1/1" in r.output and "민지 2/2" in r.output
+        (data / "web").mkdir(parents=True, exist_ok=True)                 # 2.0.0.dev4가 남긴 옛 파일
+        (data / "web" / "events.jsonl").write_text(json.dumps(
+            {"id": 0, "at": "2026-10-04T00:00:00.000Z", "student": "s_old", "assignment": "x", "set_id": "s",
+             "type": "open", "q": None, "qid": None, "t": None, "data": {"note": "이전 판"}}, ensure_ascii=False)
+            + "\n", encoding="utf-8")
         r = run(cli, ["web", "sync", "--data", str(data)])
         assert r.exit_code == 0, r.output
         lines = (data / "records" / "민지.jsonl").read_text(encoding="utf-8").splitlines()
         assert len(lines) == 1 and json.loads(lines[0])["responses"] == [q["answer"] + 1 for q in stored["questions"]]
-        assert (data / "web" / "events.jsonl").exists() and "민지" not in (data / "web" / "events.jsonl").read_text(
-            encoding="utf-8")
+        events = (data / "analytics" / "events.jsonl").read_text(encoding="utf-8")
+        assert '"learner": "s_' in events and "민지" not in events and "이전 판" in events   # 옛 파일도 옮겨 붙음
+        assert not (data / "web" / "events.jsonl").exists()
+        snap = json.loads((data / "analytics" / "contents.json").read_text(encoding="utf-8"))
+        assert snap["contents"][0]["kind"] == "homework" and "민지" not in json.dumps(snap, ensure_ascii=False)
+        assert "민지" in (data / "web" / "students.json").read_text(encoding="utf-8")      # ID ↔ 별칭은 data/web에만
         r = run(cli, ["web", "sync", "--data", str(data)])            # 두 번 해도 같은 기록을 또 쓰지 않음
         assert "기록 0줄" in r.output
         r = run(cli, ["report", "민지", "--data", str(data)])
@@ -415,8 +439,321 @@ def test_lesson_page_reports_in_browser(server):
             b.close()
     finally:
         httpd.shutdown()
-    con = wdb.connect(server["data"] / wdb.DB_NAME)
+    con = both(server)
     att = con.execute("SELECT * FROM attempts WHERE assignment_id = ?", (aid,)).fetchone()
     assert att["finished_at"] and json.loads(att["first"]) == {str(i): 0 for i in range(len(picks))}
-    kinds = {r[0] for r in con.execute("SELECT type FROM events WHERE assignment_id = ?", (aid,))}
+    kinds = {r[0] for r in con.execute("SELECT type FROM an.events WHERE content = ?", (aid,))}
     assert {"open", "start", "hold", "answer", "scene", "finish"} <= kinds
+
+
+# ---------------------------------------------------------------------------
+# 학습 분석 DB — 운영 DB와 따로, 별칭 · 제목 · 문항 글 없이
+# ---------------------------------------------------------------------------
+def test_analytics_db_is_separate_and_alias_free(server, original):
+    qs, page = lesson_payload()
+    aid = assign(server, "lesson", qs, page, title="민지 보충 — 첫 발표", due="2026-10-20")
+    hq, _ = homework_set(original)
+    hid = assign(server, "homework", hq, students=("현우",))
+    c = student_client(server, "민지")
+    c.get(f"/a/{aid}")
+    c.post(f"/api/a/{aid}/events", json={"events": [{"type": "answer", "q": 0, "choice": qs.questions[0].answer},
+                                                    {"type": "finish"}]}, headers=XH)
+    h = student_client(server, "현우")
+    h.get(f"/a/{hid}")
+    h.post(f"/api/a/{hid}/answer", json={"q": 0, "choice": hq.questions[0].answer}, headers=XH)
+    h.post(f"/api/a/{hid}/submit", headers=XH)
+    con = both(server)
+    assert not wdb.has_table(con, "events")                               # 운영 DB에는 행동 기록이 없다
+    assert con.execute("SELECT COUNT(*) FROM an.learners").fetchone()[0] == 2
+    assert {r["kind"] for r in con.execute("SELECT kind FROM an.contents")} == {"lesson", "homework"}
+    assert con.execute("SELECT COUNT(*) FROM an.assigned WHERE content = ?", (aid,)).fetchone()[0] == 2
+    assert con.execute("SELECT due FROM an.contents WHERE id = ?", (aid,)).fetchone()[0] == "2026-10-20"
+    items = con.execute("SELECT * FROM an.items WHERE content = ? ORDER BY n", (hid,)).fetchall()
+    assert len(items) == len(hq.questions) and items[0]["qid"] == hq.questions[0].qid
+    assert all("target" not in p and "why" not in p for it in items for p in json.loads(it["points"]))
+    # 끝 · 제출 이벤트에 첫 시도 결과
+    fin = con.execute("SELECT data FROM an.events WHERE content = ? AND type = 'finish'", (aid,)).fetchone()
+    assert json.loads(fin[0]) == {"score": 1, "total": len(qs.questions), "first": {"0": qs.questions[0].answer}}
+    sub = json.loads(con.execute("SELECT data FROM an.events WHERE content = ? AND type = 'submit'",
+                                 (hid,)).fetchone()[0])
+    assert sub["score"] == 1 and sub["first"] == {"0": hq.questions[0].answer}
+    raw = (server["data"] / wdb.ANALYTICS_NAME).read_bytes()
+    for secret in ("민지", "현우", "보충", qs.set_id, hq.questions[0].solution.answer_text):
+        assert secret.encode() not in raw, secret                        # 별칭 · 제목 · 세트 이름 · 문항 글 없음
+    t, token = teacher_client(server)                                     # 마감을 바꾸면 분석 DB도
+    t.post(f"/t/a/{aid}", data={"csrf": token, "due": "2026-10-25"})
+    assert con.execute("SELECT due FROM an.contents WHERE id = ?", (aid,)).fetchone()[0] == "2026-10-25"
+
+
+def test_old_store_moves_events_to_analytics(tmp_path):
+    """2.0.0.dev4 저장소(운영 DB 안의 events) → 켜면 학습 분석 DB로 옮기고 운영 DB에서는 없앤다."""
+    data = tmp_path / "old"
+    data.mkdir()
+    (data / "secret.key").write_text("x" * 64, encoding="utf-8")
+    con = wdb.connect(data / wdb.DB_NAME)
+    con.executescript(wdb.SCHEMA + """
+        CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, student_id TEXT NOT NULL,
+          assignment_id TEXT NOT NULL, attempt_id TEXT, type TEXT NOT NULL, q INTEGER, t REAL,
+          data TEXT NOT NULL DEFAULT '{}');""")
+    con.execute("INSERT INTO meta VALUES ('schema', '1')")
+    con.execute("INSERT INTO meta VALUES ('code_pepper', 'p')")
+    con.execute("INSERT INTO students (id, alias, code_hash, created_at) "
+                "VALUES ('s_a', '가', 'h', '2026-10-04T00:00:00.000Z')")
+    for i in range(3):
+        con.execute("INSERT INTO events (at, student_id, assignment_id, type, data) "
+                    "VALUES (?, 's_a', 'x', 'open', '{}')",
+                    (f"2026-10-04T00:00:0{i}.000Z",))
+    con.close()
+    prepare(data)
+    con = wdb.connect(data / wdb.DB_NAME, data / wdb.ANALYTICS_NAME)
+    assert not wdb.has_table(con, "events") and wdb.get_meta(con, "schema") == wdb.SCHEMA_VERSION
+    assert [r[0] for r in con.execute("SELECT learner FROM an.events ORDER BY id")] == ["s_a"] * 3
+    assert con.execute("SELECT id FROM an.learners").fetchone()[0] == "s_a"
+    prepare(data)                                                         # 두 번 켜도 그대로
+    assert con.execute("SELECT COUNT(*) FROM an.events").fetchone()[0] == 3
+
+
+# ---------------------------------------------------------------------------
+# 알림 — 암호화 · 서명 · 구독 · 보내기 · 마감 전날
+# ---------------------------------------------------------------------------
+def _browser_keys():
+    """브라우저 쪽 구독 키 (가짜 기기)."""
+    import os
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    from tutorkit.web import webpush
+
+    priv = ec.generate_private_key(ec.SECP256R1())
+    pub = priv.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    auth = os.urandom(16)
+    return priv, auth, {"p256dh": webpush.b64u(pub), "auth": webpush.b64u(auth)}
+
+
+def test_webpush_encryption_and_vapid_signature(tmp_path):
+    http_ece = pytest.importorskip("http_ece")                           # 독립 구현으로 풀어 본다 (RFC 8188)
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+
+    from tutorkit.web import webpush
+
+    priv, auth, keys = _browser_keys()
+    msg = json.dumps({"title": "새 과제가 왔어요", "body": "첫 발표 · 마감 10/20"}, ensure_ascii=False).encode()
+    body = webpush.encrypt(msg, keys["p256dh"], keys["auth"])
+    assert http_ece.decrypt(body, private_key=priv, auth_secret=auth, version="aes128gcm") == msg
+    with pytest.raises(ValueError):
+        webpush.encrypt(b"x" * 4000, keys["p256dh"], keys["auth"])
+    key = webpush.load_key(tmp_path / "vapid.pem")
+    assert (tmp_path / "vapid.pem").stat().st_mode & 0o077 == 0
+    auth_h = webpush.vapid_headers("https://web.push.apple.com/abc", key, "https://t.example")["Authorization"]
+    jwt, k = auth_h[len("vapid t="):].split(", k=")
+    head, claims, sig = jwt.split(".")
+    raw = webpush.unb64u(sig)
+    pub = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), webpush.unb64u(k))
+    pub.verify(encode_dss_signature(int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big")),
+               f"{head}.{claims}".encode(), ec.ECDSA(hashes.SHA256()))
+    c = json.loads(webpush.unb64u(claims))
+    assert c["aud"] == "https://web.push.apple.com" and c["sub"] == "https://t.example" and k == webpush.public_key(key)
+    assert webpush.endpoint_ok("https://fcm.googleapis.com/fcm/send/x")
+    assert webpush.endpoint_ok("https://web.push.apple.com/QG1")
+    for bad in ("http://fcm.googleapis.com/x", "https://169.254.169.254/x", "https://evil.example/push",
+                "https://googleapis.com.evil.example/x", 42):
+        assert not webpush.endpoint_ok(bad)
+
+
+class FakePush:
+    """가짜 푸시 서비스 — 받은 요청을 모아 두고, gone에 있는 주소는 410."""
+
+    def __init__(self):
+        self.got, self.gone = [], set()
+
+    def __call__(self, environ, start_response):
+        body = environ["wsgi.input"].read(int(environ.get("CONTENT_LENGTH") or 0))
+        self.got.append({"path": environ["PATH_INFO"], "body": body,
+                         "headers": {k[5:]: v for k, v in environ.items() if k.startswith("HTTP_")}
+                         | {"CONTENT_ENCODING": environ.get("HTTP_CONTENT_ENCODING", "")}})
+        start_response("410 Gone" if environ["PATH_INFO"] in self.gone else "201 Created", [("Content-Length", "0")])
+        return [b""]
+
+
+@pytest.fixture()
+def pushsrv():
+    from werkzeug.serving import make_server
+
+    fake = FakePush()
+    httpd = make_server("127.0.0.1", 0, fake)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    fake.base = f"http://127.0.0.1:{httpd.server_port}"
+    yield fake
+    httpd.shutdown()
+
+
+def _subscribe(srv, client, fake, name):
+    priv, auth, keys = _browser_keys()
+    r = client.post("/api/push", json={"endpoint": f"{fake.base}/push/{name}", "keys": keys}, headers=XH)
+    assert r.status_code == 200, r.json
+    return priv, auth
+
+
+def test_push_subscribe_send_and_cleanup(server, pushsrv):
+    http_ece = pytest.importorskip("http_ece")
+    app = server["app"]
+    assert app.config["PUSH_READY"] and app.config["VAPID_PUBLIC"]
+    c = student_client(server, "민지")
+    assert app.config["VAPID_PUBLIC"] in c.get("/").get_data(as_text=True)      # 알림 켜기 카드
+    keys = _browser_keys()[2]
+    assert c.post("/api/push", json={"endpoint": "https://fcm.googleapis.com/fcm/send/a", "keys": keys}).status_code \
+        == 403                                                            # 우리 페이지에서 온 요청만
+    assert c.post("/api/push", json={"endpoint": "https://169.254.169.254/x", "keys": keys},
+                  headers=XH).status_code == 400                         # 아무 주소나 받지 않는다
+    assert c.post("/api/push", json={"endpoint": "https://fcm.googleapis.com/fcm/send/a",
+                                     "keys": {"p256dh": "AAAA", "auth": "BBBB"}}, headers=XH).status_code == 400
+    assert server["app"].test_client().post("/api/push", json={}, headers=XH).status_code == 401
+    app.config["PUSH_ALLOW_ANY"] = True                                   # 가짜 푸시 서비스로
+    priv, auth = _subscribe(server, c, pushsrv, "minji")
+    _subscribe(server, student_client(server, "현우"), pushsrv, "hyunwoo")
+    qs, page = lesson_payload()
+    r = server["api"].post("/api/t/assignments", headers=server["H"], json={
+        "kind": "lesson", "title": "첫 발표", "qset": json.loads(qs.model_dump_json(by_alias=True)), "page": page,
+        "students": ["민지"], "due": "2026-10-20"})
+    aid = r.json["id"]
+    assert r.json["notified"] == ["민지"] and r.json["push"]
+    assert [g["path"] for g in pushsrv.got] == ["/push/minji"]           # 받은 학생에게만
+    got = pushsrv.got[0]
+    assert got["headers"]["CONTENT_ENCODING"] == "aes128gcm" and got["headers"]["TTL"] == str(3 * 86400)
+    assert got["headers"]["AUTHORIZATION"].startswith("vapid t=")
+    payload = json.loads(http_ece.decrypt(got["body"], private_key=priv, auth_secret=auth, version="aes128gcm"))
+    assert payload == {"title": "새 과제가 왔어요", "body": "첫 발표 · 마감 10/20", "url": f"/a/{aid}",
+                       "tag": f"a-{aid}"}
+    con = both(server)
+    assert tuple(con.execute("SELECT kind, devices FROM notices WHERE assignment_id = ?", (aid,)).fetchone()) \
+        == ("new", 1)
+    assert con.execute("SELECT COUNT(*) FROM an.events WHERE content = ? AND type = 'notice'",
+                       (aid,)).fetchone()[0] == 1
+    # 대시보드: 학생 더하기 → 새로 받은 학생에게 / [안 한 학생에게 알림] → 30분에 한 번
+    t, token = teacher_client(server)
+    sid_h = [s["id"] for s in server["api"].get("/api/t/students", headers=server["H"]).json["students"]
+             if s["alias"] == "현우"][0]
+    t.post(f"/t/a/{aid}", data={"csrf": token, "add": [sid_h]})
+    assert pushsrv.got[-1]["path"] == "/push/hyunwoo"
+    assert "알림을 켠 학생 2/2명" in t.get(f"/t/a/{aid}").get_data(as_text=True)
+    pushsrv.gone.add("/push/hyunwoo")                                    # 현우 기기의 구독이 사라짐
+    r = t.post(f"/t/a/{aid}/remind", data={"csrf": token})
+    assert "sent=2" in r.headers["Location"]
+    assert con.execute("SELECT COUNT(*) FROM push_subs WHERE student_id = ?", (sid_h,)).fetchone()[0] == 0
+    r = t.post(f"/t/a/{aid}/remind", data={"csrf": token})
+    assert "push_error" in r.headers["Location"]                         # 곧바로 또는 안 됨
+    # 다른 학생으로(로그아웃) · 코드 재발급 → 그 기기 알림 끊김
+    c.post("/logout")
+    assert con.execute("SELECT COUNT(*) FROM push_subs").fetchone()[0] == 0
+    c2 = student_client(server, "민지")
+    _subscribe(server, c2, pushsrv, "minji2")
+    sid_m = [s["id"] for s in server["api"].get("/api/t/students", headers=server["H"]).json["students"]
+             if s["alias"] == "민지"][0]
+    t.get(f"/t/s/{sid_m}")
+    assert "켬 · 기기 1대" in t.get(f"/t/s/{sid_m}").get_data(as_text=True)
+    t.post(f"/t/s/{sid_m}/code", data={"csrf": token})
+    assert con.execute("SELECT COUNT(*) FROM push_subs").fetchone()[0] == 0
+
+
+def test_due_eve_reminder_once(server, pushsrv):
+    import datetime as dt
+
+    from tutorkit.web import notify
+
+    app = server["app"]
+    app.config["PUSH_ALLOW_ANY"] = True
+    _subscribe(server, student_client(server, "민지"), pushsrv, "m")
+    h = student_client(server, "현우")
+    _subscribe(server, h, pushsrv, "h")
+    day = dt.datetime.now(wdb.KST).date() + dt.timedelta(days=2)          # 과제를 만든 지 하루 넘게 지난 날 저녁
+    evening = dt.datetime.combine(day, dt.time(20, 0), wdb.KST)
+    qs, page = lesson_payload()
+    aid = assign(server, "lesson", qs, page, due=(day + dt.timedelta(days=1)).isoformat())
+    h.get(f"/a/{aid}")
+    h.post(f"/api/a/{aid}/events", json={"events": [{"type": "finish"}]}, headers=XH)   # 현우는 끝냄
+    pushsrv.got.clear()
+    cfg = {k: app.config[k] for k in ("DB", "ANALYTICS", "VAPID_KEY", "PUSH_SUBJECT")}
+    assert notify.run_due(cfg, evening - dt.timedelta(hours=2)) == 0      # 아직 저녁 7시 전
+    assert notify.run_due(cfg, evening) == 1 and [g["path"] for g in pushsrv.got] == ["/push/m"]
+    assert notify.run_due(cfg, evening + dt.timedelta(hours=1)) == 0      # 한 번만
+    fresh = assign(server, "lesson", qs, page, due=(dt.datetime.now(wdb.KST).date() + dt.timedelta(days=1)).isoformat())
+    late = dt.datetime.now(wdb.KST).replace(hour=21) if dt.datetime.now(wdb.KST).hour < 21 else dt.datetime.now(wdb.KST)
+    assert notify.run_due(cfg, late) == 0                                 # 방금 만든 과제는 새 과제 알림으로 충분
+    assert both(server).execute("SELECT COUNT(*) FROM notices WHERE assignment_id = ? AND kind = 'due'",
+                                (fresh,)).fetchone()[0] == 0
+
+
+# ---------------------------------------------------------------------------
+# 웹 앱 (홈 화면에 추가)
+# ---------------------------------------------------------------------------
+def test_pwa_manifest_worker_and_icons(server):
+    c = server["app"].test_client()
+    r = c.get("/manifest.webmanifest")
+    m = json.loads(r.data)
+    assert r.headers["Content-Type"].startswith("application/manifest+json")
+    assert m["display"] == "standalone" and m["start_url"] == "/" and m["name"] == "tutorkit"
+    assert any(i.get("purpose") == "maskable" for i in m["icons"])
+    for icon in [i["src"] for i in m["icons"]] + ["/static/apple-touch-icon.png", "/static/badge-72.png",
+                                                  "/static/icon-32.png"]:
+        got = c.get(icon)
+        assert got.status_code == 200 and got.data[:8] == b"\x89PNG\r\n\x1a\n", icon
+    sw = c.get("/sw.js")
+    assert sw.status_code == 200 and "javascript" in sw.headers["Content-Type"]
+    assert sw.headers["Cache-Control"] == "no-cache"
+    assert "showNotification" in sw.get_data(as_text=True)
+    assert "인터넷에 연결되어 있지 않아요" in c.get("/offline").get_data(as_text=True)
+    page = c.get("/").get_data(as_text=True)
+    assert 'rel="manifest"' in page and "apple-touch-icon" in page and "/static/app.js" in page
+    assert "worker-src 'self'" in c.get("/").headers["Content-Security-Policy"]
+
+
+@pytest.mark.slow
+def test_pwa_in_browser(server):
+    """실제 브라우저(안드로이드 휴대폰 크기): 서비스 워커 등록 · '앱처럼 쓰기' 카드 · 인터넷이 끊기면 안내 화면."""
+    from werkzeug.serving import make_server
+
+    from .test_video import _chromium_ok
+
+    if not _chromium_ok():
+        pytest.skip("Chromium 없음")
+    from playwright.sync_api import sync_playwright
+
+    httpd = make_server("127.0.0.1", 0, server["app"])
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_port}"
+    ua = ("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) "
+          "Chrome/126.0 Mobile Safari/537.36")
+    try:
+        with sync_playwright() as pw:
+            b = pw.chromium.launch()
+            ctx = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, user_agent=ua)
+            p = ctx.new_page()
+            errors: list[str] = []
+            p.on("pageerror", lambda e, errs=errors: errs.append(str(e)))
+            p.goto(base + "/")
+            p.fill("#code", server["codes"]["민지"])
+            with p.expect_navigation():
+                p.tap("button[type=submit]")
+            p.wait_for_function("navigator.serviceWorker.controller !== null || "
+                                "navigator.serviceWorker.ready.then(() => true)")
+            p.evaluate("navigator.serviceWorker.ready")
+            p.wait_for_selector("#app-card:not([hidden])")
+            assert p.is_visible(".ins-other")                              # 안드로이드: 메뉴에서 홈 화면에 추가
+            p.wait_for_selector(".app-push:not([hidden])")
+            assert "막혀 있어요" in p.inner_text(".push-msg") and not p.is_visible(".push-on")   # 알림 거부 상태
+            # 처음 쓰는 휴대폰처럼 (아직 묻지 않음) — 헤드리스 크로미움은 알림이 늘 '거부'라 흉내 낸다
+            p.add_init_script("Object.defineProperty(Notification, 'permission', {get: () => 'default'})")
+            p.reload()                                                     # + 서비스 워커가 화면을 맡은 뒤
+            p.wait_for_selector(".push-on:not([hidden])")
+            assert "새 과제와 마감 전날" in p.inner_text(".push-msg")
+            p.wait_for_function("navigator.serviceWorker.controller !== null")
+            assert errors == []
+            httpd.shutdown()                       # 서버에 닿지 않으면 (오프라인 흉내는 서비스 워커에 안 먹힘)
+            p.goto(base + "/a/zzzz")
+            assert "인터넷에 연결되어 있지 않아요" in p.content()
+            b.close()
+    finally:
+        httpd.shutdown()

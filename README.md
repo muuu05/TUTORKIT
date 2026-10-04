@@ -24,7 +24,7 @@
 | `tutorkit variant` | 변형 문제 12유형 — 어법·어휘(밑줄·네모), 순서, 삽입, 빈칸, 주제·제목·요지 등, 요약문, 무관한 문장, 서술형(어법 고치기·배열 영작) |
 | `tutorkit record` · `report` · `recommend` | 학생 답 기록 → 자동 채점 → 유형·어법 영역별 리포트(PDF) → 다음 수업 제안 |
 | `tutorkit video` | 설명 영상(16:9 mp4) · 누르는 수업 페이지 — 지문 전체 해설 · 학생이 놓친 포인트 보충 · 지문 내용 애니메이션(개념 그림 · 이야기 연기). 질문에서 학생이 답을 눌러야 넘어가고, 결과 줄을 `record`로 기록 |
-| `tutorkit web` | 웹 서비스 — 학생별 코드로 들어와 수업 페이지·변형 숙제를 하고, 했는지 안 했는지·답·다시 본 기록이 자동으로 쌓임 (대시보드 + `sync`로 리포트 연결) |
+| `tutorkit web` | 웹 서비스 — 학생별 코드로 들어와 수업 페이지·변형 숙제를 하고, 했는지 안 했는지·답·다시 본 기록이 자동으로 쌓임. 홈 화면에 추가하는 웹 앱 + 새 과제·마감 알림, 학습 분석 DB (대시보드 + `sync`로 리포트 연결) |
 | `tutorkit vocab` | 어휘 시험지 — 빈칸형·동의어형 + 교사용 정답 쪽 |
 | `tutorkit check` | 데이터 규칙 검사만 (PDF 없음) |
 | `tutorkit extract` | 기출 문제지(2단)·해설지(3단) PDF에서 문항 원문·[해석]·정답표 추출 |
@@ -167,12 +167,14 @@ tutorkit record 민지 "2026-10-06_02_first_speech_s1 ①①①"                
 
 ### 웹 서비스 — 링크로 보내고, 했는지 확인하고, 데이터로 쌓기
 
-자세히: [docs/WEB.md](docs/WEB.md) (PythonAnywhere 무료 · Fly.io 설치 안내 포함)
+자세히: [docs/WEB.md](docs/WEB.md) (Fly.io 도쿄 설치 · PythonAnywhere 안내 포함)
 
 - 학생: 링크 → 코드 한 번 → 내 과제 → 수업 페이지 · 변형 숙제 (기록은 자동 전달, 숙제는 서버가 채점하고 제출 뒤에만 정답)
-- 선생님: 대시보드 `/t`에서 과제별 완료 · 하는 중 · 안 함, 점수, 다시 본 횟수, 문항별 정답률 · 학생 추가와 코드 재발급
-- PC: `tutorkit web assign 파일 --students 민지,현우` → 링크 · `tutorkit web status` · `tutorkit web sync` → `tutorkit report`
-- 기록 두 층: 학생별 기록(`data/records`) + 큰 통(모든 행동, 가명 ID — `data/web/events.jsonl`)
+- 웹 앱: 홈 화면에 추가하면 앱처럼 열리고, [알림 켜기]를 누른 기기는 새 과제 · 마감 전날 알림을 받음 (스토어 · 심사 없음)
+- 선생님: 대시보드 `/t`에서 과제별 완료 · 하는 중 · 안 함, 점수, 다시 본 횟수, 문항별 정답률 · [안 한 학생에게 알림] · 학생 추가와 코드 재발급
+- PC: `tutorkit web assign 파일 --students 민지,현우` → 링크 + 알림 · `tutorkit web status` · `tutorkit web sync` → `tutorkit report`
+- DB 두 개: 운영 DB(학생별 시도 → `data/records`) + **학습 분석 DB**(모든 행동, 별칭 없이 학생 ID — 어떤 콘텐츠가 도움이 되는지
+  판단하는 데 씀, sync하면 `data/analytics/`)
 
 ## 8. 폴더 구조
 
@@ -184,14 +186,14 @@ src/tutorkit/
   variants/                       변형 문제 생성기 (12유형)
   tags.py  bank.py  report.py     어법 영역 태그 · 문항 은행·학생 기록 · 리포트·제안
   video/                          설명 영상 · 수업 페이지 (대본 · 그림 · 목소리 · 타임라인 · 효과음 · 렌더링)
-  web/                            웹 서비스 (Flask · SQLite — 학생 코드 · 과제 · 기록 · 대시보드 · API)
+  web/                            웹 서비스 (Flask · SQLite 두 개 — 학생 코드 · 과제 · 기록 · 알림 · 웹 앱 · 학습 분석 DB · API)
   extract.py  vocab.py  cli.py
 examples/naesin/                  실제 수업에 쓴 내신 12지문 (2021~2022 고1 학평)
 examples/original/                자작 지문 (저작권 걱정 없는 예시 · 변형 데이터 포함)
 examples/vocab/                   어휘 시험지 7회분 (DAY 29~39)
 data/                             문항 은행·학생 기록 (수업에 쓰면서 쌓임, 비공개 저장소 전제)
 docs/                             설계 · 데이터 형식 · 규칙 · 변형 문제 · 문항 은행 · 설명 영상 · 웹 서비스 · 로드맵
-Dockerfile  fly.toml              웹 서비스 배포 (Fly.io) — PythonAnywhere는 docs/WEB.md
+Dockerfile  fly.toml              웹 서비스 배포 (Fly.io 도쿄) — PythonAnywhere는 docs/WEB.md
 tests/                            pytest (빠른 테스트 + 렌더링 테스트)
 ```
 

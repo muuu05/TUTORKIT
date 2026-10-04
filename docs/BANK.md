@@ -34,13 +34,19 @@ tutorkit recommend 민지 --pool examples/naesin
 data/
   sets/2026-10-03_민지-10월1주_s1.json   세트 (문항·정답·해설·포인트 정보)
   records/민지.jsonl                      한 줄 = 한 번의 응시, 학생이 고른 답만
-  web/events.jsonl                        웹 서비스의 큰 통 — 모든 행동(가명 ID), `tutorkit web sync`가 이어 붙임
-  web/students.json · web/sync.json       가명 ID ↔ 별칭 표 · 어디까지 가져왔는지
+  analytics/events.jsonl                  학습 분석 DB의 사본 — 모든 행동(별칭 없이 학생 ID), `tutorkit web sync`가 이어 붙임
+  analytics/contents.json                 콘텐츠 · 문항 정보 · 누가 받았는지 (sync할 때마다 새로 씀)
+  web/students.json · web/sync.json       학생 ID ↔ 별칭 표(분석 사본과 따로) · 어디까지 가져왔는지
   .index.sqlite                           조회용 색인 — git 제외, 언제 지워도 됨
 ```
 
 웹 서비스(docs/WEB.md)에서 가져온 기록 줄에는 `"via": "web"`, 시도 ID(`attempt`), 다시 본 횟수(`replays`)가 더 붙습니다.
 채점과 리포트는 같은 방식으로 읽습니다 (`date` · `set` · `responses`만 씀).
+
+학습 분석 사본 `analytics/events.jsonl`의 한 줄은 `{"id", "at", "learner", "content", "type", "q", "qid", "t", "data"}` —
+`content`는 `contents.json`의 콘텐츠 ID, `qid`는 문항 은행의 문항 ID와 같은 내용 해시라 문항 내용은 내 은행에서 찾습니다.
+`contents.json`의 `set_key`는 세트 ID의 SHA-256 앞 16자리입니다 (세트 이름에 별칭이 들어갈 수 있어 이름 대신 해시).
+끝(`finish`) · 제출(`submit`) 줄의 `data`에는 첫 시도 결과(`score` · `total` · `first`: 문항 번호 → 고른 답, 0부터)가 있습니다.
 
 - **채점 결과는 저장하지 않습니다.** 정답은 세트 파일에 있으므로, 정답을 고치면 채점이 저절로 바뀝니다.
 - **문항 ID는 내용 해시**라서 같은 문항이 두 번 저장되지 않고, 이름이 같아도 내용이 다르면 `-2`가 붙은 새 세트가 됩니다.

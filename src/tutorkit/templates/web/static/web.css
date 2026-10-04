@@ -9,6 +9,7 @@
   color-scheme: light;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; }
 body { background: var(--paper); color: var(--ink); font: 16px/1.6 var(--ko); word-break: keep-all;
        -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
@@ -81,6 +82,12 @@ h2 { font-size: 18px; margin: 28px 0 10px; }
 .task .t { font-weight: 700; line-height: 1.4; }
 .task .m { font-size: 13px; color: var(--gray); }
 .task .go { flex: none; font-size: 22px; }
+
+/* 학생: 앱처럼 쓰기 (홈 화면에 추가 · 알림) */
+.app-card { margin-top: 28px; }
+.app-head { display: flex; align-items: center; gap: 10px; }
+.app-head img { border-radius: 10px; border: 1.5px solid var(--ink); }
+.app-card p { margin: 8px 0; }
 
 /* 숙제 */
 .hq { scroll-margin-top: 12px; }
@@ -173,6 +180,12 @@ h2 { font-size: 18px; margin: 28px 0 10px; }
 .timeline li { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .timeline .when { flex: none; width: 92px; color: var(--gray); font-variant-numeric: tabular-nums; }
 .copyline { display: flex; gap: 8px; align-items: center; }
+.pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px;
+        border: 1.5px solid var(--ink); background: var(--accent-soft); white-space: nowrap; }
+.stat { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.stat div { background: var(--card); border: 1.5px solid var(--ink); border-radius: 14px; padding: 10px 12px; }
+.stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 13px; color: var(--gray); }
 .copyline input { flex: 1; min-width: 0; min-height: 40px; padding: 6px 10px; border: 1.5px solid var(--line);
                   border-radius: 10px; font-family: var(--mono); font-size: 13px; background: var(--paper); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

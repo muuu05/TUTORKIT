@@ -87,11 +87,16 @@ class RateLimiter:
 
 
 def client_ip(request) -> str:
-    """학생 기기 주소 (시도 횟수 제한용). 프록시 뒤면 프록시가 넣은 X-Real-IP를 먼저 본다."""
+    """학생 기기 주소 (시도 횟수 제한용 — 저장하지 않음).
+
+    서버 앞의 프록시가 덮어쓰는 머리말만 믿는다: TUTORKIT_WEB_IP_HEADER (Fly.io는 Fly-Client-IP,
+    PythonAnywhere는 X-Real-IP). 정하지 않았으면 ProxyFix가 고친 연결 주소.
+    """
     import os
 
-    if os.environ.get("TUTORKIT_WEB_PROXIES", "1") != "0":
-        real = request.headers.get("X-Real-IP", "").strip()
+    name = os.environ.get("TUTORKIT_WEB_IP_HEADER", "").strip()
+    if name:
+        real = request.headers.get(name, "").split(",")[0].strip()
         if real:
             return real
     return request.remote_addr or "?"
