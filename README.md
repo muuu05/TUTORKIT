@@ -164,7 +164,8 @@ tutorkit record 민지 "2026-10-06_02_first_speech_s1 ①①①"                
   `--voice recorded:폴더`로 선생님 녹음도 됩니다. 이야기의 **인물 대사는 인물마다 다른 목소리**로 (`cast`의 look에 맞춰 자동)
 - `tutorkit voice` — 목소리 견본 듣기(`audition`) · 해설/인물 목소리와 빠르기 고르기(`set`) · 한 줄 들어 보기(`say`) · 발음 사전(`fix`)
 - 유료 목소리 **ElevenLabs v4**(`tutorkit voice engine elevenlabs`, 키는 환경 변수 `ELEVENLABS_API_KEY`) — 대사 말투(`tone`)까지,
-  받은 소리는 캐시해 같은 글을 다시 사지 않음 · 실패하면 Supertonic으로 계속
+  받은 소리는 캐시해 같은 글을 다시 사지 않음 · 실패하면 Supertonic으로 계속 · 무료 요금제 소리는 표시하고 올리지 않음
+  (유료로 바꾸면 그 소리만 다시 받음 — docs/VIDEO.md '무료 요금제로 시작해서')
 - 내레이션은 데이터(해석·근거·요지)에 있는 말만 씁니다. 대본 JSON을 확인·수정한 뒤 `video render`로 만듭니다 (★).
   다른 음성 방식은 `Voice` 부품 하나만 추가하면 됩니다.
 

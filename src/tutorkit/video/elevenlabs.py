@@ -15,6 +15,10 @@
 - 한 번 실행에 새로 보낼 글자 수 상한: 환경 변수 TUTORKIT_TTS_MAX_CHARS (기본 30000 ≈ 수업 페이지 12편).
 - 보낸 글(지문 · 해석)은 ElevenLabs 계정의 생성 기록에 남는다 (기록을 끄는 기능은 엔터프라이즈 전용).
   학생 별칭 · 기록은 보내지 않는다.
+- 요금제: 무료 요금제로 만든 소리는 상업적으로 쓸 수 없고, 나중에 유료로 바꿔도 그때 만든 소리는 그대로 상업적 이용 불가
+  (ElevenLabs 도움말 "Content created outside of a paid subscription (before or after) cannot be used
+  commercially"). 그래서 받은 소리 파일 이름에 그때 요금제(paid · free · unknown)를 붙이고, 지금 유료면 무료 · 모름 때
+  받은 소리는 다시 받는다. 요금제는 GET /v1/user/subscription(크레딧 들지 않음)으로, 필요할 때만 실행마다 한 번 묻는다.
 """
 
 from __future__ import annotations
@@ -41,6 +45,7 @@ TAG_MODELS = ("eleven_v3", "eleven_v4")     # 오디오 태그 · language_code�
 PRICE_PER_1K = {"eleven_v4": 0.08, "eleven_v4_turbo": 0.04, "eleven_v3": 0.08, "eleven_multilingual_v2": 0.08,
                 "eleven_flash_v2_5": 0.04}
 DEFAULT_MAX = 30000
+PLANS = ("paid", "free", "unknown")          # 받은 소리 파일 이름의 요금제 구분 — 유료 소리를 먼저 찾는다
 
 
 class ElevenLabsError(RuntimeError):
@@ -71,10 +76,17 @@ def _detail(body: bytes) -> str:
 
 def _message(code: int, body: bytes) -> str:
     why = _detail(body)
+    low = why.lower()
+    if "free" in low and any(w in low for w in ("tier", "plan", "users", "subscription", "upgrade")):
+        return ("ElevenLabs 무료 요금제에서는 이 요청을 쓸 수 없어요 — 예: Voice Library 목소리는 유료 요금제부터 "
+                f"API로 쓸 수 있어요 ({why})")
+    if code == 402 or "quota" in low or "credit" in low:
+        return f"ElevenLabs 크레딧이 부족해요 — 요금제 · 남은 크레딧(키에 건 한도 포함)을 확인해 주세요 ({why})"
+    if code in (401, 403) and "permission" in low:
+        return (f"ElevenLabs API 키에 이 기능을 쓸 권한이 없어요 — 사이트의 API Keys에서 키의 권한 범위를 "
+                f"확인해 주세요 ({why})")
     if code == 401:
         return f"ElevenLabs API 키가 맞지 않아요 — 환경 변수 {KEY_ENV}를 확인해 주세요 ({why})"
-    if code == 402 or "quota" in why.lower() or "credit" in why.lower():
-        return f"ElevenLabs 크레딧이 부족해요 — 요금제 · 남은 크레딧을 확인해 주세요 ({why})"
     if code == 404:
         return f"ElevenLabs에서 목소리를 찾지 못했어요 — tutorkit voice list로 목소리를 확인해 주세요 ({why})"
     if code == 422:
@@ -139,6 +151,13 @@ class ElevenLabsClient:
         return self._call("POST", f"/v1/text-to-speech/{urllib.parse.quote(voice_id, safe='')}", body,
                           params={"output_format": output}, accept="audio/mpeg")
 
+    def subscription(self) -> dict:
+        """요금제 · 이번 기간에 쓴 양 (GET /v1/user/subscription — tier · character_count · character_limit ·
+        next_character_count_reset_unix). 크레딧이 들지 않는다."""
+        raw, _ = self._call("GET", "/v1/user/subscription")
+        data = json.loads(raw.decode("utf-8"))
+        return data if isinstance(data, dict) else {}
+
     def voices(self, limit: int = 500) -> list[dict]:
         """내 계정에서 쓸 수 있는 목소리 (GET /v2/voices, 쪽 넘김)."""
         out: list[dict] = []
@@ -179,6 +198,14 @@ def resolve(name_or_id: str, rows: list[dict]) -> dict:
         raise ValueError(f"내 목소리에 '{q}'가 없어요 — tutorkit voice list로 이름을 확인하거나, "
                          "ElevenLabs 사이트의 Voice Library에서 먼저 추가해 주세요")
     raise ValueError(f"'{q}'에 맞는 목소리가 여럿이에요: " + ", ".join(f"{r['name']} ({r['id']})" for r in hit[:6]))
+
+
+def plan_class(tier: str | None) -> str:
+    """요금제 이름 → 'free' · 'paid' · 'unknown'. 무료 요금제에는 상업적 이용 허락이 없다 (ElevenLabs 도움말)."""
+    t = (tier or "").strip().lower()
+    if not t:
+        return "unknown"
+    return "free" if t.startswith("free") else "paid"
 
 
 def price(model: str, chars: int) -> float:
@@ -224,6 +251,11 @@ class ElevenLabsVoice(Voice):
         self.made = 0          # 이번에 새로 만든 비트 파일
         self.sent = 0          # 이번에 ElevenLabs로 보낸 글자 수 (요금 기준)
         self.requests = 0      # 이번에 보낸 요청 수
+        self.renewed = 0       # 무료 · 모름 때 받은 소리를 지금(유료) 요금제로 다시 받은 수
+        self.used: set[str] = set()        # 이번 대본에 쓴 소리의 요금제 구분 (paid · free · unknown)
+        self.sub: dict = {}                # GET /v1/user/subscription 결과 (물어봤을 때만)
+        self.account_error = ""            # 요금제를 못 읽은 까닭
+        self._account: str | None = None
 
     # -- 엔진 ------------------------------------------------------------------
     def client(self) -> ElevenLabsClient:
@@ -233,6 +265,26 @@ class ElevenLabsVoice(Voice):
 
     def prepare(self, script) -> None:
         self.plan = cast_plan(script, self.voices, "elevenlabs")
+
+    def account(self) -> str:
+        """지금 계정의 요금제 구분 'paid' · 'free' · 'unknown' — 실행마다 한 번만 묻는다 (크레딧 들지 않음)."""
+        if self._account is None:
+            try:
+                self.sub = self.client().subscription()
+                self._account = plan_class(self.sub.get("tier"))
+            except ElevenLabsError as e:
+                self._account, self.account_error = "unknown", str(e)
+        return self._account
+
+    def reusable(self, plan: str | None) -> bool:
+        """그때 요금제가 plan인 소리를 지금 다시 써도 되는지 — 유료 소리는 언제나, 무료 · 모름 소리는
+        지금도 유료가 아닐 때만 (유료로 바꾼 뒤에는 다시 받아 수업에 쓸 수 있는 소리로).
+        유료 소리만 쓰면 요금제를 묻지도 않는다 (인터넷 없이도)."""
+        return plan == "paid" or self.account() != "paid"
+
+    def license(self) -> str:
+        """이번 대본 소리의 요금제: 'free'(하나라도 무료) · 'unknown' · 'paid' · ''(소리 없음)."""
+        return next((p for p in ("free", "unknown", "paid") if p in self.used), "")
 
     def role(self, speaker: str = "") -> tuple[str, float]:
         p = self.plan.get(speaker) if speaker else None
@@ -261,13 +313,25 @@ class ElevenLabsVoice(Voice):
         blob = json.dumps([sent, language, seed, voice, round(speed, 3), s], ensure_ascii=False, sort_keys=True)
         return hashlib.sha1(blob.encode("utf-8")).hexdigest()[:16]
 
-    def fetch(self, sent: str, voice: str, speed: float, language: str | None, seed: int) -> Path:
-        """한 번 받은 소리는 _api/키.(mp3|wav)로 두고 다시 쓴다 — 같은 글을 두 번 사지 않게."""
+    def _cached(self, key: str) -> tuple[Path, str] | None:
+        """받아 둔 소리 (파일, 그때 요금제) — 유료 소리부터. 요금제가 없는 이름(2.0.0.dev7)은 'unknown'."""
+        cache = self.folder / "_api"
+        for plan in (*PLANS, ""):
+            for ext in (".mp3", ".wav"):
+                path = cache / (f"{key}.{plan}{ext}" if plan else f"{key}{ext}")
+                if path.exists():
+                    return path, plan or "unknown"
+        return None
+
+    def fetch(self, sent: str, voice: str, speed: float, language: str | None, seed: int) -> tuple[Path, str]:
+        """한 번 받은 소리는 _api/키.요금제.(mp3|wav)로 두고 다시 쓴다 — 같은 글을 두 번 사지 않게.
+        단 무료 · 모름 때 받은 소리는 지금 유료면 다시 받는다 (무료 요금제 소리는 상업적 이용 불가). → (파일, 요금제)"""
         key = self._key(sent, language, seed, voice, speed)
         cache = self.folder / "_api"
-        for ext in (".mp3", ".wav"):
-            if (cache / f"{key}{ext}").exists():
-                return cache / f"{key}{ext}"
+        hit = self._cached(key)
+        if hit and self.reusable(hit[1]):
+            return hit
+        plan = self.account()
         if self.sent + len(sent) > self.max_chars:
             raise ElevenLabsError(f"이번에 ElevenLabs로 보낼 글이 상한({self.max_chars:,}자)을 넘어요 — "
                                   "대본을 확인하거나 "
@@ -278,11 +342,12 @@ class ElevenLabsVoice(Voice):
             raise ElevenLabsError("ElevenLabs가 빈 소리를 보냈어요")
         ext = ".wav" if data[:4] == b"RIFF" or "wav" in ctype else ".mp3"
         cache.mkdir(parents=True, exist_ok=True)
-        path = cache / f"{key}{ext}"
+        path = cache / f"{key}.{plan}{ext}"
         path.write_bytes(data)
         self.sent += len(sent)
         self.requests += 1
-        return path
+        self.renewed += hit is not None
+        return path, plan
 
     def audio_for(self, scene: int, beat: int, text: str, speaker: str = "", tone: str = "") -> Path | None:
         sent, language, english = self.request_text(text, tone)
@@ -295,9 +360,11 @@ class ElevenLabsVoice(Voice):
         stem = f"{scene + 1:02d}-{beat + 1:02d}"
         path = self.folder / f"{stem}.wav"
         old = self.clips.get(stem)
-        if path.exists() and old and old.get("key") == key:
+        if path.exists() and old and old.get("key") == key and self.reusable(old.get("plan")):
+            self.used.add(old.get("plan") or "unknown")
             return path
-        raw = self.fetch(sent, voice, sp, language, seed)
+        raw, plan = self.fetch(sent, voice, sp, language, seed)
+        self.used.add(plan)
         clip = self.polish(raw)
         if not len(clip):
             return None
@@ -306,7 +373,7 @@ class ElevenLabsVoice(Voice):
         write_wav(path, clip, SR)
         self.clips[stem] = {"key": key, "text": text, "sent": sent, "language": language, "voice": voice,
                             "voice_name": self.names.get(voice, ""), "speed": round(sp, 3), "speaker": speaker,
-                            "tone": tone, "seconds": round(len(clip) / SR, 2), "chars": len(sent)}
+                            "tone": tone, "seconds": round(len(clip) / SR, 2), "chars": len(sent), "plan": plan}
         self.made += 1
         self._save()
         return path
@@ -327,7 +394,7 @@ class ElevenLabsVoice(Voice):
         if not sent:
             raise ValueError("읽을 글이 없어요")
         sp = speed * (self.voices.en_speed if english else 1.0)
-        raw = self.fetch(sent, voice, sp, language, text_seed(sent, voice) if seed is None else seed)
+        raw, _ = self.fetch(sent, voice, sp, language, text_seed(sent, voice) if seed is None else seed)
         return self.polish(raw), SR, sent
 
     def _save(self) -> None:
@@ -351,6 +418,9 @@ class ElevenLabsVoice(Voice):
         return " · ".join(parts)
 
     def cost_line(self) -> str:
-        """'새로 보낸 글 2,410자 · 요청 27번 · 정가 약 $0.19 (eleven_v4)'."""
+        """'새로 보낸 글 2,410자 · 요청 27번 · 정가 약 $0.19 (eleven_v4)' — 무료 요금제면 무료 크레딧에서."""
         m = self.settings["model"]
-        return f"새로 보낸 글 {self.sent:,}자 · 요청 {self.requests}번 · 정가 약 ${price(m, self.sent):.2f} ({m})"
+        head = f"새로 보낸 글 {self.sent:,}자 · 요청 {self.requests}번"
+        if self._account == "free":
+            return f"{head} · 무료 요금제 크레딧에서 ({m}, 상업적 이용 불가)"
+        return f"{head} · 정가 약 ${price(m, self.sent):.2f} ({m})"

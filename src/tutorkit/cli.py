@@ -456,7 +456,7 @@ def _video_out(script, name: str, o: VOpts) -> int:
         code = 0
     if code or not o.play or o.stills:
         return code
-    return _play_page(script, name, o, tl, qset)
+    return _play_page(script, name, o, tl, qset, v)
 
 
 def _voice_fallback(script, folder: Path, o: VOpts, err: Exception):
@@ -494,6 +494,7 @@ def _voice_report(v) -> None:
         _echo(f"    {v.cost_line()}")
         if any(p.get("fallback") for p in v.plan.values()):
             _echo("    ! look 목소리를 정하지 않은 인물은 해설 목소리로 읽었어요 — tutorkit voice set girl 이름 …")
+        _license_report(v)
         return
     if getattr(v, "name", "") != "supertonic":
         return
@@ -508,6 +509,23 @@ def _voice_report(v) -> None:
     if v.flagged():
         _echo("    → 들어 보고 어색하면: 여러 대본에 나오는 말은 `tutorkit voice fix \"말\" \"읽을 말\"`, "
               "이 비트만이면 대본 JSON의 그 비트에 \"spoken\": \"읽을 글\"")
+
+
+def _license_report(v) -> None:
+    """ElevenLabs 요금제: 무료 요금제 소리는 상업적 이용 불가 (나중에 유료로 바꿔도 그때 만든 소리는 그대로)."""
+    if v.renewed:
+        _echo(f"    무료 요금제(또는 확인 못 한 요금제) 때 받은 소리 {v.renewed}개를 지금 요금제로 다시 받았어요")
+    lic = v.license()
+    if lic == "free":
+        _echo("    ! 무료 요금제로 만든 소리예요 — 무료 요금제 소리는 상업적 이용(과외 수업)이 안 돼요 "
+              "(ElevenLabs 이용 조건).")
+        _echo("      혼자 들어 보는 시험용으로만. 유료 요금제로 바꾼 뒤 같은 명령을 다시 실행하면 "
+              "그 소리만 다시 받아요.")
+        _echo("      (web assign은 이 수업 페이지를 올리지 않아요)")
+    elif lic == "unknown":
+        why = f" ({v.account_error[:90]})" if v.account_error else ""
+        _echo(f"    ! 요금제를 확인하지 못했어요{why} — 무료 요금제라면 수업에 쓰면 안 돼요.")
+        _echo("      키의 권한 범위에서 요금제 정보(/v1/user/subscription)를 읽을 수 있게 하면 정확히 알 수 있어요.")
 
 
 def _render(script, name: str, o: VOpts, v, ctx) -> int:
@@ -546,11 +564,13 @@ def _render(script, name: str, o: VOpts, v, ctx) -> int:
     return 0
 
 
-def _play_page(script, name: str, o: VOpts, tl, qset) -> int:
+def _play_page(script, name: str, o: VOpts, tl, qset, v=None) -> int:
     """누르는 수업 페이지 (HTML 한 장) — 질문에서 학생의 답을 기다리고, 끝에 결과 줄을 보여 준다."""
     from .video.render import build_html, voice_data_uri
 
     meta: dict = {"lesson": name}
+    if tl.voiced and getattr(v, "name", "") == "elevenlabs" and v.license() in ("free", "unknown"):
+        meta[VOICE_LICENSE] = v.license()      # web assign이 보고 막는다 (무료 요금제 소리는 상업적 이용 불가)
     set_id = ""
     if o.bank and qset is not None and qset.questions:
         from . import bank as B
@@ -574,6 +594,17 @@ def _play_page(script, name: str, o: VOpts, tl, qset) -> int:
             _echo(f'  기록: tutorkit record 별칭 {o.out / (name + "_questions.json")} "②①…"  '
                   "(--bank로 만들면 결과 줄에 세트 ID가 들어감)")
     return 0
+
+
+VOICE_LICENSE = "voiceLicense"
+
+
+def _page_voice_license(page: str) -> str:
+    """수업 페이지에 든 ElevenLabs 소리의 요금제 표시 — 'free' · 'unknown' · ''(표시 없음 = 유료 · 다른 목소리)."""
+    import re
+
+    m = re.search(r'"' + VOICE_LICENSE + r'":\s*"(free|unknown)"', page)
+    return m.group(1) if m else ""
 
 
 def _vopts(out: Path, voice: str, fps: float, preview: bool, stills: bool, script_only: bool, workers: int,
@@ -761,6 +792,36 @@ def _pick_engine(vs, engine: str) -> str:
     return engine
 
 
+def _el_account() -> tuple[str, dict, str]:
+    """ElevenLabs 요금제 (구분 free · paid · unknown, 받은 값, 못 읽은 까닭) — 크레딧이 들지 않는 조회."""
+    from .video.elevenlabs import ElevenLabsClient, ElevenLabsError, plan_class
+
+    try:
+        sub = ElevenLabsClient(retries=1).subscription()
+    except ElevenLabsError as e:
+        return "unknown", {}, str(e)
+    return plan_class(sub.get("tier")), sub, ""
+
+
+def _plan_line(cls: str, sub: dict, err: str) -> str:
+    """'요금제: starter — 상업적 이용 가능 · 이번 기간 1,234 / 30,000 · 10월 21일에 다시 채워짐'."""
+    import datetime as dt
+
+    if cls == "unknown":
+        return f"요금제: 확인하지 못함 ({err[:100]})"
+    used, limit = sub.get("character_count"), sub.get("character_limit")
+    amount = f" · 이번 기간 {used:,} / {limit:,}" if isinstance(used, int) and isinstance(limit, int) else ""
+    reset = sub.get("next_character_count_reset_unix")
+    when = ""
+    if isinstance(reset, (int, float)) and reset > 0:
+        d = dt.datetime.fromtimestamp(reset)
+        when = f" · {d.month}월 {d.day}일에 다시 채워짐"
+    if cls == "free":
+        return (f"요금제: 무료(free) — 상업적 이용 불가: 혼자 들어 보는 시험용, 수업용 소리는 유료 요금제에서"
+                f"{amount}{when}")
+    return f"요금제: {sub.get('tier')} — 상업적 이용 가능{amount}{when}"
+
+
 def _el_rows() -> list[dict]:
     """ElevenLabs 내 목소리 목록 (키 · 인터넷 필요)."""
     from .video.elevenlabs import ElevenLabsClient, ElevenLabsError, voice_row
@@ -786,6 +847,8 @@ def voice_show(data_dir: Path = V_DATA):
         _echo(f"  {line}")
     if vs.engine == "elevenlabs":
         _echo(f"  API 키({KEY_ENV}): {'있음 ✓' if api_key() else '없음 — setx로 넣은 뒤 새 PowerShell 창'}")
+        if api_key():
+            _echo(f"  {_plan_line(*_el_account())}")
     elif supertonic_installed():
         _echo("  Supertonic ✓ — 수업 페이지 · 영상에 자동으로 목소리가 들어갑니다")
     else:
@@ -846,6 +909,8 @@ def voice_list(lang: str = typer.Option("", "--lang", help="ElevenLabs: 확인�
             _echo(f"  {v}  {' · '.join(uses.get(v, []))}")
         return
     rows = _el_rows()
+    if _el_account()[0] == "free":
+        _echo("(무료 요금제: Voice Library에서 추가한 목소리는 API로 쓸 수 없어요 — ElevenLabs 문서. 유료 요금제부터)")
     if lang:
         rows = [r for r in rows if lang.lower() in r["languages"]]
     _echo(f"ElevenLabs 내 목소리 {len(rows)}개" + (f" (확인된 언어: {lang})" if lang else "") + ":")
@@ -1298,6 +1363,9 @@ def web_assign(file: Path = typer.Argument(..., help="지문.json (수업 페이
                no_notify: bool = typer.Option(False, "--no-notify", help="받는 학생에게 새 과제 알림을 보내지 않음"),
                voice: str = typer.Option("auto", "--voice", help="지문.json으로 만들 때 목소리 (auto · silent · …)"),
                out: Path = typer.Option(Path("out"), "-o", "--out", help="지문.json으로 만들 때 수업 페이지를 둘 폴더"),
+               free_voice_ok: bool = typer.Option(False, "--free-voice-ok",
+                                                  help="ElevenLabs 무료 요금제 소리가 든 페이지도 올림 "
+                                                       "(내 기기에서 시험할 때만)"),
                server: str = W_SERVER):
     """과제 올리기 → 학생에게 보낼 링크 + 알림. 문항 세트는 내 문항 은행에도 저장한다 (sync 때 기록 파일과 맞추려고).
 
@@ -1320,6 +1388,20 @@ def web_assign(file: Path = typer.Argument(..., help="지문.json (수업 페이
             _echo(f"✗ 질문 파일이 없습니다: {qfile} — `tutorkit video anim … --play`가 함께 만든 파일")
             raise typer.Exit(2)
         page = file.read_text(encoding="utf-8")
+        lic = _page_voice_license(page)
+        if lic == "free" and not free_voice_ok:
+            _echo("✗ 이 수업 페이지의 목소리는 ElevenLabs 무료 요금제로 만들었어요 — "
+                  "무료 요금제 소리는 상업적 이용(과외 수업)이 안 됩니다.")
+            _echo("  유료 요금제로 바꾼 뒤 페이지를 다시 만들면 무료 때 받은 소리만 다시 받아요 "
+                  "(또는 --voice supertonic으로 만들기).")
+            _echo("  내 기기에서 시험으로만 보려면 --free-voice-ok")
+            raise typer.Exit(1)
+        if lic == "free":
+            _echo("  ! ElevenLabs 무료 요금제 소리가 든 페이지 — 시험용으로만 "
+                  "(학생 수업에는 유료 요금제로 다시 만들어 주세요)")
+        elif lic == "unknown":
+            _echo("  ! 요금제를 확인하지 못한 ElevenLabs 소리가 들어 있어요 — "
+                  "무료 요금제로 만들었다면 수업에 쓰면 안 돼요")
     else:
         kind, qfile = "homework", file
     qset = QuestionSet.model_validate_json(qfile.read_text(encoding="utf-8"))

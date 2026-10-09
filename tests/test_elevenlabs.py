@@ -1,4 +1,5 @@
-"""ElevenLabs 목소리 — 가짜 API 서버로: 요청 모양 · 인물 목소리 · 말투 태그 · 다시 사지 않기 · 상한 · 오류 · 명령."""
+"""ElevenLabs 목소리 — 가짜 API 서버로: 요청 모양 · 인물 목소리 · 말투 태그 · 다시 사지 않기 · 상한 · 오류 · 명령 ·
+요금제(무료 요금제 소리는 상업적 이용 불가 → 표시 · 유료로 바꾸면 다시 받기 · 올리지 않기)."""
 import io
 import json
 import threading
@@ -54,6 +55,9 @@ class FakeEleven:
         self.got: list[dict] = []
         self.fail: dict[str, tuple[int, dict]] = {}       # voice_id → (상태, detail)
         self.busy = 0                                    # 처음 몇 번은 429
+        self.tier = "starter"                            # GET /v1/user/subscription의 요금제
+        self.sub_fail: tuple[int, dict] | None = None    # 요금제를 못 읽게 (키 권한 등)
+        self.sub_calls = 0
 
     def start(self):
         fake = self
@@ -75,6 +79,16 @@ class FakeEleven:
                 u = urlparse(self.path)
                 if u.path == "/v2/voices":
                     return self._send(200, json.dumps({"voices": VOICES, "has_more": False}).encode())
+                if u.path == "/v1/user/subscription":
+                    fake.sub_calls += 1
+                    if fake.sub_fail:
+                        code, detail = fake.sub_fail
+                        return self._send(code, json.dumps({"detail": detail}).encode())
+                    free = fake.tier == "free"
+                    return self._send(200, json.dumps({
+                        "tier": fake.tier, "status": "free" if free else "active", "character_count": 1234,
+                        "character_limit": 10000 if free else 30000,
+                        "next_character_count_reset_unix": 1792540800}).encode())
                 self._send(404, b"{}")
 
             def do_POST(self):
@@ -188,8 +202,16 @@ def test_client_errors_and_retry(fake, monkeypatch):
     with pytest.raises(ElevenLabsError, match="목소리를 찾지 못했어요"):
         c.tts("gone0000000000000000", "x", "eleven_v4")
     fake.fail["poor0000000000000000"] = (401, {"status": "quota_exceeded", "message": "quota exceeded"})
-    with pytest.raises(ElevenLabsError):
+    with pytest.raises(ElevenLabsError, match="크레딧이 부족"):                 # 401이어도 키 문제가 아니라 크레딧
         c.tts("poor0000000000000000", "x", "eleven_v4")
+    fake.fail["libr0000000000000000"] = (402, {"status": "payment_required",
+                                              "message": "Free users cannot use library voices via the API"})
+    with pytest.raises(ElevenLabsError, match="무료 요금제에서는"):
+        c.tts("libr0000000000000000", "x", "eleven_v4")
+    fake.fail["perm0000000000000000"] = (401, {"status": "missing_permissions",
+                                              "message": "The API key is missing the permission text_to_speech"})
+    with pytest.raises(ElevenLabsError, match="권한"):
+        c.tts("perm0000000000000000", "x", "eleven_v4")
     with pytest.raises(ElevenLabsError, match="API 키가 맞지"):
         ElevenLabsClient(key="wrong", sleep=lambda s: None).tts("nar0000000000000000a", "x", "eleven_v4")
     monkeypatch.delenv("ELEVENLABS_API_KEY")
@@ -199,6 +221,57 @@ def test_client_errors_and_retry(fake, monkeypatch):
     monkeypatch.setenv("ELEVENLABS_BASE_URL", "http://example.com")           # 키를 엉뚱한 곳에 보내지 않게
     with pytest.raises(ElevenLabsError, match="https"):
         ElevenLabsClient()
+
+
+def test_free_plan_audio_is_marked_and_renewed_after_upgrade(fake, tmp_path):
+    """무료 요금제 소리는 상업적 이용 불가 (나중에 유료로 바꿔도) — 표시해 두고, 유료로 바꾸면 그 소리만 다시 받는다."""
+    from tutorkit.video.elevenlabs import ElevenLabsClient, ElevenLabsVoice
+
+    s = anim_script(load_passage(STORY).passage)
+    fake.tier = "free"
+    v = ElevenLabsVoice(tmp_path / "v", voices=settings())
+    build(s, v)
+    n = v.requests
+    assert n > 0 and v.license() == "free" and "무료 요금제 크레딧에서" in v.cost_line() and fake.sub_calls == 1
+    api = tmp_path / "v" / "_api"
+    assert len(list(api.glob("*.free.wav"))) == n and not list(api.glob("*.paid.wav"))
+    man = json.loads((tmp_path / "v" / "manifest.json").read_text(encoding="utf-8"))
+    assert {c["plan"] for c in man["clips"].values()} == {"free"}
+    # 아직 무료면 다시 사지 않는다
+    v2 = ElevenLabsVoice(tmp_path / "v", voices=settings())
+    build(s, v2)
+    assert v2.requests == 0 and v2.license() == "free"
+    # 유료로 바꾸면 무료 때 받은 소리를 다시 받는다 (그때 만든 소리는 계속 상업적 이용 불가라서)
+    fake.tier = "starter"
+    got = len(fake.got)
+    v3 = ElevenLabsVoice(tmp_path / "v", voices=settings())
+    build(s, v3)
+    assert v3.requests == v3.renewed == n and len(fake.got) == got + n and v3.license() == "paid"
+    assert len(list(api.glob("*.paid.wav"))) == n and "정가 약 $" in v3.cost_line()
+    # 유료 소리만 남으면 요금제를 묻지도 않는다 — 인터넷이 없어도 그대로 만들어짐
+    dead = ElevenLabsClient(base="http://127.0.0.1:9", retries=0)
+    v4 = ElevenLabsVoice(tmp_path / "v", voices=settings(), client=dead)
+    build(s, v4)
+    assert v4.requests == 0 and v4.license() == "paid" and v4._account is None
+
+
+def test_unknown_plan_when_key_cannot_read_subscription(fake, tmp_path):
+    """키 권한 등으로 요금제를 못 읽으면 'unknown'으로 적고 알린다 — 유료로 확인되면 다시 받는다."""
+    from tutorkit.video.elevenlabs import ElevenLabsVoice, plan_class
+
+    assert [plan_class(t) for t in ("free", "Free", "starter", "creator", "", None)] == [
+        "free", "free", "paid", "paid", "unknown", "unknown"]
+    s = anim_script(load_passage(STORY).passage)
+    fake.sub_fail = (401, {"status": "missing_permissions",
+                           "message": "The API key you used is missing the permission user_read"})
+    v = ElevenLabsVoice(tmp_path / "v", voices=settings())
+    build(s, v)
+    assert v.requests > 0 and v.license() == "unknown" and "권한" in v.account_error
+    assert len(list((tmp_path / "v" / "_api").glob("*.unknown.wav"))) == v.requests
+    fake.sub_fail, fake.tier = None, "creator"
+    v2 = ElevenLabsVoice(tmp_path / "v", voices=settings())
+    build(s, v2)
+    assert v2.renewed == v.requests and v2.license() == "paid"
 
 
 def test_resolve_names():
@@ -259,6 +332,43 @@ def test_cli_engine_list_set_say_and_page(fake, tmp_path, monkeypatch):
     res = r(app, ["video", "anim", str(STORY), "-o", str(tmp_path / "out3"), "--voice", "elevenlabs", *d])
     assert res.exit_code == 2 and "크레딧이 부족" in res.output                              # 직접 고르면 멈춤
     assert r(app, ["voice", "engine", "supertonic", *d]).exit_code == 0
+
+
+def test_cli_free_plan_warns_marks_page_and_blocks_assign(fake, tmp_path, monkeypatch):
+    """무료 요금제: voice show · 목소리 보고에 알리고, 수업 페이지에 표시 → web assign이 올리지 않는다.
+    유료로 바꾼 뒤 다시 만들면 그 소리만 다시 받고 표시가 없어진다."""
+    from tutorkit.video.voices import save_settings
+
+    r = CliRunner().invoke
+    d = ["--data", str(tmp_path / "data")]
+    save_settings(tmp_path / "data", settings())
+    fake.tier = "free"
+    monkeypatch.delenv("TUTORKIT_VOICE")
+    res = r(app, ["voice", "show", *d])
+    assert res.exit_code == 0 and "무료(free) — 상업적 이용 불가" in res.output and "1,234 / 10,000" in res.output
+    assert KEY not in res.output
+    res = r(app, ["voice", "list", *d])
+    assert res.exit_code == 0 and "Voice Library에서 추가한 목소리는 API로 쓸 수 없어요" in res.output
+    out = tmp_path / "out"
+    res = r(app, ["video", "anim", str(STORY), "-o", str(out), *d])
+    assert res.exit_code == 0, res.output
+    assert "무료 요금제로 만든 소리예요" in res.output and "무료 요금제 크레딧에서" in res.output
+    page = out / "02_first_speech_수업.html"
+    assert '"voiceLicense": "free"' in page.read_text(encoding="utf-8")
+    monkeypatch.setenv("TUTORKIT_SERVER", "http://127.0.0.1:9")                 # 막히면 서버까지 가지 않는다
+    monkeypatch.setenv("TUTORKIT_TEACHER_KEY", "not-a-real-key")
+    res = r(app, ["web", "assign", str(page), "--students", "민지", *d])
+    assert res.exit_code == 1 and "무료 요금제로 만들었어요" in res.output and "--free-voice-ok" in res.output
+    assert "서버에 연결하지 못했습니다" not in res.output
+    res = r(app, ["web", "assign", str(page), "--students", "민지", "--free-voice-ok", *d])
+    assert "시험용으로만" in res.output and "서버에 연결하지 못했습니다" in res.output        # 막지 않고 올리러 감
+    # 유료로 바꾸고 다시 만들면 그 소리만 다시 받고, 페이지 표시가 없어진다
+    fake.tier = "starter"
+    res = r(app, ["video", "anim", str(STORY), "-o", str(out), *d])
+    assert res.exit_code == 0 and "지금 요금제로 다시 받았어요" in res.output and "무료 요금제로 만든" not in res.output
+    assert "voiceLicense" not in page.read_text(encoding="utf-8")
+    res = r(app, ["voice", "show", *d])
+    assert "요금제: starter — 상업적 이용 가능" in res.output
 
 
 def test_supertonic_ignores_elevenlabs_cast_voice(tmp_path):

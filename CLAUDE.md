@@ -54,6 +54,8 @@ tutorkit은 김병무 선생님의 수능·내신 영어 과외 자료를 만드
 - 기출 원문이 들어간 영상·수업 페이지는 공개 업로드·공개 링크용으로 만들지 않는다 (해당 학생에게만 전달).
 - 목소리 서비스의 API 키는 환경 변수로만 — 저장소·대본·채팅에 남기지 않는다. (Supertonic은 키가 필요 없는 로컬 모델,
   ElevenLabs는 `ELEVENLABS_API_KEY`). 유료 목소리는 받은 소리를 캐시해 같은 글을 다시 사지 않고, 한 번에 보낼 글자 상한을 둔다.
+- ElevenLabs **무료 요금제로 만든 소리는 상업적 이용 불가**(나중에 유료로 바꿔도 그때 소리는 그대로) — 받은 소리에 요금제를 적고,
+  무료 소리가 든 수업 페이지는 `web assign`이 올리지 않는다 (`--free-voice-ok`는 선생님 기기 시험용만). 유료로 바꾸면 다시 받는다.
 - 스토리보드(`anim`)는 **지문 내용만으로** 쓴다: 그림 속 글은 지문의 주장·대상·관계를 짧게(M715), 이야기 말풍선은
   지문 속 대사 그대로(M714), 질문의 `why`는 근거 문장 번호를 들어서(M713). 쓴 뒤 ★ 선생님 확인.
   설명문 → 개념 그림(contrast·chain·process·compare·claim·example), 일화·심경 변화 → 이야기 연기(cast·shots).
@@ -100,6 +102,7 @@ tutorkit voice audition [--speeds 0.9,1.0] | set girl F2,F3 [--speed 1.0] | set 
 tutorkit voice say "읽을 글" [--as girl|M3] [--tone whispers] · voice fix "Mr. Kim" "Mister Kim"   # 한 줄 듣기 · 발음 사전
 tutorkit record 별칭 "세트ID ②①③"                 # 수업 페이지의 결과 줄 그대로
 tutorkit web assign out/이름_수업.html --students 민지,현우 [--due 날짜] [--no-notify]   # 과제 올리기 → 링크 + 알림
+                                                    # (ElevenLabs 무료 요금제 소리가 든 페이지는 막음 — --free-voice-ok는 시험용)
 tutorkit web assign 지문.json --students 민지 [--due 날짜]                  # 수업 페이지를 만들어서 바로 (목소리 포함)
 tutorkit web assign out/이름_questions.json --students 민지 [--hide-answers]  # 변형 숙제 (서술형은 빠짐)
 tutorkit web status | sync | add-student 별칭                                 # 누가 했는지 · 기록 가져오기 · 학생 등록
