@@ -129,10 +129,11 @@ def shot_scene(p: Passage, cast: dict, shot, flow: str = "") -> Scene:
             for a in shot.actors if a.say}
 
     lines = {a.id: a.say.replace("`", "").strip() for a in shot.actors if a.say}
+    tones = {a.id: a.tone for a in shot.actors}
 
     def actions(i: int, s: int):
         # 대사가 있는 문장: 먼저 인물이 자기 목소리로 영어 대사를 말하고(말풍선), 이어서 해설이 해석을 읽는다
-        pre = [Beat(say=f"`{lines[aid]}`", do=[f"en:{i + 1}", f"say:{aid}"], speaker=aid,
+        pre = [Beat(say=f"`{lines[aid]}`", do=[f"en:{i + 1}", f"say:{aid}"], speaker=aid, tone=tones.get(aid, ""),
                     min_seconds=_reading(lines[aid]))
                for aid, at in said.items() if at == s and lines.get(aid)]
         do = [f"face:{a.id}" for a in shot.actors if a.to and (a.change or rng[-1]) == s]

@@ -43,20 +43,27 @@
 <body>
 <div class="wrap">
   <h1>목소리 견본 — 듣고 고르기</h1>
-  <p class="lead">같은 문장을 목소리마다 읽었어요. 해설(내레이션)과 인물(이야기 대사)에 어울리는 목소리를 골라 주세요.</p>
+  <p class="lead">같은 문장을 목소리마다 읽었어요. 해설(내레이션)과 인물(이야기 대사)에 어울리는 목소리를 골라 주세요.
+    {% if engine == 'elevenlabs' %}<br>엔진: ElevenLabs · {{ model }}{% else %}<br>엔진: Supertonic{% endif %}</p>
   <div class="now">
     <h2>지금 설정</h2>
     <ul class="chips">
-      <li>해설 <b>{{ narrator.voice }}</b>{% if narrator.speed != 1.0 %} ×{{ narrator.speed }}{% endif %}</li>
-      {% for ko, key, lv in looks %}
-      <li>{{ ko }} <b>{{ lv.voices|join(', ') }}</b>{% if lv.speed != 1.0 %} ×{{ lv.speed }}{% endif %}</li>
+      <li>해설 <b>{{ narrator.voice or '안 정함' }}</b>{% if narrator.speed != 1.0 %} ×{{ narrator.speed }}{% endif %}</li>
+      {% for lk in looks %}
+      <li>{{ lk.ko }} <b>{{ lk.voices or '안 정함' }}</b>{% if lk.speed != 1.0 %} ×{{ lk.speed }}{% endif %}</li>
       {% endfor %}
       {% if en_speed != 1.0 %}<li>영어 부분 ×{{ en_speed }}</li>{% endif %}
     </ul>
     <ul class="cmds">
+      {% if engine == 'elevenlabs' %}
+      <li><span>해설 목소리</span><code>tutorkit voice set narrator "이름"</code></li>
+      <li><span>여학생 목소리 (차례대로)</span><code>tutorkit voice set girl "이름1,이름2"</code></li>
+      <li><span>할아버지는 천천히</span><code>tutorkit voice set grandpa "이름" --speed 0.85</code></li>
+      {% else %}
       <li><span>해설 목소리</span><code>tutorkit voice set narrator M3</code></li>
       <li><span>여학생 목소리 (차례대로)</span><code>tutorkit voice set girl F2,F3</code></li>
       <li><span>할아버지는 천천히</span><code>tutorkit voice set grandpa M5 --speed 0.85</code></li>
+      {% endif %}
       <li><span>영어 부분만 천천히</span><code>tutorkit voice set en-speed 0.9</code></li>
     </ul>
   </div>

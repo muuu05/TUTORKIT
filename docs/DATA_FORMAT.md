@@ -81,7 +81,8 @@
 (`q` · `options` 2~5개 · `answer` · `why` · `kind` 예측|확인|추론 · `after`)를 적습니다.
 그림 속 글과 질문은 **지문 내용만으로** 쓰고, 이야기의 말풍선 `say`는 지문 속 대사 그대로입니다 (규칙 M711~M715).
 대사는 그 인물의 목소리로 읽습니다 — 목소리는 `cast`의 `look`에 맞춰 자동(`tutorkit voice show`)이고, 인물 하나만 따로 정할 때
-`cast`에 `"voice": "F3"`(목소리 이름) · `"speed": 0.9`(0.7~1.5)를 적습니다.
+`cast`에 `"voice": "F3"`(목소리 이름) · `"speed": 0.9`(0.7~1.5)를 적습니다. 장면의 인물에 `"tone": "whispers"`처럼
+대사 말투를 적을 수 있는데, **지문에 근거가 있을 때만**입니다 ("she whispered" → whispers — ElevenLabs v3·v4가 그 말투로 읽음).
 형식과 그림 종류는 [VIDEO.md 4절](VIDEO.md#4-지문-내용-애니메이션--스토리보드-anim),
 예시는 [01_forgetting.json](../examples/original/01_forgetting.json) · [02_first_speech.json](../examples/original/02_first_speech.json).
 

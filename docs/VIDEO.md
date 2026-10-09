@@ -138,8 +138,10 @@ tutorkit web assign examples/original/02_first_speech.json --students 민지 --d
 - 질문 `kind`: **예측**(다음 내용 짐작) · **확인**(방금 읽은 내용) · **추론**(드러나지 않은 의미). `why`에는 근거 문장 번호를 (M713).
 - 이야기(`kind: "story"`): `cast`(id · 이름 · `look` boy/girl/man/woman/grandpa/grandma · `color` · 선택: 대사 `voice` · `speed`) +
   `shots`(문장 범위 · `place` · 인물 1~3명: `at` 위치, `face`→`to` 표정과 `change` 문장, `act` enter/jump/shake/walk, `say` 대사).
-  **말풍선 `say`는 지문 속 대사 그대로** (끝 문장 부호만 달라도 됨 — M714). 표정 15가지: normal · happy · sad · angry · surprised ·
-  nervous · relieved · excited · worried · proud · embarrassed · disappointed · grateful · confused · bored.
+  **말풍선 `say`는 지문 속 대사 그대로** (끝 문장 부호만 달라도 됨 — M714). 선택: 대사 말투 `tone`(영어 한두 낱말, 예: `whispers`) —
+  **지문에 근거가 있을 때만** (예: "she whispered" → `whispers`). ElevenLabs v3 · v4가 그 말투로 읽고, Supertonic은 무시한다.
+  표정 15가지: normal · happy · sad · angry · surprised · nervous · relieved · excited · worried · proud · embarrassed ·
+  disappointed · grateful · confused · bored.
 - 그림 속 글은 짧게 — 제목 16자 · 꼬리표 12자 · 카드 30자 (M715). 길면 글자가 작아지고 그림이 설명문이 된다.
 - 예시: [01_forgetting.json](../examples/original/01_forgetting.json) (개념 그림) ·
   [02_first_speech.json](../examples/original/02_first_speech.json) (이야기 연기, 심경 변화)
@@ -196,6 +198,7 @@ tutorkit web assign examples/original/02_first_speech.json --students 민지 --d
 - 비트의 `spoken`: 목소리가 읽을 글 (비우면 `say`를 다듬어 읽음). 숫자·기호 읽기가 어색할 때만 적는다 — 화면 글은 그대로.
 - 비트의 `speaker`: **대사 비트** — 말하는 인물 ID. `say`(지문 속 영어 대사)를 그 인물 목소리로 읽고, 화면에는 자막 대신
   말풍선(`say:ID`)이 뜬다. 이야기 장면을 만들 때 대사가 있는 문장마다 해설 비트 앞에 자동으로 들어간다 (M707).
+  `tone`은 그 대사의 말투(스토리보드의 `tone`에서) — ElevenLabs v3 · v4만 쓴다.
 - 긴 근거(95자 넘음)는 대본을 만들 때 문장 단위로 나뉘어 여러 비트가 된다.
 
 | 동작 (`do`) | 화면 |
@@ -217,13 +220,15 @@ tutorkit web assign examples/original/02_first_speech.json --students 민지 --d
 
 | `--voice` | 소리 | 비트 길이 |
 |---|---|---|
-| `auto` (기본) | Supertonic이 깔려 있으면 `supertonic`, 아니면 `silent` (환경 변수 `TUTORKIT_VOICE`가 있으면 그 값) | — |
+| `auto` (기본) | 설정한 엔진(`tutorkit voice engine`, ElevenLabs는 키가 있을 때) → Supertonic이 깔려 있으면 `supertonic` → `silent` (환경 변수 `TUTORKIT_VOICE`가 있으면 그 값) | — |
 | `silent` | 말풍선 자막 + 효과음 | 글자 수로 추정 |
 | `recorded:폴더` | 선생님 녹음 + 효과음, 마스코트 입이 소리 크기에 맞춰 움직임 | 녹음 길이에 맞춤 |
 | `supertonic[:M4]` | MAJOR 해설 영상과 같은 방식의 합성 목소리 (선생님 PC에서) + 인물 대사 목소리 + 효과음, 입 모양 | 목소리 길이에 맞춤 |
+| `elevenlabs` | 유료 합성 목소리 ElevenLabs v4 (인터넷) + 인물 대사 목소리 · 말투 + 효과음, 입 모양 | 목소리 길이에 맞춤 |
 
-`auto`인데 목소리를 만들지 못하면(처음 모델을 내려받을 인터넷이 없을 때 등) 안내를 띄우고 자막 + 효과음으로 계속 만든다.
-`--voice supertonic`처럼 직접 고르면 그때는 멈추고 이유를 보여 준다. `:M4`를 붙이면 그 대본만 해설 목소리를 바꾼다.
+`auto`인데 목소리를 만들지 못하면 안내를 띄우고 계속 만든다 — ElevenLabs가 실패하면(인터넷 · 크레딧) Supertonic으로,
+그것도 안 되면(처음 모델을 내려받을 인터넷이 없을 때 등) 자막 + 효과음으로. `--voice supertonic`처럼 직접 고르면 그때는 멈추고
+이유를 보여 준다. `:M4`를 붙이면 그 대본만 해설 목소리를 바꾼다.
 
 **녹음**: `_녹음대본.txt`의 줄마다 파일 하나 (`03-02.m4a` = 3번 장면 2번 비트). wav · mp3 · m4a 모두 되고, 휴대폰 음성 메모도 된다.
 `(Mina)`처럼 이름이 붙은 줄은 그 인물의 대사다. 빠진 파일이 있으면 규칙 M706이 알려 주고, 그 비트는 자막만 나간다.
@@ -248,6 +253,41 @@ tutorkit voice set en-speed 0.9              # 영어 부분만 10% 천천히 (�
   **서로 다르게 들리도록 나눠 둔 시작값일 뿐 들어 보고 고른 것이 아니다** → `voice audition`으로 듣고 `voice set`으로 고른다.
   (Supertonic 문서에는 목소리마다의 나이 · 말투 설명이 없다 — 이름의 M · F로 남성 · 여성을 짐작할 수 있을 뿐)
 - 설정 파일에는 비밀값이 없어서 저장소에 들어가도 된다. 설정을 바꾸고 페이지를 다시 만들면 **바뀐 목소리의 비트만** 새로 합성한다.
+- 목소리 배정은 엔진마다 따로 적힌다 (`supertonic` · `elevenlabs` 칸). `voice set` · `say` · `audition`은 지금 엔진에 적용되고,
+  `--engine supertonic`처럼 다른 엔진을 고를 수 있다. 2.0.0.dev6의 파일(맨 위 `narrator` · `looks`)은 Supertonic 설정으로 읽는다.
+
+### 유료 목소리 — ElevenLabs (Eleven v4)
+
+가장 자연스러운 목소리가 필요할 때. 두 소리를 블라인드로 듣고 고르는 공개 순위(Artificial Analysis Speech Arena,
+2026-09)에서 Eleven v4 Turbo · Eleven v4가 1 · 2위다. 다만 순위는 주로 영어 소리라 **한국어는 견본으로 확인**한다.
+
+```powershell
+setx ELEVENLABS_API_KEY "키"                 # 처음 한 번 → 새 PowerShell 창 (키는 채팅 · 저장소에 붙이지 않기)
+tutorkit voice engine elevenlabs             # 엔진 바꾸기 (되돌리기: tutorkit voice engine supertonic)
+tutorkit voice list --lang ko                # 내 계정의 목소리 (이름 · ID · 성별 · 나이 · 확인된 언어)
+tutorkit voice set narrator "이름"            # 해설
+tutorkit voice set girl "이름1,이름2"          # 인물 (look마다, 차례대로)
+tutorkit voice audition                      # 설정한 목소리의 견본 페이지 (약 1,000자 — 정가 약 0.1달러)
+```
+
+1. ElevenLabs 사이트에서 가입 → 요금제(무료 요금제는 상업적 이용 불가 — 과외 수업용이면 유료) → 설정의 API Keys에서 키 만들기.
+2. 사이트의 **Voice Library**에서 언어를 한국어로 걸러 듣고, 해설 · 인물에 쓸 목소리를 **[Add to my voices]** → `voice list`에 나온다.
+3. `voice set`이 이름을 목소리 ID로 바꿔 `data/voices.json`의 `elevenlabs`에 적는다 (이름이 여럿 맞으면 후보를 보여 줌).
+
+| 항목 | 값 |
+|---|---|
+| 모델 | `eleven_v4` (기본, 가장 좋음) · 반값 `eleven_v4_turbo` (`tutorkit voice engine elevenlabs --model eleven_v4_turbo`) |
+| 요금 (정가, 1,000자당) | v4 0.08달러 · v4 Turbo 0.04달러 → 수업 페이지 한 편(약 2,400자) 약 0.19달러 · 0.10달러 |
+| 한 번에 보낼 글자 상한 | 환경 변수 `TUTORKIT_TTS_MAX_CHARS` (기본 30,000자 ≈ 12편) — 넘으면 멈춤 (실수로 큰 요금 방지) |
+| 다시 사지 않기 | 받은 소리는 `이름_목소리/_api/키.mp3` — 같은 글 · 목소리 · 설정이면 다시 요청하지 않는다 (앞에 비트가 늘어도) |
+| 빠르기 | ElevenLabs가 받는 0.7~1.2로 맞춘다 (역할 빠르기 × 영어만이면 en-speed) |
+| 보내는 글 | 비트 하나 = 요청 하나. 한국어 · 영어를 나누지 않고 한 번에(한 목소리로 이어 읽음), 숫자 · 기호 · 발음 사전은 읽는 말로 바꿔서 |
+| 말투 | 대사 비트의 `tone`(예: `whispers`)을 v3 · v4의 오디오 태그 `[whispers]`로 앞에 붙인다 |
+
+- 명령이 끝나면 `새로 보낸 글 2,410자 · 요청 27번 · 정가 약 $0.19`처럼 이번 비용을 알려 준다. 실제 청구는 요금제 · 할인에 따른다.
+- 보낸 글(지문 · 해석)은 ElevenLabs 계정의 생성 기록에 남는다 (기록을 끄는 기능은 엔터프라이즈 전용). 학생 별칭 · 기록은 보내지 않는다.
+- 키는 `ELEVENLABS_API_KEY` 환경 변수로만 받는다. `tutorkit voice show` · `tutorkit doctor`는 키가 있는지만 보여 준다.
+- 크레딧이 떨어지거나 인터넷이 끊기면 `auto`는 Supertonic(없으면 자막)으로 계속 만들고 까닭을 알려 준다.
 
 ### 발음 · 말 빠르기
 
@@ -283,7 +323,7 @@ tutorkit voice fix                                              # 사전 목록 
 - 마스코트 입 모양은 해설 목소리에만 맞춰 움직인다 (대사는 인물이 말함).
 - Anaconda에 들어 있는 오래된 brotli(1.2.0 미만)는 MAJOR 때와 같은 방법으로 자동으로 피해 간다 (없는 것으로 취급).
 
-**새 목소리 방식**은 `video/voice.py`의 `Voice`를 상속해 `audio_for(장면, 비트, 문장, speaker) → 음성 파일 경로`만 구현하면 된다
+**새 목소리 방식**은 `video/voice.py`의 `Voice`를 상속해 `audio_for(장면, 비트, 문장, speaker, tone) → 음성 파일 경로`만 구현하면 된다
 (`speaker` = 대사 인물 ID, 해설이면 빈칸. 대본 전체를 보고 정할 것은 `prepare(script)`에서). 화면·자막·타이밍은 그대로 따라온다.
 API 키가 필요한 서비스라면 키는 환경 변수로만 받고 저장소·대본·채팅에 남기지 않는다.
 

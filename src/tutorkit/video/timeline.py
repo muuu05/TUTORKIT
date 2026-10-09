@@ -74,7 +74,7 @@ def build(script: Script, voice: Voice) -> Timeline:
         for bi, b in enumerate(sc.beats):
             clip = None
             if b.say:
-                path = voice.audio_for(si, bi, b.spoken or b.say, speaker=b.speaker)
+                path = voice.audio_for(si, bi, b.spoken or b.say, speaker=b.speaker, tone=b.tone)
                 if path is not None:
                     from . import audio as A
 

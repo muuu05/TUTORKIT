@@ -118,7 +118,8 @@ class SupertonicVoice(Voice):
         """style = 해설 목소리 (비우면 voices의 해설 목소리), voices = data/voices.json 설정 (인물 · 빠르기 · 발음)."""
         self.folder = Path(folder)
         self.voices = voices or VoiceSettings()
-        self.settings = {**SETTINGS, "style": style or self.voices.narrator.voice, "speed": self.voices.narrator.speed,
+        nar = self.voices.narrator("supertonic")
+        self.settings = {**SETTINGS, "style": style or (nar.voice if nar else "M4"), "speed": nar.speed if nar else 1.0,
                          **settings}
         self.plan: dict[str, dict] = {}            # 대사 인물 → 목소리 (prepare에서)
         self._engine = engine
@@ -139,7 +140,7 @@ class SupertonicVoice(Voice):
         return self._engine
 
     def prepare(self, script) -> None:
-        self.plan = cast_plan(script, self.voices)
+        self.plan = cast_plan(script, self.voices, "supertonic")
 
     def role(self, speaker: str = "") -> tuple[str, float]:
         """말하는 사람 → (목소리, 빠르기). 해설이면 해설 목소리."""
@@ -153,9 +154,9 @@ class SupertonicVoice(Voice):
         blob = json.dumps([segs, seed, s, style, speed, self.voices.en_speed], ensure_ascii=False, sort_keys=True)
         return hashlib.sha1(blob.encode("utf-8")).hexdigest()[:16]
 
-    def audio_for(self, scene: int, beat: int, text: str, speaker: str = "") -> Path | None:
+    def audio_for(self, scene: int, beat: int, text: str, speaker: str = "", tone: str = "") -> Path | None:
         idx = self._index.setdefault((scene, beat), len(self._index))
-        segs = segments(text, self.voices.lex())
+        segs = segments(text, self.voices.lex())                   # 말투(tone)는 Supertonic이 받지 않는다
         if not segs:
             return None
         seed = int(self.settings["seed0"]) + idx

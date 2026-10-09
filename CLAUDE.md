@@ -52,7 +52,8 @@ tutorkit은 김병무 선생님의 수능·내신 영어 과외 자료를 만드
 - 내레이션은 데이터(해석·근거·요지·학생 기록)에 있는 말만 — 대본 JSON에 새 설명을 지어 넣지 않는다.
 - 순서: `--stills`(정지 화면 시트)로 먼저 보여 드리고 ★ 대본·화면 확인 → 영상 렌더링 · 수업 페이지.
 - 기출 원문이 들어간 영상·수업 페이지는 공개 업로드·공개 링크용으로 만들지 않는다 (해당 학생에게만 전달).
-- 목소리 서비스의 API 키는 환경 변수로만 — 저장소·대본·채팅에 남기지 않는다. (Supertonic은 키가 필요 없는 로컬 모델)
+- 목소리 서비스의 API 키는 환경 변수로만 — 저장소·대본·채팅에 남기지 않는다. (Supertonic은 키가 필요 없는 로컬 모델,
+  ElevenLabs는 `ELEVENLABS_API_KEY`). 유료 목소리는 받은 소리를 캐시해 같은 글을 다시 사지 않고, 한 번에 보낼 글자 상한을 둔다.
 - 스토리보드(`anim`)는 **지문 내용만으로** 쓴다: 그림 속 글은 지문의 주장·대상·관계를 짧게(M715), 이야기 말풍선은
   지문 속 대사 그대로(M714), 질문의 `why`는 근거 문장 번호를 들어서(M713). 쓴 뒤 ★ 선생님 확인.
   설명문 → 개념 그림(contrast·chain·process·compare·claim·example), 일화·심경 변화 → 이야기 연기(cast·shots).
@@ -61,6 +62,7 @@ tutorkit은 김병무 선생님의 수능·내신 영어 과외 자료를 만드
   대본 비트의 `spoken`을 고친다 (화면 글 `say`는 그대로).
 - 인물 대사는 대사 비트(`speaker`)로 그 인물 목소리가 읽는다 — 대사 비트의 `say`는 말풍선 글(지문 속 대사) 그대로 (M707).
   목소리 · 빠르기는 `data/voices.json`(`tutorkit voice set`)이나 `cast`의 `voice` · `speed`로, 선생님이 견본을 듣고 고른다 (★).
+  대사 말투 `tone`(예: whispers)은 **지문에 근거가 있을 때만** 적는다 ("she whispered" → whispers) — 새 연기를 지어내지 않는다.
 
 ## 웹 서비스 (자세히: docs/WEB.md)
 
@@ -93,8 +95,9 @@ tutorkit video review 별칭 --pool examples/naesin -o out [--since 날짜 --max
 tutorkit video anim DATA -o out [--stills] [--bank --date 날짜] [--video]     # 기본: 누르는 수업 페이지
 tutorkit video voice out/이름_script.json [--voice supertonic:M4]              # 합성 목소리만 먼저
 tutorkit video render out/이름_script.json -o out [--voice auto|silent|supertonic:M4] [--play]
-tutorkit voice show | audition [--speeds 0.9,1.0] | set girl F2,F3 [--speed 1.0] | set en-speed 0.9
-tutorkit voice say "읽을 글" [--as girl|M3] · voice fix "Mr. Kim" "Mister Kim"   # 한 줄 듣기 · 발음 사전
+tutorkit voice show | engine supertonic|elevenlabs [--model eleven_v4_turbo] | list [--lang ko]
+tutorkit voice audition [--speeds 0.9,1.0] | set girl F2,F3 [--speed 1.0] | set en-speed 0.9  # ElevenLabs는 이름으로
+tutorkit voice say "읽을 글" [--as girl|M3] [--tone whispers] · voice fix "Mr. Kim" "Mister Kim"   # 한 줄 듣기 · 발음 사전
 tutorkit record 별칭 "세트ID ②①③"                 # 수업 페이지의 결과 줄 그대로
 tutorkit web assign out/이름_수업.html --students 민지,현우 [--due 날짜] [--no-notify]   # 과제 올리기 → 링크 + 알림
 tutorkit web assign 지문.json --students 민지 [--due 날짜]                  # 수업 페이지를 만들어서 바로 (목소리 포함)

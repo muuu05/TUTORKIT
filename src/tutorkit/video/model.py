@@ -42,6 +42,7 @@ class Beat(BaseModel):
     min_seconds: float = 1.2
     spoken: str = ""             # 목소리가 읽을 글 (비우면 say를 다듬어 읽음 — 숫자·기호 읽기가 어색할 때만 적는다)
     speaker: str = ""            # 대사 비트: 말하는 인물 ID (그 인물 목소리로 읽음, 자막 대신 말풍선). 비우면 해설
+    tone: str = ""               # 대사 말투 (예: whispers) — ElevenLabs v3·v4가 오디오 태그 [whispers]로 읽음
 
 
 class Card(BaseModel):

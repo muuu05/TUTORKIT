@@ -293,6 +293,9 @@ class ShotActor(_Strict):
     change: int | None = Field(default=None, ge=1, description="표정이 바뀌는 문장 번호 (비우면 장면 마지막 문장)")
     act: Literal["stand", "enter", "jump", "shake", "walk"] = "stand"
     say: str = Field(default="", description="말풍선 — 지문 속 대사(영어 원문 그대로)")
+    tone: str = Field(default="", pattern=r"^[A-Za-z][A-Za-z ]{0,23}$|^$",
+                      description="대사 말투 (예: whispers) — 지문에 근거가 있을 때만 (she whispered → whispers). "
+                                  "ElevenLabs v3·v4 오디오 태그로 읽음")
 
 
 class Shot(_Strict):

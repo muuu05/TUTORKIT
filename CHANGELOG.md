@@ -1,5 +1,23 @@
 # 변경 기록
 
+## 2.0.0.dev7 — 2026-10-09
+
+- **유료 목소리 ElevenLabs (Eleven v4)** — 선생님이 "가장 좋은 결과물"을 고름. 두 소리를 블라인드로 듣고 고르는 공개 순위
+  (Artificial Analysis Speech Arena, 2026-09)에서 Eleven v4 Turbo · Eleven v4가 1 · 2위 (주로 영어 소리 — 한국어는 견본으로 확인)
+  - `video/elevenlabs.py`: 표준 라이브러리 클라이언트(`xi-api-key`, 429 · 5xx 재시도, 키 · 크레딧 · 목소리 오류를 한국어로),
+    비트 하나 = 요청 하나(한국어 · 영어를 한 번에), 숫자 · 기호 · 발음 사전은 읽는 말로 바꿔서, 빠르기 0.7~1.2
+  - 받은 소리는 `_api/키.mp3`에 두고 같은 글 · 목소리 · 설정이면 다시 요청하지 않음 (시드를 글에서 만들어 앞에 비트가 늘어도),
+    한 번 실행에 보낼 글자 상한 `TUTORKIT_TTS_MAX_CHARS`(기본 30,000), 명령 끝에 이번 비용(정가 기준)
+  - 키는 환경 변수 `ELEVENLABS_API_KEY`로만 (`voice show` · `doctor`는 있는지만), 주소는 https만
+- **엔진별 목소리 설정**: `data/voices.json`에 `engine` + `supertonic` · `elevenlabs` 칸 (dev6 파일은 Supertonic으로 읽음).
+  명령 `tutorkit voice engine` · `list`(내 계정 목소리 — 이름 · ID · 성별 · 나이 · 확인된 언어) · `set`(ElevenLabs는 이름 → ID) ·
+  `say --tone` · `audition`(ElevenLabs는 설정한 목소리만, 예상 글자 수 · 비용 먼저)
+- **대사 말투**: 스토리보드 인물의 `tone`(지문에 근거가 있을 때만) → 대사 비트 → ElevenLabs v3 · v4 오디오 태그 `[whispers]`.
+  자작 02의 미나 대사에 `whispers` ("she whispered to herself")
+- `auto`: 설정한 엔진(ElevenLabs는 키가 있을 때) → Supertonic → 자막. ElevenLabs가 실패하면(인터넷 · 크레딧) Supertonic으로 계속
+- `tutorkit doctor`에 ElevenLabs 줄
+- 테스트 185개 (ElevenLabs 6개 — 가짜 API 서버로 요청 모양 · 인물 목소리 · 말투 · 캐시 · 상한 · 오류 · 명령)
+
 ## 2.0.0.dev6 — 2026-10-05
 
 - **휴대폰 · 아이패드 전체 점검** — 아이폰 SE · 15(세로 · 가로), 아이패드(세로 · 가로)로 학생 화면(코드 · 내 과제 · 숙제 · 수업 페이지)과

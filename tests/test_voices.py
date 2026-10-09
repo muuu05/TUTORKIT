@@ -12,7 +12,16 @@ from tutorkit.rules.video import VideoCheck
 from tutorkit.video.anim import anim_script
 from tutorkit.video.speech import segments
 from tutorkit.video.timeline import build
-from tutorkit.video.voices import LexEntry, LookVoices, Role, VoiceSettings, cast_plan, load_settings, save_settings
+from tutorkit.video.voices import (
+    EngineVoices,
+    LexEntry,
+    LookVoices,
+    Role,
+    VoiceSettings,
+    cast_plan,
+    load_settings,
+    save_settings,
+)
 
 from .conftest import EXAMPLES
 
@@ -81,7 +90,8 @@ def test_cast_plan_by_look_distinct_and_override(story):
     assert plan["mina"]["voice"] == "F2" and plan["kim"]["voice"] == "M1"         # girl · man 목록의 첫 목소리
     assert plan["mina"]["name"] == "Mina" and plan["kim"]["speed"] == 1.0
     # 같은 look의 인물이 둘 말하면 서로 다른 목소리, 해설 목소리와도 겹치지 않게
-    vs = VoiceSettings(narrator=Role(voice="F2"), looks={"girl": LookVoices(voices=["F2", "F3", "F4"])})
+    vs = VoiceSettings(supertonic=EngineVoices(narrator=Role(voice="F2"),
+                                               looks={"girl": LookVoices(voices=["F2", "F3", "F4"])}))
     for sc in s.scenes:
         if sc.shot and "kim" in sc.shot["cast"]:
             sc.shot["cast"]["kim"]["look"] = "girl"
@@ -92,7 +102,7 @@ def test_cast_plan_by_look_distinct_and_override(story):
         if sc.shot and "kim" in sc.shot["cast"]:
             sc.shot["cast"]["kim"].update(voice="F3", speed=0.85)
     plan = cast_plan(s, vs)
-    assert plan["kim"] == {"voice": "F3", "speed": 0.85, "name": "Mr. Kim", "look": "girl"}
+    assert plan["kim"] == {"voice": "F3", "speed": 0.85, "name": "Mr. Kim", "look": "girl", "fallback": False}
     assert plan["mina"]["voice"] == "F4"
 
 
@@ -101,7 +111,8 @@ def test_supertonic_dialogue_voices_and_en_speed(story, tmp_path):
 
     s = anim_script(story.passage)
     eng = FakeEngine()
-    vs = VoiceSettings(en_speed=0.9, looks={"man": LookVoices(voices=["M3"], speed=0.95)})
+    vs = VoiceSettings(en_speed=0.9, supertonic=EngineVoices(narrator=Role(voice="M4"),
+                                                             looks={"man": LookVoices(voices=["M3"], speed=0.95)}))
     v = SupertonicVoice(tmp_path / "v", engine=eng, voices=vs)
     tl = build(s, v)
     by_style = {}
@@ -128,8 +139,8 @@ def test_supertonic_dialogue_voices_and_en_speed(story, tmp_path):
     mid = int((tb.start + tb.lead + 0.3) * fps)
     assert set(mouth[mid:mid + 5]) == {"0"}
     # 인물 목소리를 바꾸면 그 인물의 대사만 다시 만든다
-    v2 = SupertonicVoice(tmp_path / "v", engine=FakeEngine(),
-                         voices=vs.model_copy(update={"looks": {**vs.looks, "girl": LookVoices(voices=["F5"])}}))
+    girl5 = vs.supertonic.model_copy(update={"looks": {**vs.supertonic.looks, "girl": LookVoices(voices=["F5"])}})
+    v2 = SupertonicVoice(tmp_path / "v", engine=FakeEngine(), voices=vs.with_engine("supertonic", girl5))
     build(s, v2)
     assert v2.made == 1
 
@@ -159,11 +170,14 @@ def test_reading_rules_and_lexicon():
 # 설정 파일
 # ---------------------------------------------------------------------------
 def test_settings_file_roundtrip(tmp_path):
-    assert load_settings(tmp_path).narrator.voice == "M4"                        # 파일이 없으면 기본값
+    assert load_settings(tmp_path).narrator().voice == "M4"                      # 파일이 없으면 기본값
+    # 2.0.0.dev6 형식(맨 위 narrator · looks)은 Supertonic 설정으로 읽는다
     (tmp_path / "voices.json").write_text(json.dumps({"narrator": {"voice": "F1", "speed": 0.95},
                                                       "looks": {"girl": {"voices": ["F3"]}}}), encoding="utf-8")
     vs = load_settings(tmp_path)
-    assert vs.narrator.voice == "F1" and vs.look("girl").voices == ["F3"] and vs.look("grandpa").speed == 0.9
+    assert vs.narrator().voice == "F1" and vs.look("girl").voices == ["F3"] and vs.look("grandpa").speed == 0.9
+    assert vs.elevenlabs.model == "eleven_v4" and vs.narrator("elevenlabs") is None
+    assert vs.look("girl", "elevenlabs") is None
     vs = vs.model_copy(update={"lexicon": [LexEntry(**{"from": "Mr.", "to": "Mister"})]})
     save_settings(tmp_path, vs)
     saved = json.loads((tmp_path / "voices.json").read_text(encoding="utf-8"))
@@ -190,7 +204,8 @@ def test_cli_voice_set_show_fix(tmp_path):
     assert res.exit_code == 0
     vs = load_settings(tmp_path)
     assert vs.look("girl").voices == ["F3", "F4"] and vs.look("girl").speed == 1.05
-    assert vs.narrator.voice == "M2" and vs.en_speed == 0.9
+    assert vs.narrator().voice == "M2" and vs.en_speed == 0.9
+    assert json.loads((tmp_path / "voices.json").read_text(encoding="utf-8"))["supertonic"]["narrator"]["voice"] == "M2"
     assert r(app, ["voice", "set", "girl", "X9", *d]).exit_code == 2            # 모르는 목소리
     assert r(app, ["voice", "set", "dragon", "M1", *d]).exit_code == 2          # 모르는 대상
     assert r(app, ["voice", "set", "en-speed", "2", *d]).exit_code == 2
@@ -259,6 +274,11 @@ def test_auto_voice_uses_supertonic_when_installed(tmp_path, monkeypatch, fake_s
     assert type(make_voice("auto", folder=tmp_path)) is Voice
     res = CliRunner().invoke(app, ["video", "anim", str(STORY), "-o", str(tmp_path), "--script-only"])
     assert res.exit_code == 0 and "목소리 없음" not in res.output               # 대본만 만들 때는 안내도 없이
+    # 설정 엔진이 ElevenLabs인데 키가 없으면 Supertonic으로 (까닭을 알려 줌)
+    monkeypatch.setattr("tutorkit.video.supertonic.supertonic_installed", lambda: True)
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+    v = make_voice("auto", folder=tmp_path, voices=VoiceSettings(engine="elevenlabs"))
+    assert v.name == "supertonic" and "ELEVENLABS_API_KEY" in v.note
 
 
 def test_auto_voice_falls_back_when_model_missing(tmp_path, monkeypatch, story):
@@ -273,6 +293,6 @@ def test_auto_voice_falls_back_when_model_missing(tmp_path, monkeypatch, story):
     monkeypatch.setattr(st, "SupertonicEngine", broken)
     res = CliRunner().invoke(app, ["video", "anim", str(STORY), "-o", str(tmp_path), "--play"])
     assert res.exit_code == 0, res.output
-    assert "자막 + 효과음으로 만듭니다" in res.output and (tmp_path / "02_first_speech_수업.html").exists()
+    assert "자막 + 효과음으로 만들어요" in res.output and (tmp_path / "02_first_speech_수업.html").exists()
     res = CliRunner().invoke(app, ["video", "anim", str(STORY), "-o", str(tmp_path), "--voice", "supertonic"])
     assert res.exit_code == 2 and "✗ 목소리" in res.output                       # 직접 고른 목소리는 멈춘다

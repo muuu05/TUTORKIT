@@ -345,8 +345,9 @@ app.add_typer(video_app, name="video")
 V_OUT = typer.Option(Path("out"), "-o", "--out", help="출력 폴더")
 V_NAME = typer.Option("", "--name", help="파일 이름 (기본: 지문 파일 이름 / 별칭_보충_날짜)")
 V_VOICE = typer.Option("auto", "--voice",
-                       help="auto (Supertonic이 깔려 있으면 목소리, 아니면 자막) | silent | recorded:녹음폴더 | "
-                            "supertonic[:해설목소리] — 인물 목소리 · 빠르기 · 발음은 `tutorkit voice`")
+                       help="auto (설정한 엔진 → Supertonic → 자막) | silent | recorded:녹음폴더 | "
+                            "supertonic[:해설목소리] | elevenlabs — 엔진 · 인물 목소리 · 빠르기 · 발음은 "
+                            "`tutorkit voice`")
 V_FPS = typer.Option(30.0, "--fps", help="초당 프레임")
 V_PREVIEW = typer.Option(False, "--preview", help="빠른 미리보기 영상 (960×540, 15fps)")
 V_STILLS = typer.Option(False, "--stills", help="영상 대신 비트마다 정지 화면 + 미리보기 시트 (몇 초면 끝)")
@@ -410,14 +411,13 @@ def _video_out(script, name: str, o: VOpts) -> int:
     try:
         v = make_voice(spec, folder=out / f"{name}_목소리", voices=_voice_settings(o.data))
         tl = build(script, v)
-    except Exception as e:  # noqa: BLE001 — 모델 내려받기 실패 등은 종류가 여러 가지
+    except Exception as e:  # noqa: BLE001 — 모델 내려받기 · 인터넷 · 크레딧 등 실패 종류가 여러 가지
         if spec != "auto" or isinstance(e, ValueError) and "설정 파일" in str(e):
             _echo(f"✗ 목소리: {e}")
             return 2
-        _echo(f"  ! 목소리를 만들지 못해 자막 + 효과음으로 만듭니다 ({str(e)[:120]})")
-        _echo("    (모델을 처음 내려받을 때는 인터넷이 필요해요. --voice silent로 이 안내를 끌 수 있어요)")
-        v = make_voice("silent")
-        tl = build(script, v)
+        v, tl = _voice_fallback(script, out / f"{name}_목소리", o, e)
+    if getattr(v, "note", ""):
+        _echo(f"  ! {v.note}")
     ctx = _ctx("personal", None, o.ignore)
     rep = Report(run(Scope.VIDEO, VideoCheck(script, tl, None, v.name), ctx, where=name))
     kind = f"목소리 {tl.voiced}비트" if tl.voiced else "자막 + 효과음"
@@ -459,6 +459,27 @@ def _video_out(script, name: str, o: VOpts) -> int:
     return _play_page(script, name, o, tl, qset)
 
 
+def _voice_fallback(script, folder: Path, o: VOpts, err: Exception):
+    """auto에서 목소리를 못 만들었을 때: ElevenLabs가 실패했으면 Supertonic으로, 그것도 안 되면 자막 + 효과음으로."""
+    from .video.supertonic import supertonic_installed
+    from .video.timeline import build
+    from .video.voice import make_voice
+
+    _echo(f"  ! 목소리를 만들지 못했어요 ({str(err)[:160]})")
+    if "ElevenLabs" in str(err) and supertonic_installed():
+        try:
+            v = make_voice("supertonic", folder=folder, voices=_voice_settings(o.data))
+            tl = build(script, v)
+            _echo("    → Supertonic으로 만들었어요 (ElevenLabs 문제를 고친 뒤 다시 만들면 ElevenLabs 목소리로)")
+            return v, tl
+        except Exception as e2:  # noqa: BLE001
+            _echo(f"  ! Supertonic도 실패 ({str(e2)[:120]})")
+    _echo("    → 자막 + 효과음으로 만들어요 (모델을 처음 내려받을 때는 인터넷이 필요해요 · "
+          "--voice silent로 이 안내 끄기)")
+    v = make_voice("silent")
+    return v, build(script, v)
+
+
 def _voice_settings(data_dir: Path):
     """data/voices.json (없으면 기본값). 파일이 잘못됐으면 ValueError — 호출한 쪽에서 '✗ 목소리'로 알린다."""
     from .video.voices import load_settings
@@ -467,7 +488,13 @@ def _voice_settings(data_dir: Path):
 
 
 def _voice_report(v) -> None:
-    """합성 목소리: 쓴 목소리 · 새로 만든 수 · 들어 볼 비트 (너무 느리거나 빠름 · 뺀 글자)."""
+    """합성 목소리: 쓴 목소리 · 새로 만든 수 · 들어 볼 비트 (너무 느리거나 빠름 · 뺀 글자) · ElevenLabs 비용."""
+    if getattr(v, "name", "") == "elevenlabs":
+        _echo(f"  목소리 ElevenLabs {v.describe()}: 새로 만듦 {v.made}개 · 전체 {len(v.clips)}개 → {v.folder}")
+        _echo(f"    {v.cost_line()}")
+        if any(p.get("fallback") for p in v.plan.values()):
+            _echo("    ! look 목소리를 정하지 않은 인물은 해설 목소리로 읽었어요 — tutorkit voice set girl 이름 …")
+        return
     if getattr(v, "name", "") != "supertonic":
         return
     _echo(f"  목소리 {v.describe()}: 새로 만듦 {v.made}개 · 전체 {len(v.clips)}개 → {v.folder}")
@@ -646,8 +673,8 @@ def video_review(student: str = typer.Argument(..., help="학생 별칭"),
 @video_app.command("voice")
 def video_voice(script_file: Path = typer.Argument(..., help="video passage/review/anim이 만든 이름_script.json"),
                 out: Path = V_OUT, name: str = V_NAME,
-                voice: str = typer.Option("supertonic", "--voice",
-                                          help="supertonic[:해설목소리] (M1~M5 · F1~F5, 비우면 data/voices.json)"),
+                voice: str = typer.Option("auto", "--voice",
+                                          help="auto(설정한 엔진) · supertonic[:해설목소리] · elevenlabs"),
                 data_dir: Path = V_DATA):
     """합성 목소리만 미리 만들기 — 비트마다 음성 파일(이름_목소리/03-02.wav)과 목록(manifest.json)."""
     from pydantic import ValidationError
@@ -695,13 +722,14 @@ def video_render(script_file: Path = typer.Argument(..., help="video passage/rev
 
 
 # ---------------------------------------------------------------------------
-# 목소리 설정 — 해설 · 인물별 목소리 · 빠르기 · 발음 사전 (data/voices.json)
+# 목소리 설정 — 엔진 · 해설 · 인물별 목소리 · 빠르기 · 발음 사전 (data/voices.json)
 # ---------------------------------------------------------------------------
 voice_app = typer.Typer(no_args_is_help=True, rich_markup_mode=None,
-                        help="목소리 설정 — 해설 · 인물별 목소리, 말 빠르기, 발음 사전 "
+                        help="목소리 설정 — 엔진(Supertonic · ElevenLabs) · 해설 · 인물별 목소리, 말 빠르기, 발음 사전 "
                              "(data/voices.json · docs/VIDEO.md)")
 app.add_typer(voice_app, name="voice")
 VOICE_ROLES = "narrator(해설) · boy · girl · man · woman · grandpa · grandma · en-speed(영어 부분 빠르기)"
+V_ENGINE = typer.Option("", "--engine", help="supertonic · elevenlabs (기본: 지금 쓰는 엔진)")
 
 
 def _open_file(path: Path, want: bool) -> None:
@@ -723,9 +751,31 @@ def _load_vs(data_dir: Path):
         raise typer.Exit(2) from e
 
 
+def _pick_engine(vs, engine: str) -> str:
+    from .video.voices import ENGINES
+
+    engine = (engine or vs.engine).strip().lower()
+    if engine not in ENGINES:
+        _echo(f"✗ 모르는 엔진 '{engine}' — {' · '.join(ENGINES)}")
+        raise typer.Exit(2)
+    return engine
+
+
+def _el_rows() -> list[dict]:
+    """ElevenLabs 내 목소리 목록 (키 · 인터넷 필요)."""
+    from .video.elevenlabs import ElevenLabsClient, ElevenLabsError, voice_row
+
+    try:
+        return [voice_row(v) for v in ElevenLabsClient().voices()]
+    except ElevenLabsError as e:
+        _echo(f"✗ {e}")
+        raise typer.Exit(2) from e
+
+
 @voice_app.command("show")
 def voice_show(data_dir: Path = V_DATA):
-    """지금 목소리 설정 — 해설 · 인물(look)별 목소리와 빠르기 · 영어 빠르기 · 발음 사전."""
+    """지금 목소리 설정 — 엔진 · 해설 · 인물(look)별 목소리와 빠르기 · 영어 빠르기 · 발음 사전."""
+    from .video.elevenlabs import KEY_ENV, api_key
     from .video.supertonic import supertonic_installed
     from .video.voices import describe, settings_path
 
@@ -734,11 +784,79 @@ def voice_show(data_dir: Path = V_DATA):
     _echo(f"목소리 설정 ({path if path.exists() else '기본값 — 아직 파일 없음'})")
     for line in describe(vs):
         _echo(f"  {line}")
-    if supertonic_installed():
+    if vs.engine == "elevenlabs":
+        _echo(f"  API 키({KEY_ENV}): {'있음 ✓' if api_key() else '없음 — setx로 넣은 뒤 새 PowerShell 창'}")
+    elif supertonic_installed():
         _echo("  Supertonic ✓ — 수업 페이지 · 영상에 자동으로 목소리가 들어갑니다")
     else:
         _echo("  Supertonic 없음 — pip install supertonic 하면 목소리가 들어갑니다 (지금은 자막 + 효과음)")
-    _echo("  견본 듣기: tutorkit voice audition · 바꾸기: tutorkit voice set girl F2,F3 --speed 1.0")
+    _echo("  견본 듣기: tutorkit voice audition · 바꾸기: tutorkit voice set girl 이름 · 엔진: tutorkit voice engine")
+
+
+@voice_app.command("engine")
+def voice_engine(name: str = typer.Argument("", help="supertonic(무료 · PC 안) · elevenlabs(유료 · 인터넷)"),
+                 model: str = typer.Option("", "--model",
+                                           help="ElevenLabs 모델: eleven_v4(기본, 가장 좋음) · eleven_v4_turbo(반값)"),
+                 data_dir: Path = V_DATA):
+    """쓰는 목소리 엔진 — 인자 없이 실행하면 지금 엔진. 예: voice engine elevenlabs · voice engine supertonic"""
+    from .video.elevenlabs import KEY_ENV, api_key
+    from .video.voices import ELEVENLABS_MODELS, ENGINE_KO, save_settings
+
+    vs = _load_vs(data_dir)
+    if not name and not model:
+        _echo(f"지금 엔진: {ENGINE_KO[vs.engine]}" + (f" · 모델 {vs.elevenlabs.model}" if vs.engine == "elevenlabs"
+                                                   else ""))
+        return
+    engine = _pick_engine(vs, name)
+    vs = vs.model_copy(update={"engine": engine})
+    if model:
+        if model not in ELEVENLABS_MODELS:
+            _echo(f"✗ 모르는 모델 '{model}' — {' · '.join(ELEVENLABS_MODELS)}")
+            raise typer.Exit(2)
+        vs = vs.with_engine("elevenlabs", vs.elevenlabs.model_copy(update={"model": model}))
+    _echo(f"저장 → {save_settings(data_dir, vs)}")
+    _echo(f"  엔진: {ENGINE_KO[engine]}" + (f" · 모델 {vs.elevenlabs.model}" if engine == "elevenlabs" else ""))
+    if engine == "elevenlabs":
+        if not api_key():
+            _echo(f"  다음: setx {KEY_ENV} \"키\" → 새 PowerShell 창 (키는 채팅 · 저장소에 붙이지 않기)")
+        if not vs.elevenlabs.narrator:
+            _echo("  다음: tutorkit voice list → tutorkit voice set narrator 이름 → tutorkit voice set girl 이름 …")
+        _echo("  (이미 만든 수업 페이지는 그대로 — 다시 만들면 새 엔진의 목소리로)")
+
+
+@voice_app.command("list")
+def voice_list(lang: str = typer.Option("", "--lang", help="ElevenLabs: 확인된 언어로 거르기 (예: ko)"),
+               engine: str = V_ENGINE, data_dir: Path = V_DATA):
+    """쓸 수 있는 목소리 — Supertonic은 M1~M5 · F1~F5, ElevenLabs는 내 계정의 목소리 (이름 · ID · 성별 · 언어)."""
+    from .video.voices import LOOK_KO, LOOKS, SUPERTONIC_VOICES
+
+    vs = _load_vs(data_dir)
+    engine = _pick_engine(vs, engine)
+    ev = vs.of(engine)
+    uses: dict[str, list[str]] = {}
+    if ev.narrator:
+        uses.setdefault(ev.narrator.voice, []).append("해설")
+    for look in LOOKS:
+        lv = vs.look(look, engine)
+        for v in (lv.voices if lv else []):
+            uses.setdefault(v, []).append(LOOK_KO[look])
+    if engine == "supertonic":
+        _echo("Supertonic 목소리 (M = 남성 · F = 여성으로 보임, 문서에 목소리 설명은 없음):")
+        for v in SUPERTONIC_VOICES:
+            _echo(f"  {v}  {' · '.join(uses.get(v, []))}")
+        return
+    rows = _el_rows()
+    if lang:
+        rows = [r for r in rows if lang.lower() in r["languages"]]
+    _echo(f"ElevenLabs 내 목소리 {len(rows)}개" + (f" (확인된 언어: {lang})" if lang else "") + ":")
+    for r in rows:
+        tags = " · ".join(x for x in (r["gender"], r["age"], r["accent"]) if x)
+        langs = ",".join(r["languages"][:6])
+        use = f"  ← {' · '.join(uses[r['id']])}" if r["id"] in uses else ""
+        _echo(f"  {r['name']}  [{r['id']}]  {tags}{'  언어 ' + langs if langs else ''}{use}")
+    if not rows:
+        _echo("  (없음) — ElevenLabs 사이트의 Voice Library에서 한국어 목소리를 찾아 [Add to my voices]")
+    _echo("  고르기: tutorkit voice set narrator \"이름\" · tutorkit voice set girl \"이름1,이름2\"")
 
 
 @voice_app.command("set")
@@ -746,28 +864,14 @@ def voice_set(role: str = typer.Argument(..., help=VOICE_ROLES),
               value: str = typer.Argument("", help="목소리 이름 (look은 여럿이면 쉼표: F2,F3) · en-speed는 숫자"),
               speed: float | None = typer.Option(None, "--speed", min=0.7, max=1.5,
                                                  help="말 빠르기 (1.0 보통 · 0.9 = 10% 느리게 · 1.1 = 10% 빠르게)"),
-              data_dir: Path = V_DATA):
-    """목소리 바꾸기 — 예: voice set narrator M3 · voice set grandpa M5 --speed 0.85 · voice set en-speed 0.9"""
+              engine: str = V_ENGINE, data_dir: Path = V_DATA):
+    """목소리 바꾸기 — 예: voice set narrator M3 · voice set girl "Jiyoung,Seoyeon" · voice set en-speed 0.9"""
     from .video.voices import LOOKS, SUPERTONIC_VOICES, LookVoices, Role, describe, save_settings
 
     vs = _load_vs(data_dir)
+    engine = _pick_engine(vs, engine)
     role = {"해설": "narrator", "en_speed": "en-speed", "영어": "en-speed"}.get(role, role)
-    names = [x.strip().upper() for x in value.split(",") if x.strip()]
-    bad = [n for n in names if vs.engine == "supertonic" and n not in SUPERTONIC_VOICES]
-    if role != "en-speed" and bad:
-        _echo(f"✗ 모르는 목소리: {', '.join(bad)} — {' · '.join(SUPERTONIC_VOICES)}")
-        raise typer.Exit(2)
-    if role == "narrator":
-        if len(names) > 1:
-            _echo("✗ 해설 목소리는 하나만")
-            raise typer.Exit(2)
-        vs = vs.model_copy(update={"narrator": Role(voice=names[0] if names else vs.narrator.voice,
-                                                    speed=vs.narrator.speed if speed is None else speed)})
-    elif role in LOOKS:
-        old = vs.look(role)
-        vs = vs.model_copy(update={"looks": {**vs.looks, role: LookVoices(
-            voices=names or old.voices, speed=old.speed if speed is None else speed)}})
-    elif role == "en-speed":
+    if role == "en-speed":
         try:
             x = float(value)
         except ValueError:
@@ -776,15 +880,60 @@ def voice_set(role: str = typer.Argument(..., help=VOICE_ROLES),
             _echo("✗ en-speed는 0.7~1.3 (예: 0.9 = 영어 부분을 10% 느리게)")
             raise typer.Exit(2)
         vs = vs.model_copy(update={"en_speed": x})
+    elif role == "narrator" or role in LOOKS:
+        ev = vs.of(engine)
+        names = [x.strip() for x in value.split(",") if x.strip()]
+        found: dict[str, str] = {}
+        if engine == "supertonic":
+            names = [n.upper() for n in names]
+            bad = [n for n in names if n not in SUPERTONIC_VOICES]
+            if bad:
+                _echo(f"✗ 모르는 목소리: {', '.join(bad)} — {' · '.join(SUPERTONIC_VOICES)}")
+                raise typer.Exit(2)
+            ids = names
+        else:
+            ids = []
+            if names:
+                from .video.elevenlabs import resolve
+
+                rows = _el_rows()
+                for n in names:
+                    try:
+                        r = resolve(n, rows)
+                    except ValueError as e:
+                        _echo(f"✗ {e}")
+                        raise typer.Exit(2) from e
+                    ids.append(r["id"])
+                    found[r["id"]] = r["name"]
+        if not ids and speed is None:
+            _echo("✗ 바꿀 목소리나 --speed를 적어 주세요")
+            raise typer.Exit(2)
+        if role == "narrator":
+            if len(ids) > 1:
+                _echo("✗ 해설 목소리는 하나만")
+                raise typer.Exit(2)
+            old = ev.narrator
+            if not ids and old is None:
+                _echo("✗ 해설 목소리를 먼저 정해 주세요 — tutorkit voice set narrator 이름")
+                raise typer.Exit(2)
+            ev = ev.model_copy(update={"narrator": Role(voice=ids[0] if ids else old.voice,
+                                                        speed=(old.speed if old else 1.0) if speed is None else speed)})
+        else:
+            old = vs.look(role, engine)
+            if not ids and old is None:
+                _echo(f"✗ {role} 목소리를 먼저 정해 주세요 — tutorkit voice set {role} 이름")
+                raise typer.Exit(2)
+            ev = ev.model_copy(update={"looks": {**ev.looks, role: LookVoices(
+                voices=ids or old.voices, speed=(old.speed if old else 1.0) if speed is None else speed)}})
+        if found:
+            ev = ev.model_copy(update={"names": {**ev.names, **found}})
+        vs = vs.with_engine(engine, ev)
     else:
         _echo(f"✗ 모르는 대상 '{role}' — {VOICE_ROLES}")
         raise typer.Exit(2)
-    if role != "en-speed" and not names and speed is None:
-        _echo("✗ 바꿀 목소리나 --speed를 적어 주세요")
-        raise typer.Exit(2)
     path = save_settings(data_dir, vs)
     _echo(f"저장 → {path}")
-    for line in describe(vs):
+    for line in describe(vs.model_copy(update={"engine": engine})):
         _echo(f"  {line}")
     _echo("  (이미 만든 수업 페이지는 그대로 — 다시 만들면 바뀐 목소리로, 바뀐 비트만 새로 합성)")
 
@@ -794,7 +943,7 @@ def voice_fix(word: str = typer.Argument("", help="어색하게 읽는 말 (예:
               reading: str = typer.Argument("", help="이렇게 읽기 (예: Mister Kim · second)"),
               remove: bool = typer.Option(False, "--remove", help="이 말을 사전에서 빼기"),
               data_dir: Path = V_DATA):
-    """발음 사전 — 한 번 고치면 모든 대본에 적용. 인자 없이 실행하면 목록."""
+    """발음 사전 — 한 번 고치면 모든 대본 · 모든 엔진에 적용. 인자 없이 실행하면 목록."""
     from .video.voices import LexEntry, save_settings
 
     vs = _load_vs(data_dir)
@@ -821,57 +970,104 @@ def voice_fix(word: str = typer.Argument("", help="어색하게 읽는 말 (예:
     _echo(f'  들어 보기: tutorkit voice say "{reading or word}"')
 
 
-def _tts(data_dir: Path, folder: Path):
-    """설정을 읽은 합성 목소리 (Supertonic 필요)."""
-    from .video.supertonic import SupertonicVoice, supertonic_installed
+class _Sampler:
+    """voice say · audition의 엔진 차이를 감싼다 — sample(글, 목소리, 빠르기, 말투) → (소리, SR, 읽은 글)."""
 
-    if not supertonic_installed():
-        _echo("✗ Supertonic이 없습니다 — pip install supertonic (처음 실행 때 모델을 내려받습니다)")
-        raise typer.Exit(2)
-    return SupertonicVoice(folder, voices=_load_vs(data_dir))
+    def __init__(self, engine: str, vs, folder: Path):
+        self.engine, self.vs = engine, vs
+        if engine == "supertonic":
+            from .video.supertonic import SupertonicVoice, supertonic_installed
 
+            if not supertonic_installed():
+                _echo("✗ Supertonic이 없습니다 — pip install supertonic (처음 실행 때 모델을 내려받습니다)")
+                raise typer.Exit(2)
+            self.v = SupertonicVoice(folder, voices=vs)
+        else:
+            from .video.elevenlabs import ElevenLabsVoice
 
-def _role_voice(v, who: str) -> tuple[str, float, str]:
-    """'narrator' · look 이름 · 목소리 이름 → (목소리, 빠르기, 설명)."""
-    from .video.voices import LOOK_KO, LOOKS
+            el = vs.elevenlabs
+            self.v = ElevenLabsVoice(folder, voice=el.narrator.voice if el.narrator else "-", voices=vs)
+        self.rows: list[dict] | None = None
 
-    vs = v.voices
-    if who in ("narrator", "해설", ""):
-        return vs.narrator.voice, vs.narrator.speed, "해설"
-    if who in LOOKS:
-        lv = vs.look(who)
-        return lv.voices[0], lv.speed, LOOK_KO[who]
-    return who.upper(), 1.0, who.upper()
+    def voice_of(self, who: str) -> tuple[str, float, str]:
+        """'narrator' · look 이름 · 목소리 이름 → (목소리, 빠르기, 설명)."""
+        from .video.voices import LOOK_KO, LOOKS
+
+        ev = self.vs.of(self.engine)
+        if who in ("narrator", "해설", ""):
+            if not ev.narrator:
+                _echo("✗ 해설 목소리를 아직 정하지 않았어요 — tutorkit voice list → tutorkit voice set narrator 이름")
+                raise typer.Exit(2)
+            return ev.narrator.voice, ev.narrator.speed, "해설"
+        if who in LOOKS:
+            lv = self.vs.look(who, self.engine)
+            if not lv:
+                _echo(f"✗ {LOOK_KO[who]} 목소리를 아직 정하지 않았어요 — tutorkit voice set {who} 이름")
+                raise typer.Exit(2)
+            return lv.voices[0], lv.speed, LOOK_KO[who]
+        if self.engine == "supertonic":
+            return who.upper(), 1.0, who.upper()
+        return self.resolve(who), 1.0, who
+
+    def resolve(self, name: str) -> str:
+        from .video.elevenlabs import resolve
+
+        if self.rows is None:
+            self.rows = _el_rows()
+        try:
+            r = resolve(name, self.rows)
+        except ValueError as e:
+            _echo(f"✗ {e}")
+            raise typer.Exit(2) from e
+        self.v.names[r["id"]] = r["name"]
+        return r["id"]
+
+    def label(self, voice: str) -> str:
+        return getattr(self.v, "names", {}).get(voice) or self.vs.of(self.engine).label(voice)
+
+    def sample(self, text: str, voice: str, speed: float, tone: str = ""):
+        from .video.elevenlabs import ElevenLabsError
+        from .video.speech import segments
+
+        try:
+            if self.engine == "supertonic":
+                segs = segments(text, self.vs.lex())
+                if not segs:
+                    raise ValueError("읽을 글이 없어요")
+                clip, sr, dropped = self.v.render(segs, int(self.v.settings["seed0"]), voice, speed)
+                said = " · ".join(f"[{lang}] {t}" for lang, t in segs)
+                if dropped:
+                    said += f"  (뺀 글자 {' '.join(dropped)})"
+                return clip, sr, said
+            return self.v.render(text, voice, speed, tone)
+        except (ValueError, ElevenLabsError, RuntimeError) as e:
+            _echo(f"✗ {e}")
+            raise typer.Exit(2) from e
 
 
 @voice_app.command("say")
 def voice_say(text: str = typer.Argument(..., help="읽을 글 (영어는 `백틱`으로 감싸도 되고, 그냥 써도 됨)"),
-              who: str = typer.Option("narrator", "--as", help="narrator(해설) · boy · girl · … · 목소리 이름(M3)"),
+              who: str = typer.Option("narrator", "--as",
+                                      help="narrator(해설) · boy · girl · … · 목소리 이름(M3 · 이름)"),
               speed: float | None = typer.Option(None, "--speed", min=0.7, max=1.5, help="말 빠르기 (기본: 설정대로)"),
+              tone: str = typer.Option("", "--tone", help="ElevenLabs v3·v4 말투 태그 (예: whispers)"),
               out: Path = typer.Option(Path("out/목소리_시험.wav"), "-o", "--out", help="소리 파일"),
               open_: bool = typer.Option(True, "--open/--no-open", help="만든 뒤 바로 재생 (윈도우)"),
-              data_dir: Path = V_DATA):
-    """한 줄만 바로 들어 보기 — 발음 · 빠르기 확인용 (어떻게 나눠 읽는지도 보여 줌)."""
+              engine: str = V_ENGINE, data_dir: Path = V_DATA):
+    """한 줄만 바로 들어 보기 — 발음 · 빠르기 확인용 (어떻게 읽는지도 보여 줌)."""
     from .video.audio import write_wav
-    from .video.speech import segments
 
-    v = _tts(data_dir, out.parent)
-    style, sp, label = _role_voice(v, who)
-    segs = segments(text, v.voices.lex())
-    if not segs:
-        _echo("✗ 읽을 글이 없습니다")
-        raise typer.Exit(2)
-    _echo("읽는 글: " + " · ".join(f"[{lang}] {t}" for lang, t in segs))
-    try:
-        clip, sr, dropped = v.render(segs, int(v.settings["seed0"]), style, sp if speed is None else speed)
-    except (ValueError, RuntimeError) as e:
-        _echo(f"✗ {e}")
-        raise typer.Exit(2) from e
+    vs = _load_vs(data_dir)
+    engine = _pick_engine(vs, engine)
+    s = _Sampler(engine, vs, out.parent / "_목소리_시험")
+    voice, sp, label = s.voice_of(who)
+    clip, sr, said = s.sample(text, voice, sp if speed is None else speed, tone)
+    _echo(f"읽는 글: {said}")
     out.parent.mkdir(parents=True, exist_ok=True)
     write_wav(out, clip, sr)
-    _echo(f"{label} {style} · 빠르기 {sp if speed is None else speed:g} → {out} ({len(clip) / sr:.1f}초)")
-    if dropped:
-        _echo(f"  ! 합성기가 모르는 글자를 빼고 읽었습니다: {' '.join(dropped)}")
+    _echo(f"{label} {s.label(voice)} · 빠르기 {sp if speed is None else speed:g} → {out} ({len(clip) / sr:.1f}초)")
+    if engine == "elevenlabs":
+        _echo(f"  ElevenLabs: {s.v.cost_line()}")
     _open_file(out, open_)
 
 
@@ -883,53 +1079,81 @@ AUDITION_LINES = ("미나는 떨리는 손으로 발표 카드를 쥔 채 무대
 @voice_app.command("audition")
 def voice_audition(out: Path = typer.Option(Path("out/목소리_듣기.html"), "-o", "--out",
                                             help="견본 페이지 (HTML 한 장)"),
-                   voices: str = typer.Option("", "--voices", help="들어 볼 목소리, 쉼표로 (기본: 전부)"),
+                   voices: str = typer.Option("", "--voices",
+                                              help="들어 볼 목소리, 쉼표로 "
+                                                   "(기본: Supertonic 전부 · ElevenLabs는 설정한 목소리)"),
                    speeds: str = typer.Option("1.0", "--speeds", help="빠르기 여러 개, 쉼표로 (예: 0.9,1.0,1.1)"),
                    line: list[str] = typer.Option([], "--line", help="견본 문장 (여러 번 쓰면 여러 줄)"),
                    open_: bool = typer.Option(True, "--open/--no-open", help="만든 뒤 바로 열기 (윈도우)"),
-                   data_dir: Path = V_DATA):
+                   engine: str = V_ENGINE, data_dir: Path = V_DATA):
     """목소리 견본 듣기 페이지 — 목소리마다 해설 문장 · 영어 대사 · 섞인 문장. 듣고 `voice set`으로 고른다."""
     from .render import env
     from .video.audio import data_uri
-    from .video.speech import segments
     from .video.voices import LOOK_KO, LOOKS, SUPERTONIC_VOICES
 
-    v = _tts(data_dir, out.parent)
-    names = [x.strip().upper() for x in voices.split(",") if x.strip()] or list(SUPERTONIC_VOICES)
+    vs = _load_vs(data_dir)
+    engine = _pick_engine(vs, engine)
+    ev = vs.of(engine)
+    s = _Sampler(engine, vs, out.parent / "_목소리_듣기")
     try:
         sps = [float(x) for x in speeds.split(",") if x.strip()] or [1.0]
     except ValueError as e:
         _echo("✗ --speeds는 숫자, 쉼표로 (예: 0.9,1.0)")
         raise typer.Exit(2) from e
+    asked = [x.strip() for x in voices.split(",") if x.strip()]
+    if engine == "supertonic":
+        names = [x.upper() for x in asked] or list(SUPERTONIC_VOICES)
+    else:
+        names = [s.resolve(x) for x in asked]
+        if not names:                                   # 설정한 해설 · 인물 목소리
+            pool = [ev.narrator.voice] if ev.narrator else []
+            for look in LOOKS:
+                lv = vs.look(look, engine)
+                pool += lv.voices if lv else []
+            names = list(dict.fromkeys(pool))
+        if not names:
+            _echo("✗ 들어 볼 목소리가 없어요 — tutorkit voice list로 이름을 보고 --voices \"이름1,이름2\"")
+            raise typer.Exit(2)
     lines = list(line) or list(AUDITION_LINES)
-    vs = v.voices
-    used: dict[str, list[str]] = {}
-    used.setdefault(vs.narrator.voice, []).append("해설")
+    if engine == "elevenlabs":
+        from .video.elevenlabs import price
+
+        est = sum(len(t) + 8 for t in lines) * len(names) * len(sps)
+        _echo(f"ElevenLabs 견본: 목소리 {len(names)}개 × 문장 {len(lines)}개 × 빠르기 {len(sps)}개 — "
+              f"약 {est:,}자 (정가 약 ${price(ev.model, est):.2f}), 이미 받은 소리는 다시 사지 않음")
+    uses: dict[str, list[str]] = {}
+    if ev.narrator:
+        uses.setdefault(ev.narrator.voice, []).append("해설")
     for look in LOOKS:
-        for n in vs.look(look).voices[:1]:
-            used.setdefault(n, []).append(LOOK_KO[look])
+        lv = vs.look(look, engine)
+        for n in (lv.voices[:1] if lv else []):
+            uses.setdefault(n, []).append(LOOK_KO[look])
     cards = []
     for i, name in enumerate(names):
         rows = []
         for text in lines:
-            segs = segments(text, vs.lex())
             clips = []
             for sp in sps:
-                try:
-                    clip, sr, _ = v.render(segs, int(v.settings["seed0"]), name, sp)
-                except (ValueError, RuntimeError) as e:
-                    _echo(f"✗ {name}: {e}")
-                    raise typer.Exit(2) from e
+                clip, sr, _ = s.sample(text, name, sp)
                 clips.append({"speed": sp, "src": data_uri(clip, sr)})
             rows.append({"text": text.replace("`", ""), "clips": clips})
-        cards.append({"name": name, "uses": used.get(name, []), "rows": rows})
-        _echo(f"  ▸ {i + 1}/{len(names)} {name}")
+        cards.append({"name": s.label(name), "uses": uses.get(name, []), "rows": rows})
+        _echo(f"  ▸ {i + 1}/{len(names)} {s.label(name)}")
+    looks = []
+    for k in LOOKS:
+        lv = vs.look(k, engine)
+        looks.append({"ko": LOOK_KO[k], "voices": ", ".join(s.label(v) for v in lv.voices) if lv else "",
+                      "speed": lv.speed if lv else 1.0})
+    narrator = {"voice": s.label(ev.narrator.voice) if ev.narrator else "",
+                "speed": ev.narrator.speed if ev.narrator else 1.0}
     html = env().get_template("voice_audition.html.j2").render(
-        cards=cards, speeds=sps, narrator=vs.narrator, looks=[(LOOK_KO[k], k, vs.look(k)) for k in LOOKS],
-        en_speed=vs.en_speed)
+        cards=cards, speeds=sps, narrator=narrator, looks=looks, en_speed=vs.en_speed, engine=engine,
+        model=ev.model)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(html, encoding="utf-8")
-    _echo(f"견본 페이지 → {out} ({out.stat().st_size / 1024:,.0f} KB) — 듣고 고르기: tutorkit voice set girl F2,F3")
+    _echo(f"견본 페이지 → {out} ({out.stat().st_size / 1024:,.0f} KB) — 듣고 고르기: tutorkit voice set girl 이름")
+    if engine == "elevenlabs":
+        _echo(f"  ElevenLabs: {s.v.cost_line()}")
     _open_file(out, open_)
 
 
@@ -1339,6 +1563,7 @@ def doctor():
     _echo("영상 (video) — PDF 엔진이 없어도 됨:")
     for label, check in (("numpy", _has_numpy), ("ffmpeg", _has_ffmpeg), ("Playwright + Chromium", _has_chromium),
                          ("목소리 Supertonic (있으면 수업 페이지·영상에 자동으로 목소리)", _has_supertonic),
+                         ("목소리 ElevenLabs (선택: 유료 · tutorkit voice engine elevenlabs)", _has_elevenlabs),
                          ("웹 서비스 Flask (선택: tutorkit web)", _has_flask)):
         good, note = check()
         _echo(f"  {'✓' if good else '·'} {label}{' — ' + note if note else ''}")
@@ -1391,6 +1616,19 @@ def _has_flask() -> tuple[bool, str]:
     from importlib.metadata import version
 
     return True, version("flask")
+
+
+def _has_elevenlabs() -> tuple[bool, str]:
+    """키가 환경 변수에 있는지만 본다 (인터넷 · 요금 없이). 키 값은 보여 주지 않는다."""
+    from .video.elevenlabs import KEY_ENV, api_key
+
+    if not api_key():
+        return False, f"쓰려면 setx {KEY_ENV} \"키\" → 새 창 (docs/VIDEO.md 7절)"
+    try:
+        engine = _voice_settings(Path("data")).engine
+    except ValueError:
+        engine = "?"
+    return True, f"키 있음 · 지금 엔진 {engine}"
 
 
 def _has_supertonic() -> tuple[bool, str]:

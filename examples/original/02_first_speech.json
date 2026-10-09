@@ -109,7 +109,8 @@
       "id": "mina",
       "face": "nervous",
       "act": "shake",
-      "say": "What if I forget everything?"
+      "say": "What if I forget everything?",
+      "tone": "whispers"
      }
     ],
     "ask": {
