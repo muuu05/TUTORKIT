@@ -82,6 +82,20 @@ def _detail(body: bytes) -> str:
     return str(d)[:200]
 
 
+# 키 권한 이름 → ElevenLabs 화면의 이름 (개발자 → API 키 → 키의 ⋯ → 편집)
+PERMISSIONS = {"voices_write": "보이스(Voices) 쓰기", "voices_read": "보이스(Voices) 읽기",
+               "text_to_speech": "텍스트 음성 변환(Text to Speech)", "user_read": "사용자(User)",
+               "user_write": "사용자(User)"}
+
+
+def _permission(why: str) -> str:
+    """'... missing the permission voices_write ...' → '보이스(Voices) 쓰기' (모르면 원래 이름)."""
+    import re
+
+    m = re.search(r"permission\s+([a-z_]+)", why)
+    return PERMISSIONS.get(m.group(1), m.group(1)) if m else ""
+
+
 def _message(code: int, body: bytes) -> str:
     why = _detail(body)
     low = why.lower()
@@ -91,12 +105,16 @@ def _message(code: int, body: bytes) -> str:
     if code == 402 or "quota" in low or "credit" in low:
         return f"ElevenLabs 크레딧이 부족해요 — 요금제 · 남은 크레딧(키에 건 한도 포함)을 확인해 주세요 ({why})"
     if code in (401, 403) and "permission" in low:
-        return (f"ElevenLabs API 키에 이 기능을 쓸 권한이 없어요 — 사이트의 API Keys에서 키의 권한 범위를 "
-                f"확인해 주세요 ({why})")
+        need = _permission(why)
+        what = f"'{need}' 권한" if need else "이 기능을 쓸 권한"
+        return (f"ElevenLabs API 키에 {what}이 없어요 — 사이트의 개발자 → API 키 → 그 키의 ⋯ → 편집에서 켜고 저장해 "
+                f"주세요 ({why})")
     if code == 401:
         return f"ElevenLabs API 키가 맞지 않아요 — 환경 변수 {KEY_ENV}를 확인해 주세요 ({why})"
     if code == 404:
-        return f"ElevenLabs에서 목소리를 찾지 못했어요 — tutorkit voice list로 목소리를 확인해 주세요 ({why})"
+        return (f"ElevenLabs에서 목소리를 찾지 못했어요 — tutorkit voice list로 확인하거나, Voice Library 목소리면 "
+                f"키에 '보이스(Voices) 쓰기' 권한을 주고 tutorkit voice popular --apply로 내 목소리에 추가해 "
+                f"주세요 ({why})")
     if code == 422:
         return f"ElevenLabs가 요청을 받지 않았어요 ({why})"
     if code == 429:

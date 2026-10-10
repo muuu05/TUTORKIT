@@ -291,6 +291,8 @@ Voice Library(`GET /v1/shared-voices`, `sort=cloned_by_count` = 내 목소리에
 - 크레딧 할증(rate) 목소리는 뺀다 (`include_custom_rates=false`), 역할끼리 겹치지 않게, 1위 다음 후보 2개도 보여 준다.
 - `--apply`: 내 목소리에 추가(`POST /v1/voices/add/{public_owner_id}/{voice_id}` — Voice Library 목소리는 목소리 칸을 쓰지 않음)
   → `data/voices.json`의 `elevenlabs`에 해설 · look 목소리와 이름을 적는다. 이미 추가한 목소리는 다시 추가하지 않는다.
+  키에 '보이스(Voices) 쓰기' 권한이 없으면 추가하지 않고 Voice Library ID를 그대로 저장한다
+  ("You can use voices from the Voice Library directly without saving them to My Voices" — ElevenLabs 도움말).
 - 고른 뒤에도 ★ `voice audition`으로 들어 보고, 바꿀 역할만 `voice set`으로.
 
 | 항목 | 값 |
@@ -309,6 +311,8 @@ Voice Library(`GET /v1/shared-voices`, `sort=cloned_by_count` = 내 목소리에
   사용자 환경 변수에 저장한다 (Windows: setx와 같은 곳 — 저장한 값을 먼저 쓰므로 이미 열린 창에서도 바로).
   **키를 명령어에 직접 쓰지 않는다** — PowerShell 기록에 남는다. `tutorkit voice show` · `tutorkit doctor`는 키가 있는지만 보여 준다.
 - 키가 채팅 · 화면 캡처 · 저장소에 들어갔다면 ElevenLabs의 API 키 화면에서 **바로 지우고** 새로 만든다.
+- 새 키는 기본으로 권한이 제한돼 있다. tutorkit이 쓰는 권한: 텍스트 음성 변환(Text to Speech) 접근 · 보이스(Voices) 읽기
+  (Voice Library 목소리를 내 목소리에 추가까지 하려면 쓰기) · 사용자(User) 접근(요금제 확인). 바꾸기: 개발자 → API 키 → ⋯ → 편집.
 - 크레딧이 떨어지거나 인터넷이 끊기면 `auto`는 Supertonic(없으면 자막)으로 계속 만들고 까닭을 알려 준다.
 
 #### 무료 요금제로 시작해서 나중에 유료로

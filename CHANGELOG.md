@@ -1,5 +1,14 @@
 # 변경 기록
 
+## 2.0.0.dev11 — 2026-10-10
+
+- `voice popular --apply`: 키에 '보이스(Voices) 쓰기' 권한이 없어 내 목소리에 추가가 거절되면(401 missing_permissions)
+  Voice Library ID를 그대로 저장하고 계속 (ElevenLabs 도움말: Voice Library 목소리는 내 목소리에 저장하지 않아도 쓸 수 있음).
+  선생님 PC에서 실제로 난 거절 — 새 키는 기본으로 권한이 제한돼 있음
+- 권한 오류 안내에 켜야 할 권한 이름을 한국어로 (voices_write → '보이스(Voices) 쓰기' …) + 바꾸는 곳(개발자 → API 키 → ⋯ → 편집),
+  목소리를 못 찾을 때(404) Voice Library 목소리 안내
+- 테스트 192개
+
 ## 2.0.0.dev10 — 2026-10-10
 
 - **`tutorkit voice key`** — ElevenLabs 키를 입력 칸으로 받기 (화면엔 `*`, 붙여 넣기 가능) → ElevenLabs에 확인(요금제 조회,

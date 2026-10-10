@@ -1066,15 +1066,25 @@ def voice_popular(apply: bool = typer.Option(False, "--apply", help="내 목소�
         by_id = {r["id"] for r in mine}
         by_name = {r["name"]: r["id"] for r in mine}
         ids: dict[str, str] = {}
-        added, had = [], []
+        added, had, direct = [], [], []
+        can_add = True
         for row in picks:
             pk = row["pick"]
             if pk["id"] in by_id or pk["name"] in by_name:               # 이미 추가한 목소리는 다시 추가하지 않음
                 ids[row["role"]] = pk["id"] if pk["id"] in by_id else by_name[pk["name"]]
                 had.append(pk["name"])
-            else:
-                ids[row["role"]] = client.add_shared(pk["owner"], pk["id"], pk["name"])
-                added.append(pk["name"])
+                continue
+            if can_add:
+                try:
+                    ids[row["role"]] = client.add_shared(pk["owner"], pk["id"], pk["name"])
+                    added.append(pk["name"])
+                    continue
+                except ElevenLabsError as e:
+                    if not (e.code in (401, 403) and "권한" in str(e)):
+                        raise
+                    can_add = False                                          # 보이스 쓰기 권한이 없는 키
+            ids[row["role"]] = pk["id"]          # Voice Library 목소리는 내 목소리에 저장 안 해도 씀 (도움말)
+            direct.append(pk["name"])
     except ElevenLabsError as e:
         _echo(f"✗ {e}")
         raise typer.Exit(2) from e
@@ -1082,6 +1092,10 @@ def voice_popular(apply: bool = typer.Option(False, "--apply", help="내 목소�
         _echo(f"  내 목소리에 추가: {', '.join(added)}")
     if had:
         _echo(f"  이미 내 목소리에 있음: {', '.join(had)}")
+    if direct:
+        _echo(f"  Voice Library ID 그대로 저장: {', '.join(direct)}")
+        _echo("    (키에 '보이스(Voices) 쓰기' 권한이 없어 내 목소리에 추가하지 않았어요 — 추가는 선택 사항이에요.")
+        _echo("     소리를 만들 때 '목소리를 찾지 못했어요'가 나오면 그 권한을 켜고 다시 --apply)")
     ev = vs.elevenlabs
     names = dict(ev.names)
     looks = dict(ev.looks)

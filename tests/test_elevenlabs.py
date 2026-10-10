@@ -83,6 +83,7 @@ class FakeEleven:
         self.lib_queries: list[dict] = []
         self.lib_strict = False                          # True면 gender · age 거르기에 422 (서버가 값을 안 받을 때)
         self.added: list[tuple[str, str, str]] = []      # (올린 사람, 목소리, 새 이름)
+        self.no_write = False                            # True면 키에 보이스 쓰기 권한이 없음 (추가 거절)
 
     def start(self):
         fake = self
@@ -137,6 +138,10 @@ class FakeEleven:
                 if u.path.startswith("/v1/voices/add/"):
                     if self.headers.get("xi-api-key") != KEY:
                         return self._send(401, json.dumps({"detail": {"message": "Invalid API key"}}).encode())
+                    if fake.no_write:
+                        msg = "The API key you used is missing the permission voices_write to execute this operation."
+                        return self._send(401, json.dumps({"detail": {"status": "missing_permissions",
+                                                                      "message": msg}}).encode())
                     owner, vid = u.path.split("/")[-2:]
                     fake.added.append((owner, vid, body["new_name"]))
                     src = next(v for v in SHARED if v["voice_id"] == vid)
@@ -455,6 +460,29 @@ def test_cli_voice_library_and_popular(fake, tmp_path):
     fake.lib_strict = True
     plan = popular_plan(ElevenLabsClient(sleep=lambda s: None))
     assert [p["pick"]["name"] for p in plan] == ["Hana", "Liam", "Emma", "James", "Grace", "Arthur", "Edith"]
+
+
+def test_cli_popular_without_voices_write(fake, tmp_path):
+    """키에 '보이스 쓰기' 권한이 없으면 내 목소리에 추가하지 않고 Voice Library ID 그대로 저장 (저장은 선택 사항)."""
+    from tutorkit.video.elevenlabs import _message
+
+    why = "The API key you used is missing the permission voices_write"
+    msg = _message(401, json.dumps({"detail": {"status": "missing_permissions", "message": why}}).encode())
+    assert "'보이스(Voices) 쓰기' 권한이 없어요" in msg and "편집" in msg
+    fake.no_write = True
+    d = ["--data", str(tmp_path / "data")]
+    res = CliRunner().invoke(app, ["voice", "popular", "--apply", *d])
+    assert res.exit_code == 0, res.output
+    assert "Voice Library ID 그대로 저장: Hana, Liam, Emma, James, Grace, Arthur, Edith" in res.output
+    assert not fake.added
+    vs = load_settings(tmp_path / "data")
+    assert vs.elevenlabs.narrator.voice == "kor00000000000000001"
+    assert vs.elevenlabs.names["eng00000000000000001"] == "Liam"
+    out = tmp_path / "say.wav"
+    res = CliRunner().invoke(app, ["voice", "say", "안녕하세요", "-o", str(out), "--no-open",
+                                   "--engine", "elevenlabs", *d])
+    assert res.exit_code == 0, res.output
+    assert fake.got[-1]["voice"] == "kor00000000000000001"                    # Voice Library ID로 바로 소리 만들기
 
 
 def test_cli_voice_key_checks_then_saves(fake, monkeypatch):
