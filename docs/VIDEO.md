@@ -262,7 +262,7 @@ tutorkit voice set en-speed 0.9              # 영어 부분만 10% 천천히 (�
 2026-09)에서 Eleven v4 Turbo · Eleven v4가 1 · 2위다. 다만 순위는 주로 영어 소리라 **한국어는 견본으로 확인**한다.
 
 ```powershell
-setx ELEVENLABS_API_KEY "키"                 # 처음 한 번 → 새 PowerShell 창 (키는 채팅 · 저장소에 붙이지 않기)
+tutorkit voice key                          # 처음 한 번: 입력 칸에 키 붙여 넣기(화면엔 *) → 확인 후 저장
 tutorkit voice engine elevenlabs             # 엔진 바꾸기 (되돌리기: tutorkit voice engine supertonic)
 tutorkit voice popular [--apply]             # 역할마다 Voice Library에서 가장 많은 사람이 추가한 목소리 (아래)
 tutorkit voice library --lang ko [--gender female --age young]   # Voice Library 둘러보기 (많이 추가한 순)
@@ -305,7 +305,10 @@ Voice Library(`GET /v1/shared-voices`, `sort=cloned_by_count` = 내 목소리에
 
 - 명령이 끝나면 `새로 보낸 글 2,410자 · 요청 27번 · 정가 약 $0.19`처럼 이번 비용을 알려 준다. 실제 청구는 요금제 · 할인에 따른다.
 - 보낸 글(지문 · 해석)은 ElevenLabs 계정의 생성 기록에 남는다 (기록을 끄는 기능은 엔터프라이즈 전용). 학생 별칭 · 기록은 보내지 않는다.
-- 키는 `ELEVENLABS_API_KEY` 환경 변수로만 받는다. `tutorkit voice show` · `tutorkit doctor`는 키가 있는지만 보여 준다.
+- 키는 `ELEVENLABS_API_KEY` 환경 변수로만 받는다. `tutorkit voice key`가 입력 칸(화면엔 `*`)으로 받아 ElevenLabs에 확인한 뒤
+  사용자 환경 변수에 저장한다 (Windows: setx와 같은 곳 — 저장한 값을 먼저 쓰므로 이미 열린 창에서도 바로).
+  **키를 명령어에 직접 쓰지 않는다** — PowerShell 기록에 남는다. `tutorkit voice show` · `tutorkit doctor`는 키가 있는지만 보여 준다.
+- 키가 채팅 · 화면 캡처 · 저장소에 들어갔다면 ElevenLabs의 API 키 화면에서 **바로 지우고** 새로 만든다.
 - 크레딧이 떨어지거나 인터넷이 끊기면 `auto`는 Supertonic(없으면 자막)으로 계속 만들고 까닭을 알려 준다.
 
 #### 무료 요금제로 시작해서 나중에 유료로

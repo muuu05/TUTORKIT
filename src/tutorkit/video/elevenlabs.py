@@ -1,6 +1,6 @@
 """ElevenLabs 목소리 — 유료 합성 목소리 (Eleven v4: 2026-09 Artificial Analysis Speech Arena 블라인드 청취 1·2위권).
 
-    setx ELEVENLABS_API_KEY "키"            # 키는 환경 변수로만 — 저장소 · 대본 · 채팅에 남기지 않는다
+    tutorkit voice key                       # 키를 입력 칸에 붙여 넣기 → 확인 후 환경 변수에 (저장소 · 대본 · 채팅 X)
     tutorkit voice engine elevenlabs         # data/voices.json의 engine (되돌리기: voice engine supertonic)
     tutorkit voice list                      # 내 계정의 목소리 (사이트의 Voice Library에서 한국어 목소리를 추가)
     tutorkit voice set narrator "이름"        # 해설 · 인물 목소리 고르기 → tutorkit voice audition
@@ -58,7 +58,10 @@ class ElevenLabsError(RuntimeError):
 
 
 def api_key() -> str:
-    return os.environ.get(KEY_ENV, "").strip()
+    """ELEVENLABS_API_KEY — Windows는 `tutorkit voice key`(또는 setx)로 저장한 값을 먼저 (이미 열린 창에서도 바로)."""
+    from .. import userenv
+
+    return userenv.get(KEY_ENV)
 
 
 def _base() -> str:
@@ -108,8 +111,8 @@ class ElevenLabsClient:
                  sleep=time.sleep):
         self.key = key if key is not None else api_key()
         if not self.key:
-            raise ElevenLabsError(f"ElevenLabs API 키가 없어요 — PowerShell에서 setx {KEY_ENV} \"키\" 후 새 창에서 "
-                                  "다시 해 주세요 (키는 채팅 · 저장소에 붙이지 않기)")
+            raise ElevenLabsError("ElevenLabs API 키가 없어요 — tutorkit voice key 로 넣어 주세요 "
+                                  "(입력 칸에 붙여 넣기 · 키는 채팅 · 저장소 · 명령어에 적지 않기)")
         self.base = (base or _base()).rstrip("/")
         self.timeout, self.retries, self.sleep = timeout, retries, sleep
 

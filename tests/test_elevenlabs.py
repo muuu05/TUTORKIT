@@ -265,7 +265,7 @@ def test_client_errors_and_retry(fake, monkeypatch):
     with pytest.raises(ElevenLabsError, match="API 키가 맞지"):
         ElevenLabsClient(key="wrong", sleep=lambda s: None).tts("nar0000000000000000a", "x", "eleven_v4")
     monkeypatch.delenv("ELEVENLABS_API_KEY")
-    with pytest.raises(ElevenLabsError, match="setx ELEVENLABS_API_KEY"):
+    with pytest.raises(ElevenLabsError, match="tutorkit voice key"):
         ElevenLabsClient()
     monkeypatch.setenv("ELEVENLABS_API_KEY", KEY)
     monkeypatch.setenv("ELEVENLABS_BASE_URL", "http://example.com")           # 키를 엉뚱한 곳에 보내지 않게
@@ -455,6 +455,45 @@ def test_cli_voice_library_and_popular(fake, tmp_path):
     fake.lib_strict = True
     plan = popular_plan(ElevenLabsClient(sleep=lambda s: None))
     assert [p["pick"]["name"] for p in plan] == ["Hana", "Liam", "Emma", "James", "Grace", "Arthur", "Edith"]
+
+
+def test_cli_voice_key_checks_then_saves(fake, monkeypatch):
+    """키는 입력 칸으로만 받는다 — ElevenLabs에 확인한 뒤 저장, 틀리면 저장하지 않음, 화면에는 값이 나오지 않음."""
+    saved: dict = {}
+    monkeypatch.setattr("tutorkit.userenv.save", lambda name, value: saved.__setitem__(name, value))
+    r = CliRunner().invoke
+    monkeypatch.setattr("tutorkit.userenv.read_secret", lambda prompt: KEY)
+    res = r(app, ["voice", "key"])
+    assert res.exit_code == 0, res.output
+    assert saved == {"ELEVENLABS_API_KEY": KEY} and "요금제: starter — 상업적 이용 가능" in res.output
+    assert KEY not in res.output and fake.sub_calls == 1
+    saved.clear()
+    monkeypatch.setattr("tutorkit.userenv.read_secret", lambda prompt: "wrong-key-0000000000000000")
+    res = r(app, ["voice", "key"])
+    assert res.exit_code == 2 and not saved and "저장하지 않았어요" in res.output and "API 키가 맞지" in res.output
+    monkeypatch.setattr("tutorkit.userenv.read_secret", lambda prompt: "")
+    assert r(app, ["voice", "key"]).exit_code == 2 and not saved
+    monkeypatch.setattr("tutorkit.userenv.read_secret", lambda prompt: "sk_ab cd")         # 덜 복사된 모양
+    assert r(app, ["voice", "key"]).exit_code == 2 and not saved
+    res = r(app, ["voice", "key", "--remove"])
+    assert res.exit_code == 0 and saved == {"ELEVENLABS_API_KEY": None}
+
+
+def test_userenv_outside_windows(monkeypatch):
+    """Windows가 아니면 프로세스 환경 변수만 읽고, 저장은 안내만 (키 값은 어디에도 출력하지 않음)."""
+    import getpass
+
+    from tutorkit import userenv
+
+    monkeypatch.setattr("sys.platform", "linux")
+    monkeypatch.setenv("TUTORKIT_TEST_SECRET", " abc ")
+    assert userenv.get("TUTORKIT_TEST_SECRET") == "abc" and userenv.get("TUTORKIT_NOT_SET_X") == ""
+    with pytest.raises(RuntimeError, match="Windows"):
+        userenv.save("TUTORKIT_TEST_SECRET", "x")
+    monkeypatch.setattr(getpass, "getpass", lambda prompt: "  pasted-secret  ")
+    assert userenv.read_secret("키: ") == "pasted-secret"
+    monkeypatch.setattr(getpass, "getpass", lambda prompt: "\x1b[200~pasted-secret\x1b[201~")   # 붙여 넣기 표시
+    assert userenv.read_secret("키: ") == "pasted-secret"
 
 
 def test_supertonic_ignores_elevenlabs_cast_voice(tmp_path):

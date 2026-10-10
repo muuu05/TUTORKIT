@@ -833,6 +833,58 @@ def _el_rows() -> list[dict]:
         raise typer.Exit(2) from e
 
 
+@voice_app.command("key")
+def voice_key(remove: bool = typer.Option(False, "--remove", help="저장한 키 지우기"),
+              check: bool = typer.Option(True, "--check/--no-check",
+                                         help="저장 전에 ElevenLabs에 확인 (요금제 조회 — 크레딧 안 듦)")):
+    """ElevenLabs API 키 넣기 — 입력 칸에 붙여 넣으면(화면엔 *) ElevenLabs에 확인한 뒤 사용자 환경 변수
+    ELEVENLABS_API_KEY에 저장한다 (setx와 같은 곳). 키를 명령어 · 채팅 · 저장소에 적지 않아도 된다.
+    바꿀 때도 다시 실행, 지우기는 --remove."""
+    from . import userenv
+    from .video.elevenlabs import KEY_ENV, ElevenLabsClient, ElevenLabsError, plan_class
+
+    if remove:
+        try:
+            userenv.save(KEY_ENV, None)
+        except (RuntimeError, OSError) as e:
+            _echo(f"✗ {e}")
+            raise typer.Exit(2) from e
+        _echo(f"지웠어요 — 사용자 환경 변수 {KEY_ENV}")
+        return
+    _echo("ElevenLabs 사이트 → 개발자 → API 키에서 새 키를 만들고 [클립보드에 복사]를 누른 뒤 여기에 붙여 넣으세요.")
+    try:
+        key = userenv.read_secret("API 키 붙여 넣기 (Ctrl+V 또는 마우스 오른쪽 클릭 · 화면엔 * 로 보임) → Enter: ")
+    except (KeyboardInterrupt, EOFError):
+        _echo("그만뒀어요 — 저장하지 않았어요")
+        raise typer.Exit(1) from None
+    if not key:
+        _echo("✗ 아무것도 붙여 넣지 않았어요 — 다시 실행해 주세요 (저장하지 않았어요)")
+        raise typer.Exit(2)
+    if any(c.isspace() for c in key) or len(key) < 10:
+        _echo("✗ 키 모양이 아니에요 (복사가 덜 된 것 같아요) — 저장하지 않았어요")
+        raise typer.Exit(2)
+    line = ""
+    if check:
+        try:
+            sub = ElevenLabsClient(key=key, retries=1).subscription()
+            line = _plan_line(plan_class(sub.get("tier")), sub, "")
+        except ElevenLabsError as e:
+            if e.code == 401 and "권한" not in str(e):
+                _echo(f"✗ {e}")
+                _echo("  저장하지 않았어요 — 키를 다시 복사해서 tutorkit voice key")
+                raise typer.Exit(2) from e
+            line = f"요금제는 확인하지 못했어요 ({str(e)[:100]}) — 키는 저장해요"
+    try:
+        userenv.save(KEY_ENV, key)
+    except (RuntimeError, OSError) as e:
+        _echo(f"✗ 저장하지 못했어요: {e}")
+        raise typer.Exit(2) from e
+    _echo(f"저장했어요 → 사용자 환경 변수 {KEY_ENV} (값은 화면에 보이지 않아요)")
+    if line:
+        _echo(f"  {line}")
+    _echo("  이 창에서도 바로 쓰여요. 다음: tutorkit voice popular --apply → tutorkit voice audition")
+
+
 @voice_app.command("show")
 def voice_show(data_dir: Path = V_DATA):
     """지금 목소리 설정 — 엔진 · 해설 · 인물(look)별 목소리와 빠르기 · 영어 빠르기 · 발음 사전."""
@@ -846,7 +898,7 @@ def voice_show(data_dir: Path = V_DATA):
     for line in describe(vs):
         _echo(f"  {line}")
     if vs.engine == "elevenlabs":
-        _echo(f"  API 키({KEY_ENV}): {'있음 ✓' if api_key() else '없음 — setx로 넣은 뒤 새 PowerShell 창'}")
+        _echo(f"  API 키({KEY_ENV}): {'있음 ✓' if api_key() else '없음 — tutorkit voice key 로 넣기'}")
         if api_key():
             _echo(f"  {_plan_line(*_el_account())}")
     elif supertonic_installed():
@@ -881,7 +933,7 @@ def voice_engine(name: str = typer.Argument("", help="supertonic(무료 · PC �
     _echo(f"  엔진: {ENGINE_KO[engine]}" + (f" · 모델 {vs.elevenlabs.model}" if engine == "elevenlabs" else ""))
     if engine == "elevenlabs":
         if not api_key():
-            _echo(f"  다음: setx {KEY_ENV} \"키\" → 새 PowerShell 창 (키는 채팅 · 저장소에 붙이지 않기)")
+            _echo(f"  다음: tutorkit voice key (입력 칸에 {KEY_ENV} 붙여 넣기 — 채팅 · 저장소 · 명령어에 적지 않기)")
         if not vs.elevenlabs.narrator:
             _echo("  다음: tutorkit voice list → tutorkit voice set narrator 이름 → tutorkit voice set girl 이름 …")
         _echo("  (이미 만든 수업 페이지는 그대로 — 다시 만들면 새 엔진의 목소리로)")
@@ -1832,7 +1884,7 @@ def _has_elevenlabs() -> tuple[bool, str]:
     from .video.elevenlabs import KEY_ENV, api_key
 
     if not api_key():
-        return False, f"쓰려면 setx {KEY_ENV} \"키\" → 새 창 (docs/VIDEO.md 7절)"
+        return False, f"쓰려면 tutorkit voice key ({KEY_ENV} · docs/VIDEO.md 7절)"
     try:
         engine = _voice_settings(Path("data")).engine
     except ValueError:
