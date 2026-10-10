@@ -98,6 +98,7 @@ tutorkit video anim DATA -o out [--stills] [--bank --date 날짜] [--video]     
 tutorkit video voice out/이름_script.json [--voice supertonic:M4]              # 합성 목소리만 먼저
 tutorkit video render out/이름_script.json -o out [--voice auto|silent|supertonic:M4] [--play]
 tutorkit voice show | engine supertonic|elevenlabs [--model eleven_v4_turbo] | list [--lang ko]
+tutorkit voice popular [--apply] · voice library --lang ko   # ElevenLabs: 많은 사람이 추가한 목소리로 역할별
 tutorkit voice audition [--speeds 0.9,1.0] | set girl F2,F3 [--speed 1.0] | set en-speed 0.9  # ElevenLabs는 이름으로
 tutorkit voice say "읽을 글" [--as girl|M3] [--tone whispers] · voice fix "Mr. Kim" "Mister Kim"   # 한 줄 듣기 · 발음 사전
 tutorkit record 별칭 "세트ID ②①③"                 # 수업 페이지의 결과 줄 그대로

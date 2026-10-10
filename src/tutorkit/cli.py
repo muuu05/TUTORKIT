@@ -924,6 +924,133 @@ def voice_list(lang: str = typer.Option("", "--lang", help="ElevenLabs: 확인�
     _echo("  고르기: tutorkit voice set narrator \"이름\" · tutorkit voice set girl \"이름1,이름2\"")
 
 
+GENDER_KO = {"male": "남성", "female": "여성", "neutral": "중성"}
+AGE_KO = {"young": "젊음", "middle_aged": "중년", "old": "노년"}
+LIB_SORTS = {"users": "cloned_by_count", "chars": "usage_character_count_1y", "trending": "trending",
+             "new": "created_date"}
+
+
+def _lib_line(r: dict) -> str:
+    """'Jiyoung · 여성 · 중년 · ko,en · 추가 12,345명 · 1년 3.2M자  [id]'."""
+    tags = [x for x in (GENDER_KO.get(r["gender"], r["gender"]), AGE_KO.get(r["age"], r["age"]), r["accent"]) if x]
+    langs = ",".join(r["languages"][:5])
+    used = f" · 1년 {r['chars_1y'] / 1e6:.1f}M자" if r["chars_1y"] >= 100_000 else ""
+    head = f"{r['name']} · {' · '.join(tags)}{' · ' + langs if langs else ''}"
+    return f"{head} · 추가 {r['users']:,}명{used}  [{r['id']}]"
+
+
+def _el_client():
+    from .video.elevenlabs import ElevenLabsClient, ElevenLabsError
+
+    try:
+        return ElevenLabsClient()
+    except ElevenLabsError as e:
+        _echo(f"✗ {e}")
+        raise typer.Exit(2) from e
+
+
+@voice_app.command("library")
+def voice_library(lang: str = typer.Option("ko", "--lang", help="언어 (ko · en …, 비우면 전부)"),
+                  gender: str = typer.Option("", "--gender", help="male · female"),
+                  age: str = typer.Option("", "--age", help="young · middle_aged · old"),
+                  sort: str = typer.Option("users", "--sort", help="users(많이 추가한 순) · chars(1년 사용량) · "
+                                                                   "trending · new"),
+                  limit: int = typer.Option(15, "--limit", min=1, max=100)):
+    """ElevenLabs Voice Library 둘러보기 — 많이 추가한 순 (크레딧 할증 목소리 제외).
+    추가는 voice popular --apply나 사이트의 [Add to my voices]로."""
+    from .video.elevenlabs import ElevenLabsError, shared_row
+
+    if sort not in LIB_SORTS:
+        _echo(f"✗ --sort는 {' · '.join(LIB_SORTS)}")
+        raise typer.Exit(2)
+    try:
+        rows = [shared_row(v) for v in _el_client().shared_voices(language=lang, gender=gender, age=age,
+                                                                  sort=LIB_SORTS[sort], size=limit)]
+    except ElevenLabsError as e:
+        _echo(f"✗ {e}")
+        raise typer.Exit(2) from e
+    _echo(f"ElevenLabs Voice Library — {sort} 순" + (f" · 언어 {lang}" if lang else "") +
+          (f" · {gender}" if gender else "") + (f" · {age}" if age else "") + f" ({len(rows)}개)")
+    for i, r in enumerate(rows[:limit], 1):
+        _echo(f"  {i:2d}. {_lib_line(r)}")
+    if not rows:
+        _echo("  (없음) — 거르기를 줄여 보세요 (예: --lang 없이)")
+
+
+@voice_app.command("popular")
+def voice_popular(apply: bool = typer.Option(False, "--apply", help="내 목소리에 추가하고 data/voices.json에 저장"),
+                  narrator_lang: str = typer.Option("ko", "--narrator-lang", help="해설 목소리 언어 (기본 ko)"),
+                  cast_lang: str = typer.Option("en", "--cast-lang",
+                                                help="인물 목소리 언어 (기본 en — 대사는 지문 속 영어 그대로)"),
+                  data_dir: Path = V_DATA):
+    """역할마다 Voice Library에서 가장 많은 사람이 추가한 목소리로 정하기 — 해설(한국어) + 인물 look 6가지(영어).
+    --apply 없이 실행하면 고른 목록만 보여 준다. 고른 뒤 voice audition으로 들어 보고 바꿀 것은 voice set으로."""
+    from .video.elevenlabs import ElevenLabsError, popular_plan, voice_row
+    from .video.voices import LOOK_KO, LookVoices, Role, describe, save_settings
+
+    vs = _load_vs(data_dir)
+    client = _el_client()
+    try:
+        plan = popular_plan(client, narrator_lang, cast_lang)
+    except ElevenLabsError as e:
+        _echo(f"✗ {e}")
+        raise typer.Exit(2) from e
+    _echo("ElevenLabs Voice Library — 역할마다 가장 많은 사람이 추가한 목소리 "
+          "(cloned_by_count, 크레딧 할증 목소리 제외)")
+    for row in plan:
+        label = "해설" if row["role"] == "narrator" else LOOK_KO[row["role"]]
+        cond = " · ".join(x for x in (row["language"], row["gender"], row["age"]) if x)
+        pick = row["pick"]
+        _echo(f"  {label} ({cond}): {_lib_line(pick) if pick else '맞는 목소리가 없어요 — 지금 설정 그대로'}")
+        if row["others"]:
+            _echo("      다음 후보: " + " · ".join(f"{o['name']} {o['users']:,}명" for o in row["others"]))
+    picks = [r for r in plan if r["pick"]]
+    if not apply:
+        _echo("  → 적용: tutorkit voice popular --apply  (내 목소리에 추가 + data/voices.json 저장 · "
+              "Voice Library 목소리는 목소리 칸을 쓰지 않음)")
+        return
+    try:
+        mine = [voice_row(v) for v in client.voices()]
+        by_id = {r["id"] for r in mine}
+        by_name = {r["name"]: r["id"] for r in mine}
+        ids: dict[str, str] = {}
+        added, had = [], []
+        for row in picks:
+            pk = row["pick"]
+            if pk["id"] in by_id or pk["name"] in by_name:               # 이미 추가한 목소리는 다시 추가하지 않음
+                ids[row["role"]] = pk["id"] if pk["id"] in by_id else by_name[pk["name"]]
+                had.append(pk["name"])
+            else:
+                ids[row["role"]] = client.add_shared(pk["owner"], pk["id"], pk["name"])
+                added.append(pk["name"])
+    except ElevenLabsError as e:
+        _echo(f"✗ {e}")
+        raise typer.Exit(2) from e
+    if added:
+        _echo(f"  내 목소리에 추가: {', '.join(added)}")
+    if had:
+        _echo(f"  이미 내 목소리에 있음: {', '.join(had)}")
+    ev = vs.elevenlabs
+    names = dict(ev.names)
+    looks = dict(ev.looks)
+    narrator = ev.narrator
+    for row in picks:
+        vid, pk = ids[row["role"]], row["pick"]
+        names[vid] = pk["name"]
+        if row["role"] == "narrator":
+            narrator = Role(voice=vid, speed=ev.narrator.speed if ev.narrator else 1.0)
+        else:
+            old = ev.looks.get(row["role"])
+            looks[row["role"]] = LookVoices(voices=[vid], speed=old.speed if old else 1.0)
+    vs = vs.with_engine("elevenlabs", ev.model_copy(update={"narrator": narrator, "looks": looks, "names": names}))
+    _echo(f"저장 → {save_settings(data_dir, vs)}")
+    for line in describe(vs.model_copy(update={"engine": "elevenlabs"})):
+        _echo(f"  {line}")
+    if vs.engine != "elevenlabs":
+        _echo("  엔진은 그대로예요 — ElevenLabs로: tutorkit voice engine elevenlabs")
+    _echo("  다음: tutorkit voice audition (견본 듣기) → 바꿀 역할은 tutorkit voice set girl \"이름\"")
+
+
 @voice_app.command("set")
 def voice_set(role: str = typer.Argument(..., help=VOICE_ROLES),
               value: str = typer.Argument("", help="목소리 이름 (look은 여럿이면 쉼표: F2,F3) · en-speed는 숫자"),

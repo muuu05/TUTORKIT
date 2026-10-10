@@ -264,6 +264,8 @@ tutorkit voice set en-speed 0.9              # 영어 부분만 10% 천천히 (�
 ```powershell
 setx ELEVENLABS_API_KEY "키"                 # 처음 한 번 → 새 PowerShell 창 (키는 채팅 · 저장소에 붙이지 않기)
 tutorkit voice engine elevenlabs             # 엔진 바꾸기 (되돌리기: tutorkit voice engine supertonic)
+tutorkit voice popular [--apply]             # 역할마다 Voice Library에서 가장 많은 사람이 추가한 목소리 (아래)
+tutorkit voice library --lang ko [--gender female --age young]   # Voice Library 둘러보기 (많이 추가한 순)
 tutorkit voice list --lang ko                # 내 계정의 목소리 (이름 · ID · 성별 · 나이 · 확인된 언어)
 tutorkit voice set narrator "이름"            # 해설
 tutorkit voice set girl "이름1,이름2"          # 인물 (look마다, 차례대로)
@@ -274,6 +276,22 @@ tutorkit voice audition                      # 설정한 목소리의 견본 페
    설정의 API Keys에서 키 만들기 (키마다 크레딧 한도를 걸 수 있다 — 실수로 많이 쓰는 걸 한 번 더 막기).
 2. 사이트의 **Voice Library**에서 언어를 한국어로 걸러 듣고, 해설 · 인물에 쓸 목소리를 **[Add to my voices]** → `voice list`에 나온다.
 3. `voice set`이 이름을 목소리 ID로 바꿔 `data/voices.json`의 `elevenlabs`에 적는다 (이름이 여럿 맞으면 후보를 보여 줌).
+
+**많은 사람이 고른 목소리로 한 번에** (`tutorkit voice popular`) — 선생님 결정(2026-10-10): "가장 사람들이 많이 선택한 목소리".
+Voice Library(`GET /v1/shared-voices`, `sort=cloned_by_count` = 내 목소리에 추가한 사람 수)에서 역할마다 1위를 고른다.
+
+| 역할 | 거르기 |
+|---|---|
+| 해설 | 한국어(`--narrator-lang ko`) |
+| 남학생 · 여학생 | 영어(`--cast-lang en`) · male/female · young |
+| 남자 어른 · 여자 어른 | 영어 · male/female · middle_aged |
+| 할아버지 · 할머니 | 영어 · male/female · old |
+
+- 인물은 대사 비트에서 **지문 속 영어 대사만** 읽으니 영어 목소리가 기본이다 (한국어 목소리로: `--cast-lang ko`).
+- 크레딧 할증(rate) 목소리는 뺀다 (`include_custom_rates=false`), 역할끼리 겹치지 않게, 1위 다음 후보 2개도 보여 준다.
+- `--apply`: 내 목소리에 추가(`POST /v1/voices/add/{public_owner_id}/{voice_id}` — Voice Library 목소리는 목소리 칸을 쓰지 않음)
+  → `data/voices.json`의 `elevenlabs`에 해설 · look 목소리와 이름을 적는다. 이미 추가한 목소리는 다시 추가하지 않는다.
+- 고른 뒤에도 ★ `voice audition`으로 들어 보고, 바꿀 역할만 `voice set`으로.
 
 | 항목 | 값 |
 |---|---|

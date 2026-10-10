@@ -1,5 +1,15 @@
 # 변경 기록
 
+## 2.0.0.dev9 — 2026-10-10
+
+- **많은 사람이 고른 목소리로 역할별 정하기** (선생님 결정: "가장 사람들이 많이 선택한 목소리")
+  - `tutorkit voice popular [--apply]`: Voice Library(`GET /v1/shared-voices`, `sort=cloned_by_count`)에서 해설(한국어) ·
+    인물 look 6가지(영어 — 대사는 지문 속 영어 그대로, 성별 · 나이로)마다 1위, 크레딧 할증 목소리 빼고, 겹치지 않게, 다음 후보 2개.
+    `--apply`는 내 목소리에 추가(`POST /v1/voices/add/{public_owner_id}/{voice_id}`, 목소리 칸 안 씀) → `data/voices.json` 저장
+  - `tutorkit voice library --lang ko [--gender --age --sort users|chars|trending|new]`: Voice Library 둘러보기
+  - 서버가 거르기 값을 받지 않거나(422) 결과가 비면 거르기 없이 받아 PC에서 거름. 오류에 HTTP 상태(`ElevenLabsError.code`)
+- 테스트 189개 (Voice Library 1개 — 많이 추가한 순 · 할증 빼기 · 역할 거르기 · 추가 · 저장 · 다시 추가 안 함 · 422일 때)
+
 ## 2.0.0.dev8 — 2026-10-09
 
 - **ElevenLabs 무료 요금제로 시작 → 나중에 유료로** (선생님 질문). ElevenLabs 이용 조건: 무료 요금제에는 상업적 이용 허락이 없고,

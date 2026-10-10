@@ -34,6 +34,27 @@ VOICES = [
 ]
 
 
+def _shared(owner, vid, name, gender, age, lang, users, rate=1, also=()):
+    return {"public_owner_id": owner, "voice_id": vid, "name": name, "gender": gender, "age": age, "language": lang,
+            "cloned_by_count": users, "usage_character_count_1y": users * 300, "rate": rate,
+            "verified_languages": [{"language": x} for x in (lang, *also)], "category": "professional"}
+
+
+SHARED = [                                   # Voice Library 흉내 — 할증(rate 2) 목소리는 빠져야 한다
+    _shared("own01", "kor00000000000000001", "Hana", "female", "middle_aged", "ko", 9000, also=("en",)),
+    _shared("own02", "kor00000000000000002", "Jisoo", "female", "young", "ko", 12000, rate=2),
+    _shared("own03", "kor00000000000000003", "Dohyun", "male", "middle_aged", "ko", 7000),
+    _shared("own04", "eng00000000000000001", "Liam", "male", "young", "en", 30000),
+    _shared("own05", "eng00000000000000002", "Noah", "male", "young", "en", 20000),
+    _shared("own06", "eng00000000000000003", "Emma", "female", "young", "en", 25000),
+    _shared("own07", "eng00000000000000004", "James", "male", "middle_aged", "en", 15000),
+    _shared("own08", "eng00000000000000005", "Grace", "female", "middle_aged", "en", 14000),
+    _shared("own09", "eng00000000000000006", "Arthur", "male", "old", "en", 8000),
+    _shared("own10", "eng00000000000000007", "Edith", "female", "old", "en", 6000),
+    _shared("own11", "eng00000000000000008", "Olivia", "female", "middle_aged", "en", 50000, rate=2),
+]
+
+
 def tone_wav(seconds: float = 0.6, freq: float = 220.0) -> bytes:
     sr = 22050
     t = np.arange(int(sr * seconds)) / sr
@@ -58,6 +79,10 @@ class FakeEleven:
         self.tier = "starter"                            # GET /v1/user/subscription의 요금제
         self.sub_fail: tuple[int, dict] | None = None    # 요금제를 못 읽게 (키 권한 등)
         self.sub_calls = 0
+        self.my = list(VOICES)                           # 내 목소리 (Voice Library에서 추가하면 늘어남)
+        self.lib_queries: list[dict] = []
+        self.lib_strict = False                          # True면 gender · age 거르기에 422 (서버가 값을 안 받을 때)
+        self.added: list[tuple[str, str, str]] = []      # (올린 사람, 목소리, 새 이름)
 
     def start(self):
         fake = self
@@ -78,7 +103,22 @@ class FakeEleven:
                     return self._send(401, json.dumps({"detail": {"message": "Invalid API key"}}).encode())
                 u = urlparse(self.path)
                 if u.path == "/v2/voices":
-                    return self._send(200, json.dumps({"voices": VOICES, "has_more": False}).encode())
+                    return self._send(200, json.dumps({"voices": fake.my, "has_more": False}).encode())
+                if u.path == "/v1/shared-voices":
+                    q = parse_qs(u.query)
+                    fake.lib_queries.append(q)
+                    one = {k: v[0] for k, v in q.items()}
+                    if fake.lib_strict and ("gender" in one or "age" in one):
+                        return self._send(422, json.dumps({"detail": {"message": "bad filter"}}).encode())
+                    rows = [v for v in SHARED
+                            if (not one.get("language") or one["language"] == v["language"])
+                            and all(not one.get(k) or one[k] == v[k] for k in ("gender", "age"))
+                            and not (one.get("include_custom_rates") == "false" and v["rate"] > 1)]
+                    key = one.get("sort", "created_date")
+                    if key in ("cloned_by_count", "usage_character_count_1y"):
+                        rows.sort(key=lambda v: -v[key])
+                    rows = rows[:int(one.get("page_size", 30))]
+                    return self._send(200, json.dumps({"voices": rows, "has_more": False}).encode())
                 if u.path == "/v1/user/subscription":
                     fake.sub_calls += 1
                     if fake.sub_fail:
@@ -94,6 +134,16 @@ class FakeEleven:
             def do_POST(self):
                 u = urlparse(self.path)
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+                if u.path.startswith("/v1/voices/add/"):
+                    if self.headers.get("xi-api-key") != KEY:
+                        return self._send(401, json.dumps({"detail": {"message": "Invalid API key"}}).encode())
+                    owner, vid = u.path.split("/")[-2:]
+                    fake.added.append((owner, vid, body["new_name"]))
+                    src = next(v for v in SHARED if v["voice_id"] == vid)
+                    fake.my.append({"voice_id": vid, "name": body["new_name"], "category": "professional",
+                                    "labels": {"gender": src["gender"], "age": src["age"]},
+                                    "verified_languages": src["verified_languages"]})
+                    return self._send(200, json.dumps({"voice_id": vid}).encode())
                 vid = u.path.rsplit("/", 1)[-1]
                 fake.got.append({"path": u.path, "voice": vid, "query": parse_qs(u.query), "body": body,
                                  "key": self.headers.get("xi-api-key")})
@@ -369,6 +419,42 @@ def test_cli_free_plan_warns_marks_page_and_blocks_assign(fake, tmp_path, monkey
     assert "voiceLicense" not in page.read_text(encoding="utf-8")
     res = r(app, ["voice", "show", *d])
     assert "요금제: starter — 상업적 이용 가능" in res.output
+
+
+def test_cli_voice_library_and_popular(fake, tmp_path):
+    """가장 많은 사람이 추가한(cloned_by_count) 목소리 — 해설은 한국어, 인물 look은 영어,
+    할증 목소리는 빼고, 겹치지 않게. --apply는 내 목소리에 추가하고 data/voices.json에 저장
+    (두 번 해도 다시 추가하지 않음)."""
+    from tutorkit.video.elevenlabs import ElevenLabsClient, popular_plan
+
+    r = CliRunner().invoke
+    d = ["--data", str(tmp_path / "data")]
+    res = r(app, ["voice", "library", "--lang", "ko"])
+    assert res.exit_code == 0, res.output
+    assert res.output.index("Hana") < res.output.index("Dohyun") and "Jisoo" not in res.output
+    assert "9,000명" in res.output
+    q = fake.lib_queries[-1]
+    assert q["sort"] == ["cloned_by_count"] and q["include_custom_rates"] == ["false"] and q["language"] == ["ko"]
+    res = r(app, ["voice", "popular", *d])
+    assert res.exit_code == 0, res.output
+    assert "해설 (ko): Hana" in res.output and "여학생 (en · female · young): Emma" in res.output
+    assert "남학생 (en · male · young): Liam" in res.output and "다음 후보: Noah 20,000명" in res.output
+    assert "Olivia" not in res.output and not fake.added and not (tmp_path / "data" / "voices.json").exists()
+    res = r(app, ["voice", "popular", "--apply", *d])
+    assert res.exit_code == 0, res.output
+    assert [a[2] for a in fake.added] == ["Hana", "Liam", "Emma", "James", "Grace", "Arthur", "Edith"]
+    assert fake.added[0][:2] == ("own01", "kor00000000000000001")
+    vs = load_settings(tmp_path / "data")
+    assert vs.elevenlabs.narrator.voice == "kor00000000000000001"
+    assert vs.elevenlabs.names["eng00000000000000006"] == "Arthur"
+    assert vs.look("girl", "elevenlabs").voices == ["eng00000000000000003"] and vs.engine == "supertonic"
+    assert "voice engine elevenlabs" in res.output and "voice audition" in res.output
+    res = r(app, ["voice", "popular", "--apply", *d])
+    assert res.exit_code == 0 and len(fake.added) == 7 and "이미 내 목소리에 있음" in res.output
+    # 서버가 성별 · 나이 거르기를 받지 않아도(422) 거르기 없이 받아 여기서 골라 같은 결과
+    fake.lib_strict = True
+    plan = popular_plan(ElevenLabsClient(sleep=lambda s: None))
+    assert [p["pick"]["name"] for p in plan] == ["Hana", "Liam", "Emma", "James", "Grace", "Arthur", "Edith"]
 
 
 def test_supertonic_ignores_elevenlabs_cast_voice(tmp_path):

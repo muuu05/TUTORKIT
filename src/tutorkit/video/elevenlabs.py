@@ -4,6 +4,7 @@
     tutorkit voice engine elevenlabs         # data/voices.json의 engine (되돌리기: voice engine supertonic)
     tutorkit voice list                      # 내 계정의 목소리 (사이트의 Voice Library에서 한국어 목소리를 추가)
     tutorkit voice set narrator "이름"        # 해설 · 인물 목소리 고르기 → tutorkit voice audition
+    tutorkit voice popular [--apply]         # Voice Library에서 가장 많은 사람이 추가한 목소리로 역할별 고르기
 
 - 모델은 설정 elevenlabs.model (기본 eleven_v4, 반값은 eleven_v4_turbo). 비트 하나 = 요청 하나:
   한국어 · 영어를 나누지 않고 한 번에 보낸다 (다국어 모델이라 섞인 문장을 한 목소리로 이어 읽는다).
@@ -49,7 +50,11 @@ PLANS = ("paid", "free", "unknown")          # 받은 소리 파일 이름의 �
 
 
 class ElevenLabsError(RuntimeError):
-    """ElevenLabs 요청 실패 — 선생님이 바로 고칠 수 있게 한국어로."""
+    """ElevenLabs 요청 실패 — 선생님이 바로 고칠 수 있게 한국어로. code = HTTP 상태 (연결 실패 등은 None)."""
+
+    def __init__(self, message: str, code: int | None = None):
+        super().__init__(message)
+        self.code = code
 
 
 def api_key() -> str:
@@ -129,7 +134,7 @@ class ElevenLabsClient:
                         wait = 0.0
                     self.sleep(min(30.0, wait or 2.0 ** attempt))
                     continue
-                raise ElevenLabsError(_message(e.code, payload)) from None
+                raise ElevenLabsError(_message(e.code, payload), e.code) from None
             except urllib.error.URLError as e:
                 if attempt < self.retries:
                     self.sleep(min(30.0, 2.0 ** attempt))
@@ -158,6 +163,29 @@ class ElevenLabsClient:
         data = json.loads(raw.decode("utf-8"))
         return data if isinstance(data, dict) else {}
 
+    def shared_voices(self, *, language: str = "", gender: str = "", age: str = "", sort: str = "cloned_by_count",
+                      size: int = 30, custom_rates: bool = False) -> list[dict]:
+        """Voice Library (GET /v1/shared-voices) — sort: cloned_by_count(많이 추가) · usage_character_count_1y ·
+        trending · created_date. custom_rates=False면 크레딧 할증 목소리를 뺀다."""
+        params: dict = {"page_size": max(1, min(100, size)), "sort": sort}
+        for k, v in (("language", language), ("gender", gender), ("age", age)):
+            if v:
+                params[k] = v
+        if not custom_rates:
+            params["include_custom_rates"] = "false"
+        raw, _ = self._call("GET", "/v1/shared-voices", params=params)
+        data = json.loads(raw.decode("utf-8"))
+        return list(data.get("voices") or []) if isinstance(data, dict) else []
+
+    def add_shared(self, public_user_id: str, voice_id: str, name: str) -> str:
+        """Voice Library 목소리를 내 목소리에 추가 (POST /v1/voices/add/{public_user_id}/{voice_id}) → 목소리 ID.
+        Voice Library 목소리는 계정의 목소리 칸(custom voice slots)을 쓰지 않는다 (ElevenLabs 도움말)."""
+        q = urllib.parse.quote
+        raw, _ = self._call("POST", f"/v1/voices/add/{q(public_user_id, safe='')}/{q(voice_id, safe='')}",
+                            {"new_name": name})
+        data = json.loads(raw.decode("utf-8") or "{}")
+        return (data.get("voice_id") if isinstance(data, dict) else None) or voice_id
+
     def voices(self, limit: int = 500) -> list[dict]:
         """내 계정에서 쓸 수 있는 목소리 (GET /v2/voices, 쪽 넘김)."""
         out: list[dict] = []
@@ -182,6 +210,64 @@ def voice_row(v: dict) -> dict:
     return {"id": v.get("voice_id", ""), "name": v.get("name", ""), "category": v.get("category", ""),
             "gender": labels.get("gender", ""), "age": labels.get("age", ""), "accent": labels.get("accent", ""),
             "languages": langs, "description": (v.get("description") or labels.get("description") or "")[:60]}
+
+
+def shared_row(v: dict) -> dict:
+    """Voice Library 목소리 하나 — 이름 · ID · 올린 사람 ID · 성별 · 나이 · 언어 · 추가한 사람 수 · 1년 사용량 ·
+    할증(rate)."""
+    langs = sorted({(x.get("language") or "").lower() for x in v.get("verified_languages") or [] if x.get("language")})
+    lang = (v.get("language") or "").lower()
+    return {"id": v.get("voice_id", ""), "owner": v.get("public_owner_id", ""), "name": v.get("name", ""),
+            "gender": v.get("gender") or "", "age": v.get("age") or "", "accent": v.get("accent") or "",
+            "language": lang, "languages": sorted({*langs, lang} - {""}), "category": v.get("category") or "",
+            "use_case": v.get("use_case") or "", "users": int(v.get("cloned_by_count") or 0),
+            "chars_1y": int(v.get("usage_character_count_1y") or 0), "rate": v.get("rate"),
+            "description": (v.get("description") or "")[:60]}
+
+
+# 역할 → Voice Library 거르기 (성별 · 나이). 해설은 한국어 목소리, 인물은 대사(지문 속 영어)를 읽으니 영어 목소리가 기본
+POPULAR_ROLES = (("narrator", "", ""), ("boy", "male", "young"), ("girl", "female", "young"),
+                 ("man", "male", "middle_aged"), ("woman", "female", "middle_aged"),
+                 ("grandpa", "male", "old"), ("grandma", "female", "old"))
+
+
+def _fits(row: dict, language: str, gender: str, age: str) -> bool:
+    rate = row["rate"]
+    surcharge = isinstance(rate, (int, float)) and rate > 1          # 크레딧 할증 목소리 (예: 2배)
+    return ((not language or language in row["languages"]) and (not gender or row["gender"] == gender)
+            and (not age or row["age"] == age) and not surcharge)
+
+
+def popular_for(client: ElevenLabsClient, language: str, gender: str = "", age: str = "", take: int = 3,
+                skip: tuple[str, ...] = ()) -> list[dict]:
+    """그 조건에서 가장 많은 사람이 추가한(cloned_by_count) 목소리 순서대로 take개 (skip ID 빼고, 할증 목소리 빼고).
+    서버가 거르기 값을 받지 않거나(422) 결과가 비면 거르기 없이 많이 받아 여기서 거른다."""
+    rows: list[dict] = []
+    try:
+        rows = [shared_row(v) for v in client.shared_voices(language=language, gender=gender, age=age, size=30)]
+    except ElevenLabsError as e:
+        if e.code != 422:
+            raise
+    hit = [r for r in rows if _fits(r, language, gender, age) and r["id"] not in skip]
+    if not hit:
+        rows = [shared_row(v) for v in client.shared_voices(size=100)]
+        hit = [r for r in rows if _fits(r, language, gender, age) and r["id"] not in skip]
+    hit.sort(key=lambda r: -r["users"])
+    return hit[:take]
+
+
+def popular_plan(client: ElevenLabsClient, narrator_lang: str = "ko", cast_lang: str = "en") -> list[dict]:
+    """역할마다 가장 많이 추가된 목소리 (서로 겹치지 않게) → [{role, pick, others}] (없으면 pick None)."""
+    plan: list[dict] = []
+    used: list[str] = []
+    for role, gender, age in POPULAR_ROLES:
+        found = popular_for(client, narrator_lang if role == "narrator" else cast_lang, gender, age,
+                            skip=tuple(used))
+        if found:
+            used.append(found[0]["id"])
+        plan.append({"role": role, "language": narrator_lang if role == "narrator" else cast_lang,
+                     "gender": gender, "age": age, "pick": found[0] if found else None, "others": found[1:]})
+    return plan
 
 
 def resolve(name_or_id: str, rows: list[dict]) -> dict:
