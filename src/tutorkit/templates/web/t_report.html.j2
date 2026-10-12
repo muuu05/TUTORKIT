@@ -1,0 +1,73 @@
+{% extends "web/t_base.html.j2" %}
+{% block title %}{{ s.alias }} 리포트{% endblock %}
+{% block content %}
+<p class="small"><a href="{{ url_for('teacher.student_page', sid=s.id) }}">← {{ s.alias }}</a></p>
+<h1>{{ s.alias }} 리포트</h1>
+<p class="muted small">끝낸 과제의 첫 답 기준 · 판단 근거일 뿐이고 다음 수업은 선생님이 정해요.</p>
+
+{% if not rep.sessions %}
+<p class="note">아직 끝낸 과제가 없어요. 학생이 수업 페이지나 숙제를 끝내면 여기에 쌓여요.</p>
+{% else %}
+<div class="stat">
+  <div><b>{{ (rep.rate * 100)|round|int }}%</b><span>전체 정답률</span></div>
+  <div><b>{{ rep.answered }}</b><span>푼 문항</span></div>
+  <div><b>{{ rep.sessions|length }}</b><span>끝낸 과제</span></div>
+</div>
+<p class="muted small" style="margin-top:6px">기간 {{ rep.period }}</p>
+
+<h2>유형별</h2>
+<div class="tbl-wrap"><table class="tbl">
+<tr><th>유형</th><th class="num">맞힘</th><th class="num">정답률</th></tr>
+{% for r in rep.by_type %}<tr><td>{{ r.label }}</td><td class="num">{{ r.score }}</td>
+  <td class="num"><span class="rate {{ 'low' if r.total >= 2 and r.rate < 0.8 }}">{{ r.pct }}%</span></td></tr>{% endfor %}
+</table></div>
+
+{% if rep.by_tag %}
+<h2>어법 · 어휘 영역별 <span class="muted small">포인트 단위</span></h2>
+<div class="tbl-wrap"><table class="tbl">
+<tr><th>영역</th><th class="num">맞힘</th><th class="num">정답률</th></tr>
+{% for r in rep.by_tag %}<tr><td>{{ r.label }}</td><td class="num">{{ r.score }}</td>
+  <td class="num"><span class="rate {{ 'low' if r.total >= 2 and r.rate < 0.7 }}">{{ r.pct }}%</span></td></tr>{% endfor %}
+</table></div>
+{% endif %}
+
+<h2>과제별</h2>
+<div class="tbl-wrap"><table class="tbl">
+<tr><th>날짜</th><th>세트</th><th class="num">점수</th></tr>
+{% for x in rep.sessions|reverse %}<tr><td>{{ x.date }}</td><td class="wrapit">{{ x.name }}</td><td class="num">{{ x.correct|round(1) }}/{{ x.total }}</td></tr>{% endfor %}
+</table></div>
+
+{% if rep.misses %}
+<h2>최근 놓친 포인트</h2>
+<ul class="probs">
+{% for m in rep.misses[:8] %}<li class="error"><b>{{ m.source }} {{ m.s }}번 문장</b> — <span class="en">{{ m.right or m.target }}</span>
+  <span class="muted small">({{ (m.tags + ['놓침' if m.outcome == 'missed' else '헷갈림'])|join(' · ') }})</span>
+  {% if m.why %}<div class="hint">{{ m.why|rich }}</div>{% endif %}</li>{% endfor %}
+</ul>
+<p class="muted small" style="margin-top:6px">놓침: 틀린 곳을 찾지 못함 · 헷갈림: 맞는 곳을 틀렸다고 고름</p>
+{% endif %}
+
+{% if sug %}
+<h2>다음 수업 제안</h2>
+<form method="post" action="{{ url_for('studio.report_boost', sid=s.id) }}" class="card form-grid">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  {% if sug.weak_types or sug.weak_tags %}
+  <div class="small">약한 곳: {% for r in sug.weak_types %}{{ r.label }} {{ r.pct }}%{{ ', ' if not loop.last }}{% endfor %}
+    {% if sug.weak_tags %}{{ ' · ' if sug.weak_types }}{% for r in sug.weak_tags %}{{ r.label }} {{ r.pct }}%{{ ', ' if not loop.last }}{% endfor %}{% endif %}</div>
+  {% endif %}
+  {% if sug.note %}<p class="note" style="margin:0">{{ sug.note }}</p>{% endif %}
+  <div><div class="small" style="font-weight:700;margin-bottom:6px">유형</div>
+    <div class="checks">{% for t in types %}<label><input type="checkbox" name="types" value="{{ t }}" checked> {{ labels.get(t, t) }}</label>{% endfor %}</div>
+    {% if left_out %}<div class="muted small" style="margin-top:6px">{{ left_out|join(' · ') }}: 서술형이라 온라인 숙제에서는 빼요 (PDF로)</div>{% endif %}</div>
+  {% if sug.passages %}
+  <div><div class="small" style="font-weight:700;margin-bottom:6px">아직 안 푼 지문</div>
+    <div class="pick-list">{% for L, why in sug.passages %}{% set r = refs.get(L.passage.ref) %}
+      <label><input type="checkbox" name="pids" value="{{ r.id if r else '' }}" checked {{ 'disabled' if not r }}>
+        <span><b>{{ L.passage.ref }}</b> · {{ L.passage.title }}<span class="why">{{ why|join(' · ') }}</span></span></label>
+    {% endfor %}</div></div>
+  <div class="row"><button class="btn primary" type="submit">보강 숙제 만들기</button><span class="muted small">만든 뒤 미리보기 → 배정</span></div>
+  {% endif %}
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -81,6 +81,9 @@ tutorkit은 김병무 선생님의 수능·내신 영어 과외 자료를 만드
 - 알림 문구는 잠금 화면에 보일 수 있다 — 과제 제목 · 마감까지만. 점수 · 틀린 문항 같은 내용을 알림에 넣지 않는다.
 - 서버 저장소(`tutorkit.db` · `analytics.db`)를 직접 고치지 않는다. 필요하면 service.py · analytics.py의 함수로, 선생님 확인 후.
 - Fly.io는 기계 한 대(`fly deploy --ha=false`) — SQLite 파일이 디스크 하나에 있다. 기계 · 일꾼(gunicorn -w)을 늘리지 않는다.
+- **폰에서 만들기**(`/t/passages` · `web/studio.py` · `builder.py`): 선생님은 폰으로 다 관리한다 (2026-10-12 결정). 지문 JSON은 Claude가
+  만들어 선생님이 폰으로 올린다 — 서버의 지문에는 기출 원문이 있으니 선생님 화면에서만. 서버에서 만든 수업 페이지는 브라우저
+  넘침 검사 없이 만들므로 **폰 미리보기(★)** 뒤에 배정한다. ElevenLabs 키는 서버 비밀값(`tutorkit web secret`)으로만.
 
 ## 명령
 
@@ -110,6 +113,7 @@ tutorkit web assign out/이름_수업.html --students 민지,현우 [--due 날�
 tutorkit web assign 지문.json --students 민지 [--due 날짜]                  # 수업 페이지를 만들어서 바로 (목소리 포함)
 tutorkit web assign out/이름_questions.json --students 민지 [--hide-answers]  # 변형 숙제 (서술형은 빠짐)
 tutorkit web status | sync | add-student 별칭                                 # 누가 했는지 · 기록 가져오기 · 학생 등록
+tutorkit web push 지문들 [--voices] · web secret                              # 지문 · 목소리 설정을 서버로 · 키를 서버 비밀값으로
 tutorkit web init | key | serve --data webdata                               # 서버 저장소 · 선생님 키 · 내 PC에서 시험
 python -m tutorkit.web init | key | prepare | remind --data 저장소           # 서버 콘솔 (Fly.io: fly ssh console -C "…")
 tutorkit bank list | stats | rebuild

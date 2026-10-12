@@ -1,0 +1,7 @@
+{% extends "web/t_base.html.j2" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<div class="alert small" role="alert" style="white-space:pre-wrap">{{ message }}</div>
+<div class="row" style="margin-top:14px"><a class="btn" href="{{ back }}">돌아가기</a></div>
+{% endblock %}

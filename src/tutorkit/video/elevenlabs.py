@@ -185,11 +185,11 @@ class ElevenLabsClient:
         return data if isinstance(data, dict) else {}
 
     def shared_voices(self, *, language: str = "", gender: str = "", age: str = "", sort: str = "cloned_by_count",
-                      size: int = 30, custom_rates: bool = False) -> list[dict]:
+                      size: int = 30, custom_rates: bool = False, search: str = "") -> list[dict]:
         """Voice Library (GET /v1/shared-voices) — sort: cloned_by_count(많이 추가) · usage_character_count_1y ·
-        trending · created_date. custom_rates=False면 크레딧 할증 목소리를 뺀다."""
+        trending · created_date. custom_rates=False면 크레딧 할증 목소리를 뺀다. search = 이름 · 설명 검색어."""
         params: dict = {"page_size": max(1, min(100, size)), "sort": sort}
-        for k, v in (("language", language), ("gender", gender), ("age", age)):
+        for k, v in (("language", language), ("gender", gender), ("age", age), ("search", search.strip())):
             if v:
                 params[k] = v
         if not custom_rates:
@@ -233,6 +233,15 @@ def voice_row(v: dict) -> dict:
             "languages": langs, "description": (v.get("description") or labels.get("description") or "")[:60]}
 
 
+GENDER_KO = {"male": "남성", "female": "여성", "neutral": "중성"}
+AGE_KO = {"young": "젊음", "middle_aged": "중년", "old": "노년"}
+
+
+def shared_tags(r: dict) -> list[str]:
+    """shared_row → ['여성', '젊음', 'american'] (CLI 목록 · 폰 목소리 고르기 화면)."""
+    return [x for x in (GENDER_KO.get(r["gender"], r["gender"]), AGE_KO.get(r["age"], r["age"]), r["accent"]) if x]
+
+
 def shared_row(v: dict) -> dict:
     """Voice Library 목소리 하나 — 이름 · ID · 올린 사람 ID · 성별 · 나이 · 언어 · 추가한 사람 수 · 1년 사용량 ·
     할증(rate)."""
@@ -243,7 +252,7 @@ def shared_row(v: dict) -> dict:
             "language": lang, "languages": sorted({*langs, lang} - {""}), "category": v.get("category") or "",
             "use_case": v.get("use_case") or "", "users": int(v.get("cloned_by_count") or 0),
             "chars_1y": int(v.get("usage_character_count_1y") or 0), "rate": v.get("rate"),
-            "description": (v.get("description") or "")[:60]}
+            "description": (v.get("description") or "")[:60], "preview_url": v.get("preview_url") or ""}
 
 
 # 역할 → Voice Library 거르기 (성별 · 나이). 해설은 한국어 목소리, 인물은 대사(지문 속 영어)를 읽으니 영어 목소리가 기본

@@ -46,3 +46,16 @@ def make(tmp_path):
 def _no_auto_voice(monkeypatch):
     """시험에서는 목소리를 자동으로 만들지 않는다 (Supertonic이 깔린 PC에서도 모델을 내려받지 않게)."""
     monkeypatch.setenv("TUTORKIT_VOICE", "silent")
+
+
+@pytest.fixture()
+def fake(monkeypatch):
+    """가짜 ElevenLabs API 서버 (tests/fake_eleven.py) — ELEVENLABS_BASE_URL · 키를 그쪽으로."""
+    pytest.importorskip("numpy")
+    from .fake_eleven import KEY, FakeEleven
+
+    f = FakeEleven().start()
+    monkeypatch.setenv("ELEVENLABS_BASE_URL", f.base)
+    monkeypatch.setenv("ELEVENLABS_API_KEY", KEY)
+    yield f
+    f.httpd.shutdown()

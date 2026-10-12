@@ -1,0 +1,78 @@
+{% extends "web/t_base.html.j2" %}
+{% block title %}{{ row.title }}{% endblock %}
+{% block content %}
+{% if anim %}<span class="badge">스토리보드</span>{% endif %}
+{% if row.license == 'restricted' %}<span class="badge">기출 · 해당 학생에게만</span>{% elif row.license == 'original' %}<span class="badge">자작</span>{% endif %}
+<h1>{{ row.title }}</h1>
+<p class="muted small">{{ row.name }} · 문장 {{ p.sents|length }}개 · 출제 포인트 {{ p.points|length }}개 · {{ row.updated_at|kst }}</p>
+{% if saved %}<p class="note">저장했어요.</p>{% endif %}
+
+{% set errs = problems|selectattr('severity', 'equalto', 'error')|list %}
+{% set warns = problems|selectattr('severity', 'equalto', 'warn')|list %}
+<div class="card">
+  <div class="row"><b class="grow">검사</b>
+    {% if errs %}<span class="chip late">오류 {{ errs|length }}</span>{% endif %}{% if warns %}<span class="chip">경고 {{ warns|length }}</span>{% endif %}
+    {% if not errs and not warns %}<span class="chip done">통과</span>{% endif %}</div>
+  {% if problems %}
+  <ul class="probs">
+    {% for x in problems if x.severity != 'info' %}
+    <li class="{{ x.severity }}"><b>[{{ x.rule }}]</b> {{ x.message }}{% if x.where %} <span class="muted">({{ x.where }})</span>{% endif %}
+      {% if x.hint %}<div class="hint">→ {{ x.hint }}</div>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% if errs %}<p class="small" style="margin:8px 0 0">오류가 있으면 Claude에게 위 문구를 보내고 고친 JSON을 다시 올리세요.</p>{% endif %}
+  {% endif %}
+</div>
+
+<h2>수업 페이지 만들기</h2>
+<form method="post" action="{{ url_for('studio.make_lesson', pid=row.id) }}" class="card"
+      data-confirm="{{ '목소리를 넣어 만들어요 — 글자 약 ' ~ '{:,}'.format(est) ~ '자를 ElevenLabs로 보내요 (이미 받은 소리는 다시 사지 않아요). 만들까요?' if voice_on else '자막 + 효과음으로 만들까요?' }}">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <dl class="kv">
+    <dt>모습</dt><dd>{{ '지문 내용 애니메이션 (스토리보드)' if anim else '지문 해설 (문장별 해석 · 포인트 · 퀴즈)' }} · 장면 {{ scenes }}개</dd>
+    <dt>목소리</dt><dd>{% if voice_on %}ElevenLabs {{ model }} — 약 {{ '{:,}'.format(est) }}자, 정가 약 ${{ '%.2f'|format(cost) }}
+      {% elif engine == 'elevenlabs' %}<span style="color:var(--warn)">서버에 ElevenLabs 키가 없어 자막 + 효과음으로</span> — PC에서 <span class="mono">tutorkit web secret</span>
+      {% else %}자막 + 효과음 (<a href="{{ url_for('studio.voices_page') }}">목소리</a>에서 ElevenLabs로 바꿀 수 있어요){% endif %}</dd>
+  </dl>
+  <div class="row" style="margin-top:12px"><button class="btn primary" type="submit" {{ 'disabled' if errs }}>수업 페이지 만들기</button>
+    <span class="muted small">만든 뒤 미리보기 → 학생 고르기</span></div>
+  {% if errs %}<p class="alert small" style="margin:10px 0 0">검사 오류를 먼저 고쳐 주세요.</p>{% endif %}
+</form>
+
+<h2>변형 숙제 만들기</h2>
+<form method="post" action="{{ url_for('studio.make_homework', pid=row.id) }}" class="card form-grid">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="checks">
+  {% for t in types %}
+    <label title="{{ t.why }}" style="{{ '' if t.ok else 'opacity:.55' }}"><input type="checkbox" name="types" value="{{ t.id }}" {{ 'checked' if t.ok and loop.index <= 6 else '' }} {{ '' if t.ok else 'disabled' }}>
+      {{ t.label }}</label>
+  {% endfor %}
+  </div>
+  {% set no = types|rejectattr('ok')|list %}
+  {% if no %}<details><summary class="small muted">못 만드는 유형 {{ no|length }}개 — 까닭</summary>
+    <ul class="probs">{% for t in no %}<li><b>{{ t.label }}</b> — {{ t.why }}</li>{% endfor %}</ul></details>{% endif %}
+  <div class="row">
+    <label class="grow">숙제 이름<input type="text" name="name" maxlength="60" value="{{ row.name }} 변형"></label>
+    <label style="width:110px">시드<input type="number" name="seed" min="1" max="9999" value="1"></label>
+  </div>
+  <div class="row"><button class="btn primary" type="submit" {{ 'disabled' if errs }}>변형 숙제 만들기</button>
+    <span class="muted small">선택형만 (서술형은 PDF로)</span></div>
+</form>
+
+{% if drafts %}
+<h2>이 지문으로 만든 초안</h2>
+<div class="stack">{% for d in drafts %}
+  <a class="card" href="{{ url_for('studio.draft_page', did=d.id) }}" style="text-decoration:none;display:block">
+    <span class="badge">{{ '수업 페이지' if d.kind == 'lesson' else '숙제' }}</span> <b>{{ d.title }}</b>
+    <div class="muted small">{{ d.created_at|kst }}</div></a>
+{% endfor %}</div>
+{% endif %}
+
+<h2>지문 파일</h2>
+<div class="row">
+  <a class="btn small ghost" href="{{ url_for('studio.passage_json', pid=row.id) }}">JSON 내려받기</a>
+  <form method="post" action="{{ url_for('studio.passage_delete', pid=row.id) }}" data-confirm="이 지문을 지울까요? (이미 배정한 과제는 그대로예요)">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn small ghost" type="submit">지문 지우기</button></form>
+</div>
+{% endblock %}
+{% block after %}<script src="{{ url_for('static', filename='teacher.js') }}"></script>{% endblock %}

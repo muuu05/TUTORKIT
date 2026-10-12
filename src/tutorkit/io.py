@@ -77,6 +77,12 @@ def load_passage(path: str | os.PathLike) -> Loaded:
         raw = _read_raw(p)
     except (json.JSONDecodeError, OSError) as e:
         raise DataError([f"{p.name}: 읽기 실패 — {e}"]) from e
+    return parse_passage(raw, p)
+
+
+def parse_passage(raw, path: str | os.PathLike) -> Loaded:
+    """이미 읽은 지문(dict) → Loaded. path는 이름 · 오류 표시에만 (서버에 올린 지문은 파일이 없다)."""
+    p = Path(path)
     if not isinstance(raw, dict):
         raise DataError([f"{p.name}: 최상위가 객체({{}})가 아님"])
     fields: list[str] = []
@@ -86,6 +92,15 @@ def load_passage(path: str | os.PathLike) -> Loaded:
     except ValidationError as e:
         raise DataError([f"{p.name}: {m}" for m in _friendly(e)]) from e
     return Loaded(passage, p, n, fields)
+
+
+def parse_passage_text(text: str, name: str) -> Loaded:
+    """지문 JSON 글 → Loaded (폰에서 올린 파일 · 붙여 넣은 글)."""
+    try:
+        raw = json.loads(text.lstrip("\ufeff"))
+    except json.JSONDecodeError as e:
+        raise DataError([f"{name}: JSON을 읽지 못함 — {e.msg} ({e.lineno}번째 줄 {e.colno}번째 글자)"]) from e
+    return parse_passage(raw, Path(f"{name}.json"))
 
 
 def expand(paths: list[str]) -> list[Path]:

@@ -7,6 +7,9 @@
     attempts     학생 × 과제 한 줄 — 첫 시도의 답 · 지금 답 · 점수 · 다시 본 횟수 · 시각
     push_subs    알림을 허용한 기기의 알림 주소 — 학생이 [알림 켜기]를 누른 기기만. 끄기 · 코드 재발급 · 삭제 때 지운다
     notices      보낸 알림 (새 과제 · 마감 전날 · 선생님이 보냄) — 같은 마감 알림을 두 번 보내지 않으려고
+    passages     폰에서 올린 지문 JSON (기출 원문이 들어 있으니 선생님 화면에서만) + 검사 결과
+    drafts       서버에서 만든 수업 페이지 · 변형 숙제 — 미리보기(★) 뒤 학생에게 배정하면 assignments로
+    jobs         오래 걸리는 만들기(목소리 넣기) 진행 상황 — 폰 화면이 물어본다
     meta         선생님 키 해시 · 코드 소금 · 스키마 판
 
 학습 분석 DB (analytics.db) — 어떤 콘텐츠가 학생에게 도움이 되는지 판단하려고 따로 쌓는 것.
@@ -23,7 +26,7 @@ import secrets
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = "2"           # 1: events가 운영 DB 안에 있던 판 (2.0.0.dev4)
+SCHEMA_VERSION = "3"           # 1: events가 운영 DB 안에 있던 판 (2.0.0.dev4) · 3: 지문 · 초안 · 작업 (2.0.0.dev12)
 ANALYTICS_VERSION = "1"
 KST = dt.timezone(dt.timedelta(hours=9))
 DB_NAME = "tutorkit.db"
@@ -91,6 +94,40 @@ CREATE TABLE IF NOT EXISTS notices (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS notices_due_once ON notices (assignment_id, student_id) WHERE kind = 'due';
 CREATE INDEX IF NOT EXISTS notices_by_assignment ON notices (assignment_id, id);
+CREATE TABLE IF NOT EXISTS passages (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  license TEXT NOT NULL DEFAULT '',
+  has_anim INTEGER NOT NULL DEFAULT 0,
+  problems TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS drafts (
+  id TEXT PRIMARY KEY,
+  passage_id TEXT,
+  kind TEXT NOT NULL CHECK (kind IN ('lesson', 'homework')),
+  title TEXT NOT NULL,
+  set_id TEXT NOT NULL DEFAULT '',
+  qset TEXT NOT NULL,
+  page TEXT,
+  info TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL,
+  assignment_id TEXT
+);
+CREATE TABLE IF NOT EXISTS jobs (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  passage_id TEXT,
+  status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'done', 'error')),
+  progress TEXT NOT NULL DEFAULT '',
+  draft_id TEXT,
+  error TEXT,
+  created_at TEXT NOT NULL,
+  finished_at TEXT
+);
 """
 
 ANALYTICS_SCHEMA = """

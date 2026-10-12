@@ -5,8 +5,9 @@
 {% block content %}
 <h1>과제 현황</h1>
 <p class="muted small">오늘 {{ today }} · 진행 중인 과제 {{ cards|length }}개 · 학생 {{ students|length }}명</p>
+<div class="row" style="margin:4px 0 12px"><a class="btn primary" href="{{ url_for('studio.passages_page') }}">+ 새 수업 · 숙제 만들기</a></div>
 {% if not cards %}
-<p class="note">아직 과제가 없어요. PC에서 <span class="mono">tutorkit web assign</span>으로 수업 페이지나 변형 숙제를 올리면 여기에 나타나요.</p>
+<p class="note">아직 과제가 없어요. [새 수업 · 숙제 만들기]에서 지문을 올리고 만들면 여기에 나타나요 (PC의 <span class="mono">tutorkit web assign</span>도 그대로 돼요).</p>
 {% endif %}
 <div class="stack">
 {% for c in cards %}

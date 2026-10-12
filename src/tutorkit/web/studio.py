@@ -1,0 +1,494 @@
+"""폰에서 만들기 — 지문 올리기 → 수업 페이지(목소리) · 변형 숙제 만들기 → 미리보기(★) → 학생 배정,
+목소리 고르기 · 견본, 학생 리포트. 모두 선생님 화면(/t)에서, PC 없이.
+
+    /t/passages            지문 목록 · 올리기 (Claude가 만든 JSON 파일 또는 붙여 넣기)
+    /t/p/<지문>             검사 결과 · [수업 페이지 만들기] · [변형 숙제 만들기]
+    /t/jobs/<작업>          목소리 넣는 동안 진행 상황 → 끝나면 초안으로
+    /t/d/<초안>             만든 정보 · 미리보기 · 학생 고르기 → 배정 (= 과제)
+    /t/voices              엔진 · 역할별 목소리 · 인기 목소리 · 견본 듣기
+    /t/s/<학생>/report      정답률 · 약한 유형/영역 · 다음 지문 제안 → 보강 숙제
+    /api/t/passages · /api/t/voices   PC 명령(tutorkit web push)용 — 선생님 키로
+"""
+
+from __future__ import annotations
+
+import json
+
+from flask import (
+    Blueprint,
+    Response,
+    abort,
+    current_app,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
+
+from . import builder, db, get_db, jobs, library, notify, public_url, reports, service, voicectl
+from .builder import BuildError
+from .service import ServiceError
+from .teacher import api, check_csrf, teacher_required
+
+bp = Blueprint("studio", __name__, url_prefix="/t")
+MAX_PASSAGE = 512 * 1024
+
+
+def _data() -> str:
+    return current_app.config["DATA"]
+
+
+def _paths() -> dict:
+    return {"db": current_app.config["DB"], "analytics": current_app.config["ANALYTICS"]}
+
+
+def _inline() -> bool:
+    return bool(current_app.config.get("TESTING")) or bool(current_app.config.get("JOBS_INLINE"))
+
+
+# ---------------------------------------------------------------------------
+# 지문
+# ---------------------------------------------------------------------------
+def _upload_items() -> list[tuple[str, str]]:
+    """올린 파일들 + 붙여 넣은 글 → [(이름, JSON 글)]."""
+    items = []
+    for f in request.files.getlist("files"):
+        if not f or not f.filename:
+            continue
+        raw = f.read(MAX_PASSAGE + 1)
+        if len(raw) > MAX_PASSAGE:
+            items.append((f.filename, ""))
+            continue
+        items.append((f.filename, raw.decode("utf-8", "replace")))
+    text = request.form.get("text", "").strip()
+    if text:
+        items.append((request.form.get("name", "").strip() or "", text))
+    return items
+
+
+def _save_items(con, items: list[tuple[str, str]]) -> list[dict]:
+    results = []
+    for name, text in items:
+        if not text:
+            results.append({"name": name, "ok": False, "error": "파일이 비었거나 너무 커요 (512KB까지)"})
+            continue
+        if not name:
+            try:
+                L = builder.read_passage(text, "붙여넣기")
+                name = L.passage.ref.replace(" ", "_")
+            except BuildError as e:
+                results.append({"name": "붙여 넣은 글", "ok": False, "error": str(e)})
+                continue
+        try:
+            row, created = library.save_passage(con, name, text)
+        except BuildError as e:
+            results.append({"name": name, "ok": False, "error": str(e)})
+            continue
+        probs = library.problems(row)
+        results.append({"name": row["name"], "ok": True, "id": row["id"], "title": row["title"], "created": created,
+                        "errors": sum(p["severity"] == "error" for p in probs),
+                        "warnings": sum(p["severity"] == "warn" for p in probs)})
+    return results
+
+
+@bp.get("/passages")
+@teacher_required
+def passages_page():
+    con = get_db()
+    return render_template("web/t_passages.html.j2", nav="passages", rows=library.passages(con),
+                           drafts=library.drafts(con, 10), results=None, problems=library.problems,
+                           info=library.draft_info)
+
+
+@bp.post("/passages")
+@teacher_required
+def passages_upload():
+    check_csrf()
+    con = get_db()
+    items = _upload_items()
+    results = _save_items(con, items) if items else [{"name": "", "ok": False,
+                                                      "error": "파일을 고르거나 JSON을 붙여 넣어 주세요"}]
+    status = 200 if all(r["ok"] for r in results) else 400
+    if len(results) == 1 and results[0]["ok"]:
+        return redirect(url_for("studio.passage_page", pid=results[0]["id"], saved=1))
+    return render_template("web/t_passages.html.j2", nav="passages", rows=library.passages(con),
+                           drafts=library.drafts(con, 10), results=results, problems=library.problems,
+                           info=library.draft_info), status
+
+
+def _passage_or_404(pid: str):
+    row = library.passage(get_db(), pid)
+    if row is None:
+        abort(404)
+    return row
+
+
+@bp.get("/p/<pid>")
+@teacher_required
+def passage_page(pid: str):
+    con = get_db()
+    row = _passage_or_404(pid)
+    L = library.loaded(row)
+    vs = voicectl.settings(_data())
+    script = builder.script_of(L)
+    est = builder.estimate_chars(script, vs)
+    voice_on = vs.engine == "elevenlabs" and voicectl.key_ready()
+    from ..video.elevenlabs import price
+
+    return render_template("web/t_passage.html.j2", nav="passages", row=row, p=L.passage,
+                           problems=library.problems(row), anim=builder.has_anim(L),
+                           scenes=len(script.scenes), est=est, voice_on=voice_on, engine=vs.engine,
+                           model=vs.elevenlabs.model, cost=price(vs.elevenlabs.model, est),
+                           types=builder.homework_types(L), saved=request.args.get("saved"),
+                           today=db.today_kst(), drafts=[d for d in library.drafts(con, 50) if d["passage_id"] == pid])
+
+
+@bp.get("/p/<pid>.json")
+@teacher_required
+def passage_json(pid: str):
+    row = _passage_or_404(pid)
+    body = json.dumps(json.loads(row["body"]), ensure_ascii=False, indent=1)
+    return Response(body, mimetype="application/json",
+                    headers={"Content-Disposition": f"attachment; filename={row['name']}.json"})
+
+
+@bp.post("/p/<pid>/delete")
+@teacher_required
+def passage_delete(pid: str):
+    check_csrf()
+    _passage_or_404(pid)
+    library.delete_passage(get_db(), pid)
+    return redirect(url_for("studio.passages_page"))
+
+
+# ---------------------------------------------------------------------------
+# 만들기
+# ---------------------------------------------------------------------------
+@bp.post("/p/<pid>/lesson")
+@teacher_required
+def make_lesson(pid: str):
+    """수업 페이지 만들기 — 목소리를 넣느라 오래 걸리니 뒤에서, 폰은 진행 화면으로."""
+    check_csrf()
+    con = get_db()
+    row = _passage_or_404(pid)
+    jid = jobs.create(con, "lesson", pid)
+    data, name, today = _data(), row["name"], db.today_kst()
+    body = row["body"]
+
+    def work(c, progress) -> str:
+        L = builder.read_passage(body, name)
+        made = builder.build_lesson(L, data, name, date=today, progress=progress)
+        return library.save_draft(c, "lesson", pid, made["title"], made["qset"], made["page"], made["info"])
+
+    jobs.start(_paths(), jid, work, inline=_inline())
+    return redirect(url_for("studio.job_page", jid=jid))
+
+
+@bp.post("/p/<pid>/homework")
+@teacher_required
+def make_homework(pid: str):
+    check_csrf()
+    con = get_db()
+    row = _passage_or_404(pid)
+    types = [t for t in request.form.getlist("types") if t]
+    try:
+        seed = max(1, min(9999, int(request.form.get("seed") or 1)))
+    except ValueError:
+        seed = 1
+    name = " ".join(request.form.get("name", "").split())[:60] or f"{row['name']} 변형"
+    try:
+        made = builder.build_homework([library.loaded(row)], types, _data(), name, seed=seed, date=db.today_kst())
+    except BuildError as e:
+        return render_template("web/t_message.html.j2", nav="passages", title="변형 숙제를 만들지 못했어요",
+                               message=str(e), back=url_for("studio.passage_page", pid=pid)), 400
+    did = library.save_draft(con, "homework", pid, made["title"], made["qset"], None, made["info"])
+    return redirect(url_for("studio.draft_page", did=did))
+
+
+@bp.get("/jobs/<jid>")
+@teacher_required
+def job_page(jid: str):
+    job = jobs.get(get_db(), jid) or abort(404)
+    if job["status"] == "done" and job["draft_id"]:
+        return redirect(url_for("studio.draft_page", did=job["draft_id"]))
+    row = library.passage(get_db(), job["passage_id"]) if job["passage_id"] else None
+    resp = current_app.make_response(render_template("web/t_job.html.j2", nav="passages", job=job, row=row))
+    if job["status"] in ("queued", "running"):
+        resp.headers["Refresh"] = "2"                     # 2초마다 다시 — 끝나면 초안으로 넘어감
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@bp.get("/jobs/<jid>.json")
+@teacher_required
+def job_json(jid: str):
+    job = jobs.get(get_db(), jid) or abort(404)
+    return jsonify(status=job["status"], progress=job["progress"], error=job["error"],
+                   draft=url_for("studio.draft_page", did=job["draft_id"]) if job["draft_id"] else None)
+
+
+# ---------------------------------------------------------------------------
+# 초안 → 미리보기 → 배정
+# ---------------------------------------------------------------------------
+def _draft_or_404(did: str):
+    row = library.draft(get_db(), did)
+    if row is None:
+        abort(404)
+    return row
+
+
+@bp.get("/d/<did>")
+@teacher_required
+def draft_page(did: str):
+    con = get_db()
+    d = _draft_or_404(did)
+    info = library.draft_info(d)
+    qset = service.qset_of(d)
+    return render_template("web/t_draft.html.j2", nav="passages", d=d, info=info, qset=qset,
+                           students=service.students(con, active_only=True), pick=request.args.getlist("for"),
+                           free=info.get("license") == "free", error=None,
+                           row=library.passage(con, d["passage_id"]) if d["passage_id"] else None)
+
+
+@bp.get("/d/<did>/preview")
+@teacher_required
+def draft_preview(did: str):
+    from .student import homework_page, lesson_page
+
+    a = library.as_assignment(_draft_or_404(did))
+    return lesson_page(a, None, None, preview=True) if a["kind"] == "lesson" else homework_page(a, None, None,
+                                                                                                  preview=True)
+
+
+@bp.post("/d/<did>/assign")
+@teacher_required
+def draft_assign(did: str):
+    check_csrf()
+    con = get_db()
+    d = _draft_or_404(did)
+    if d["assignment_id"]:
+        return redirect(url_for("teacher.assignment", aid=d["assignment_id"]))
+    info = library.draft_info(d)
+    f = request.form
+    if info.get("license") == "free" and f.get("free_ok") != "1":
+        return render_template("web/t_draft.html.j2", nav="passages", d=d, info=info, qset=service.qset_of(d),
+                               students=service.students(con, active_only=True), pick=f.getlist("sids"), free=True,
+                               row=None, error="무료 요금제로 만든 목소리예요 — 과외 수업에는 쓸 수 없어요 "
+                                               "(시험으로만 올리려면 아래 칸을 체크)"), 400
+    known = {s["id"]: s["alias"] for s in service.students(con)}
+    aliases = [known[sid] for sid in f.getlist("sids") if sid in known]
+    title = " ".join(f.get("title", "").split())[:80] or d["title"]
+    try:
+        aid, _missing = service.create_assignment(con, d["kind"], title, service.qset_of(d), d["page"], aliases,
+                                                  f.get("due", "").strip() or None, f.get("show_answers") == "1"
+                                                  or d["kind"] == "lesson")
+    except ServiceError as e:
+        abort(400, str(e))
+    library.mark_assigned(con, did, aid)
+    if f.get("notify") == "1" and current_app.config["PUSH_READY"] and aliases:
+        jobs_ = notify.plan_new(con, aid, [s["id"] for s in service.targets(con, aid)])
+        notify.dispatch(current_app, jobs_, aid)
+    return redirect(url_for("teacher.assignment", aid=aid))
+
+
+@bp.post("/d/<did>/delete")
+@teacher_required
+def draft_delete(did: str):
+    check_csrf()
+    d = _draft_or_404(did)
+    library.delete_draft(get_db(), did)
+    if d["passage_id"]:
+        return redirect(url_for("studio.passage_page", pid=d["passage_id"]))
+    return redirect(url_for("studio.passages_page"))
+
+
+# ---------------------------------------------------------------------------
+# 목소리
+# ---------------------------------------------------------------------------
+def _voices_page(status: int = 200, **extra):
+    vs = voicectl.settings(_data())
+    key = voicectl.key_ready()
+    check_plan = extra.pop("check_plan", True)
+    acct = voicectl.account() if key and check_plan else None
+    resp = current_app.make_response((render_template(
+        "web/t_voices.html.j2", nav="voices", vs=vs, roles=voicectl.roles(vs), key=key, acct=acct,
+        engines=voicectl.ENGINE_KO, role_ko=voicectl.ROLE_KO, **extra), status))
+    if extra.get("results") or extra.get("plan"):                     # Voice Library 미리 듣기(ElevenLabs 주소)
+        resp.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: https:; media-src 'self' data: blob: https:; connect-src 'self'; "
+            "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+    return resp
+
+
+@bp.get("/voices")
+@teacher_required
+def voices_page():
+    return _voices_page()
+
+
+@bp.post("/voices/engine")
+@teacher_required
+def voices_engine():
+    check_csrf()
+    try:
+        vs = voicectl.set_engine(voicectl.settings(_data()), request.form.get("engine", ""),
+                                 request.form.get("model", ""))
+    except ValueError as e:
+        return _voices_page(400, error=str(e))
+    voicectl.save(_data(), vs)
+    return redirect(url_for("studio.voices_page"))
+
+
+@bp.get("/voices/popular")
+@teacher_required
+def voices_popular():
+    """역할마다 가장 많은 사람이 추가한 목소리 — 먼저 보여 주고 [이대로 적용]."""
+    from ..video.elevenlabs import ElevenLabsClient, ElevenLabsError, popular_plan
+
+    try:
+        plan = popular_plan(ElevenLabsClient(retries=1))
+    except ElevenLabsError as e:
+        return _voices_page(400, error=str(e), check_plan=False)
+    return _voices_page(plan=plan, check_plan=False)
+
+
+@bp.post("/voices/popular")
+@teacher_required
+def voices_popular_apply():
+    check_csrf()
+    vs = voicectl.settings(_data())
+    picks = []
+    for role in voicectl.ROLES:
+        vid, name = request.form.get(f"{role}_id", ""), request.form.get(f"{role}_name", "")
+        if vid:
+            picks.append({"role": role, "pick": {"id": vid, "name": name}})
+    voicectl.save(_data(), voicectl.apply_plan(vs, picks))
+    return redirect(url_for("studio.voices_page"))
+
+
+@bp.get("/voices/pick")
+@teacher_required
+def voices_pick():
+    """한 역할의 목소리 바꾸기 — Voice Library에서 (많이 추가한 순, 그 역할의 성별 · 나이, 검색어)."""
+    from ..video.elevenlabs import POPULAR_ROLES, ElevenLabsClient, ElevenLabsError, shared_row, shared_tags
+
+    role = request.args.get("role", "narrator")
+    if role not in voicectl.ROLES:
+        abort(400)
+    gender, age = next(((g, a) for r, g, a in POPULAR_ROLES if r == role), ("", ""))
+    lang = request.args.get("lang", "ko" if role == "narrator" else "en")
+    q = request.args.get("q", "").strip()[:40]
+    try:
+        rows = [shared_row(v) for v in ElevenLabsClient(retries=1).shared_voices(
+            language=lang, gender="" if q else gender, age="" if q else age, search=q, size=15)]
+        rows = [dict(r, tags=shared_tags(r)) for r in rows]
+    except ElevenLabsError as e:
+        return _voices_page(400, error=str(e), check_plan=False)
+    return _voices_page(results=rows, pick_role=role, q=q, lang=lang, check_plan=False)
+
+
+@bp.post("/voices/set")
+@teacher_required
+def voices_set():
+    check_csrf()
+    f = request.form
+    try:
+        vs = voicectl.set_role(voicectl.settings(_data()), f.get("role", ""), f.get("voice", "").strip(),
+                               f.get("name", "").strip())
+    except ValueError as e:
+        return _voices_page(400, error=str(e))
+    if not f.get("voice", "").strip():
+        abort(400)
+    voicectl.save(_data(), vs)
+    return redirect(url_for("studio.voices_page"))
+
+
+@bp.post("/voices/sample")
+@teacher_required
+def voices_sample():
+    """견본 한 줄 (ElevenLabs — 받은 소리는 캐시, 한 줄 약 30~60자)."""
+    check_csrf()
+    from ..video.elevenlabs import ElevenLabsError
+
+    try:
+        s = voicectl.sample(_data(), voicectl.settings(_data()), request.form.get("role", ""))
+    except (ValueError, ElevenLabsError, RuntimeError) as e:
+        return _voices_page(400, error=str(e), check_plan=False)
+    return _voices_page(sample=s, check_plan=False)
+
+
+# ---------------------------------------------------------------------------
+# 리포트
+# ---------------------------------------------------------------------------
+@bp.get("/s/<sid>/report")
+@teacher_required
+def report_page(sid: str):
+    con = get_db()
+    s = service.student(con, sid) or abort(404)
+    from ..variants import GENERATORS
+
+    rep, sug = reports.student_report(con, sid)
+    refs = library.by_ref(con) if sug else {}
+    labels = {k: g.label for k, g in GENERATORS.items()}
+    types = [t for t in sug.types if t not in builder.WRITE_TYPES] if sug else []   # 온라인 숙제는 선택형만
+    left_out = [labels.get(t, t) for t in sug.types if t in builder.WRITE_TYPES] if sug else []
+    return render_template("web/t_report.html.j2", nav="students", s=s, rep=rep, sug=sug, refs=refs,
+                           labels=labels, types=types, left_out=left_out, today=db.today_kst())
+
+
+@bp.post("/s/<sid>/boost")
+@teacher_required
+def report_boost(sid: str):
+    """제안대로 보강 숙제 만들기 → 초안 (이 학생이 골라진 채로)."""
+    check_csrf()
+    con = get_db()
+    s = service.student(con, sid) or abort(404)
+    rows = [library.passage(con, pid) for pid in request.form.getlist("pids")]
+    rows = [r for r in rows if r is not None]
+    types = [t for t in request.form.getlist("types") if t]
+    if not rows:
+        abort(400, "지문을 골라 주세요")
+    name = f"{s['alias']} 보강 {db.today_kst()}"
+    try:
+        made = builder.build_homework([library.loaded(r) for r in rows], types, _data(), name,
+                                      seed=int(db.today_kst().replace("-", "")) % 10000, date=db.today_kst())
+    except BuildError as e:
+        return render_template("web/t_message.html.j2", nav="students", title="보강 숙제를 만들지 못했어요",
+                               message=str(e), back=url_for("studio.report_page", sid=sid)), 400
+    did = library.save_draft(con, "homework", rows[0]["id"] if len(rows) == 1 else None, made["title"],
+                             made["qset"], None, made["info"])
+    return redirect(url_for("studio.draft_page", did=did, **{"for": sid}))
+
+
+# ---------------------------------------------------------------------------
+# PC 명령용 API (Bearer 선생님 키 — teacher.api의 인증을 그대로)
+# ---------------------------------------------------------------------------
+@api.post("/passages")
+def api_passages():
+    p = request.get_json(silent=True) or {}
+    items = p.get("items") or [p]
+    results = _save_items(get_db(), [(str(i.get("name", "")), str(i.get("text", ""))) for i in items])
+    return jsonify(results=results), (200 if all(r["ok"] for r in results) else 400)
+
+
+@api.put("/voices")
+def api_voices():
+    from pydantic import ValidationError
+
+    from ..video.voices import VoiceSettings
+
+    p = request.get_json(silent=True) or {}
+    try:
+        vs = VoiceSettings.model_validate(p.get("settings") or {})
+    except ValidationError as e:
+        return jsonify(error=f"목소리 설정을 읽지 못함: {str(e)[:300]}"), 400
+    voicectl.save(_data(), vs)
+    return jsonify(ok=True, engine=vs.engine, roles=[r["name"] for r in voicectl.roles(vs) if r["voice"]])
+
+
+def links() -> dict:
+    """대시보드에서 쓰는 주소 (템플릿용)."""
+    return {"passages": url_for("studio.passages_page"), "voices": url_for("studio.voices_page"),
+            "home": public_url("/")}

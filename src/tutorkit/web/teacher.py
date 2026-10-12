@@ -429,6 +429,8 @@ def api_sync():
     after = request.args.get("after", "0")
     after_id = int(after) if after.isdigit() else 0
     events = list(analytics.export(con, after_id))
+    sets = {r["set_id"]: json.loads(r["qset"]) for r in con.execute(
+        "SELECT set_id, qset FROM assignments WHERE set_id != '' GROUP BY set_id")}   # 서버에서 만든 세트도 PC 은행에
     return jsonify(records=service.finished_records(con), events=events, analytics=analytics.snapshot(con),
                    students=[{"id": s["id"], "alias": s["alias"]} for s in service.students(con)],
-                   last=events[-1]["id"] if events else after_id, server_time=db.now())
+                   last=events[-1]["id"] if events else after_id, server_time=db.now(), sets=sets)

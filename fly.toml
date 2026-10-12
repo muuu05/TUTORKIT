@@ -1,6 +1,6 @@
 # Fly.io 설정 — docs/WEB.md 4절. `fly launch --copy-config --no-deploy --name 앱이름`이 app 이름을 바꾼다.
 # 기계 한 대 + 디스크 한 개 (SQLite 파일 두 개가 이 디스크에) — 첫 배포는 꼭 `fly deploy --ha=false`
-app = "tutorkit-web"
+app = "tutorkit-bm"             # 선생님 앱 (다른 이름이면 여기를 고치거나 fly 명령에 -a 이름)
 primary_region = "nrt"          # 도쿄 (서울 지역은 없음 — 한국에서 가장 가까움)
 swap_size_mb = 256              # 잠깐 메모리가 몰려도 꺼지지 않게
 
@@ -24,4 +24,4 @@ swap_size_mb = 256              # 잠깐 메모리가 몰려도 꺼지지 않게
 
 [[vm]]
   size = "shared-cpu-1x"
-  memory = "256mb"
+  memory = "512mb"              # 폰에서 만들기(목소리 다듬기 · mp3)에 여유 — 도쿄 30일 약 4.8달러 (256MB는 약 2.9달러)

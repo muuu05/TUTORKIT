@@ -5,8 +5,10 @@
   <a class="brand" href="{{ url_for('teacher.dashboard') }}"><b>tutorkit</b> 선생님</a>
   <nav>
     <a href="{{ url_for('teacher.dashboard') }}" class="{{ 'on' if nav == 'dash' }}">과제</a>
+    <a href="{{ url_for('studio.passages_page') }}" class="{{ 'on' if nav == 'passages' }}">만들기</a>
     <a href="{{ url_for('teacher.students_page') }}" class="{{ 'on' if nav == 'students' }}">학생</a>
-    <a href="{{ url_for('teacher.analytics_page') }}" class="{{ 'on' if nav == 'analytics' }}">학습 분석 DB</a>
+    <a href="{{ url_for('studio.voices_page') }}" class="{{ 'on' if nav == 'voices' }}">목소리</a>
+    <a href="{{ url_for('teacher.analytics_page') }}" class="{{ 'on' if nav == 'analytics' }}">분석 DB</a>
     <form method="post" action="{{ url_for('teacher.logout') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button type="submit">나가기</button></form>
   </nav>
 </div>

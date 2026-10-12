@@ -167,6 +167,8 @@ tutorkit record 민지 "2026-10-06_02_first_speech_s1 ①①①"                
   받은 소리는 캐시해 같은 글을 다시 사지 않음 · 실패하면 Supertonic으로 계속 · 무료 요금제 소리는 표시하고 올리지 않음
   (유료로 바꾸면 그 소리만 다시 받음 — docs/VIDEO.md '무료 요금제로 시작해서')
   · `tutorkit voice popular --apply`로 역할마다 Voice Library에서 가장 많이 추가된 목소리를 한 번에
+- **폰에서 다 관리** — 대시보드 [만들기]에서 지문 JSON 올리기 → 서버가 수업 페이지(목소리) · 변형 숙제를 만들고 →
+  미리보기 → 배정, [목소리] · 학생 [리포트] → 보강 숙제 (docs/WEB.md 2절의 2). 처음 한 번 `tutorkit web secret` → `fly deploy`
 - 내레이션은 데이터(해석·근거·요지)에 있는 말만 씁니다. 대본 JSON을 확인·수정한 뒤 `video render`로 만듭니다 (★).
   다른 음성 방식은 `Voice` 부품 하나만 추가하면 됩니다.
 

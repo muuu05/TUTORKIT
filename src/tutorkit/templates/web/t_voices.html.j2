@@ -1,0 +1,88 @@
+{% extends "web/t_base.html.j2" %}
+{% block title %}목소리{% endblock %}
+{% block content %}
+<h1>목소리</h1>
+<p class="muted small">서버에서 수업 페이지를 만들 때 쓰는 목소리예요. 해설은 한국어 목소리, 인물은 지문 속 영어 대사를 읽어요.</p>
+{% if error %}<p class="alert small" role="alert" style="white-space:pre-wrap">{{ error }}</p>{% endif %}
+
+<div class="card">
+  <dl class="kv">
+    <dt>ElevenLabs 키</dt><dd>{% if key %}서버 비밀값에 있음 ✓{% else %}<span style="color:var(--warn)">없음</span> — PC에서 <span class="mono">tutorkit web secret</span> → <span class="mono">fly deploy --ha=false</span>{% endif %}</dd>
+    {% if acct %}{% set cls, sub, err = acct %}
+    <dt>요금제</dt><dd>{% if cls == 'unknown' %}확인하지 못함 <span class="muted">({{ err[:80] }})</span>
+      {% else %}{{ sub.tier }}{% if cls == 'free' %} — <span style="color:var(--warn)">무료: 수업용으로 쓸 수 없어요</span>{% else %} — 상업적 이용 가능{% endif %}
+      {% if sub.character_count is not none and sub.character_limit %} · 이번 기간 {{ '{:,}'.format(sub.character_count) }} / {{ '{:,}'.format(sub.character_limit) }}{% endif %}{% endif %}</dd>
+    {% endif %}
+  </dl>
+  <form method="post" action="{{ url_for('studio.voices_engine') }}" class="form-grid" style="margin-top:12px">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>엔진<select name="engine">{% for k, v in engines.items() %}<option value="{{ k }}" {{ 'selected' if vs.engine == k }}>{{ v }}</option>{% endfor %}</select></label>
+    <label>모델 (ElevenLabs)<select name="model">
+      <option value="eleven_v4" {{ 'selected' if vs.elevenlabs.model == 'eleven_v4' }}>eleven_v4 (가장 좋음)</option>
+      <option value="eleven_v4_turbo" {{ 'selected' if vs.elevenlabs.model == 'eleven_v4_turbo' }}>eleven_v4_turbo (반값)</option></select></label>
+    <div class="row"><button class="btn small" type="submit">저장</button></div>
+  </form>
+</div>
+
+<h2>역할별 목소리</h2>
+<div class="card">
+  {% for r in roles %}
+  <div class="voice-row" id="r-{{ r.role }}">
+    <span class="who">{{ r.label }}</span>
+    <span class="what">{% if r.voice %}{{ r.name }}{% if r.speed != 1.0 %} <span class="muted">×{{ r.speed }}</span>{% endif %}{% else %}<span class="muted">아직 안 정함{{ ' — 해설 목소리로 읽음' if r.role != 'narrator' }}</span>{% endif %}</span>
+    {% if key %}<span class="acts">
+      {% if r.voice %}<form method="post" action="{{ url_for('studio.voices_sample') }}#r-{{ r.role }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="role" value="{{ r.role }}">
+        <button class="btn small" type="submit">견본</button></form>{% endif %}
+      <a class="btn small ghost" href="{{ url_for('studio.voices_pick', role=r.role) }}#pick">바꾸기</a></span>{% endif %}
+  </div>
+  {% if sample and sample.role == r.role %}
+  <div class="note" style="margin:4px 0 8px"><div class="small">“{{ sample.text }}” — {{ sample.name }}</div>
+    <audio controls autoplay src="{{ sample.src }}"></audio><div class="muted small">{{ sample.cost }}</div></div>
+  {% endif %}
+  {% endfor %}
+  {% if key %}<div class="row" style="margin-top:12px"><a class="btn" href="{{ url_for('studio.voices_popular') }}#plan">가장 많이 고른 목소리로 정하기</a></div>{% endif %}
+</div>
+
+{% if plan %}
+<h2 id="plan">가장 많은 사람이 추가한 목소리 <span class="muted small">Voice Library · 할증 목소리 제외</span></h2>
+<form method="post" action="{{ url_for('studio.voices_popular_apply') }}" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  {% for row in plan %}
+  <div class="voice-row">
+    <span class="who">{{ role_ko[row.role] }}</span>
+    <span class="what">{% if row.pick %}<b>{{ row.pick.name }}</b> <span class="muted">· 추가 {{ '{:,}'.format(row.pick.users) }}명</span>
+      <input type="hidden" name="{{ row.role }}_id" value="{{ row.pick.id }}"><input type="hidden" name="{{ row.role }}_name" value="{{ row.pick.name }}">
+      {% else %}<span class="muted">맞는 목소리 없음 — 지금 그대로</span>{% endif %}</span>
+    {% if row.pick and row.pick.preview_url %}<audio controls preload="none" src="{{ row.pick.preview_url }}"></audio>{% endif %}
+  </div>
+  {% endfor %}
+  <div class="row" style="margin-top:12px"><button class="btn primary" type="submit">이대로 적용</button>
+    <a class="btn ghost" href="{{ url_for('studio.voices_page') }}">그만두기</a></div>
+</form>
+{% endif %}
+
+{% if results is defined and results is not none %}
+<h2 id="pick">{{ role_ko[pick_role] }} 목소리 고르기</h2>
+<form method="get" action="{{ url_for('studio.voices_pick') }}#pick" class="card form-grid">
+  <input type="hidden" name="role" value="{{ pick_role }}">
+  <div class="row">
+    <label class="grow">찾기 (이름 · 설명)<input type="search" name="q" value="{{ q }}" placeholder="예: calm, narrator"></label>
+    <label style="width:110px">언어<select name="lang"><option value="ko" {{ 'selected' if lang == 'ko' }}>한국어</option><option value="en" {{ 'selected' if lang == 'en' }}>영어</option><option value="" {{ 'selected' if not lang }}>전부</option></select></label>
+  </div>
+  <div class="row"><button class="btn small" type="submit">찾기</button><span class="muted small">많이 추가한 순</span></div>
+</form>
+<div class="card" style="margin-top:12px">
+  {% for v in results %}
+  <div class="voice-row">
+    <span class="what"><b>{{ v.name }}</b> <span class="muted small">· {{ (v.tags + ['추가 ' ~ '{:,}'.format(v.users) ~ '명'])|join(' · ') }}</span></span>
+    <form method="post" action="{{ url_for('studio.voices_set') }}" class="acts">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="role" value="{{ pick_role }}">
+      <input type="hidden" name="voice" value="{{ v.id }}"><input type="hidden" name="name" value="{{ v.name }}">
+      <button class="btn small" type="submit">이 목소리로</button></form>
+    {% if v.preview_url %}<audio controls preload="none" src="{{ v.preview_url }}"></audio>{% endif %}
+  </div>
+  {% else %}<p class="muted small" style="margin:0">맞는 목소리가 없어요 — 검색어나 언어를 바꿔 보세요.</p>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

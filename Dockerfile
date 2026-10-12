@@ -1,11 +1,13 @@
 # tutorkit 웹 서비스 컨테이너 (Fly.io 등) — docs/WEB.md
-# 서버에는 웹에 필요한 것만 설치한다 (PDF·영상 부품 없이). cryptography는 알림(웹 푸시) 암호화용.
+# 서버에는 웹 + 폰에서 만들기(수업 페이지 · 변형 숙제)에 필요한 것만 설치한다 (PDF · 브라우저 없이).
+# cryptography는 알림(웹 푸시) 암호화, numpy · imageio-ffmpeg는 목소리(ElevenLabs) 다듬기 · mp3, tinycss2는 규칙 모듈용.
 FROM python:3.12-slim
 WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY src ./src
 RUN pip install --no-cache-dir --no-deps . \
- && pip install --no-cache-dir "flask>=3.0" "pydantic>=2" "jinja2>=3.1" "cryptography>=41" "gunicorn>=22"
+ && pip install --no-cache-dir "flask>=3.0" "pydantic>=2" "jinja2>=3.1" "cryptography>=41" "gunicorn>=22" \
+      "numpy>=1.24" "imageio-ffmpeg>=0.4.9" "tinycss2>=1.2"
 ENV TUTORKIT_WEB_DATA=/data TUTORKIT_WEB_PROXIES=1 PYTHONUNBUFFERED=1
 EXPOSE 8080
 # 시작할 때 저장소만 준비하고(키는 만들지 않음 · 이전 판 옮기기), 서버를 띄운다. 일꾼은 하나(-w 1) —

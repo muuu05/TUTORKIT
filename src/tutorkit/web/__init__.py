@@ -8,6 +8,7 @@
     /            학생: 코드 입력 → 내 과제 목록 (홈 화면에 추가하면 앱처럼 · 알림 켜기)
     /a/<과제>     학생: 수업 페이지 · 숙제 (코드를 넣은 기기에서만)
     /t           선생님: 과제별로 누가 했는지 · 점수 · 다시 본 횟수 · 문항별 정답률, 학생 관리, 학습 분석 DB
+    /t/passages  선생님(폰): 지문 올리기 → 수업 페이지(목소리) · 변형 숙제 만들기 → 미리보기 → 배정 (studio.py)
     /api/t/…     명령줄용 (tutorkit web assign · status · sync) — 선생님 키로
 
 저장소 폴더 (TUTORKIT_WEB_DATA)
@@ -70,6 +71,11 @@ def prepare(data: str | Path | None = None) -> Path:
         if moved:
             log.info("행동 기록 %d개를 학습 분석 DB로 옮김", moved)
         analytics.backfill(con)
+        from . import jobs
+
+        stopped = jobs.stop_stale(con)                     # 서버가 다시 켜지기 전에 하던 만들기
+        if stopped:
+            log.info("멈춘 만들기 작업 %d개", stopped)
     finally:
         con.close()
     wp = _push_module()
@@ -118,7 +124,7 @@ def create_app(data: str | Path | None = None, dev: bool = False, testing: bool 
 
     from ..render import TEMPLATES, rich
     from ..render.variants import stem
-    from . import pwa, student, teacher
+    from . import pwa, student, studio, teacher
 
     d = data_dir(data)
     if not store_exists(d):
@@ -182,6 +188,7 @@ def create_app(data: str | Path | None = None, dev: bool = False, testing: bool 
     app.register_blueprint(pwa.bp)
     app.register_blueprint(student.bp)
     app.register_blueprint(teacher.bp)
+    app.register_blueprint(studio.bp)
     app.register_blueprint(teacher.api)
     if app.config["PUSH_READY"] and not testing and os.environ.get("TUTORKIT_WEB_REMINDERS", "1") != "0":
         from . import notify

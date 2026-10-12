@@ -1,0 +1,56 @@
+{% extends "web/t_base.html.j2" %}
+{% block title %}{{ d.title }}{% endblock %}
+{% block content %}
+<span class="badge">{{ '수업 페이지' if d.kind == 'lesson' else '숙제' }} · 배정 전 초안</span>
+<h1>{{ d.title }}</h1>
+<p class="muted small">{{ d.created_at|kst }}{% if d.set_id %} · 세트 {{ d.set_id }}{% endif %}{% if row %} · <a href="{{ url_for('studio.passage_page', pid=row.id) }}">지문</a>{% endif %}</p>
+
+{% if d.assignment_id %}
+<p class="note">이미 배정했어요 — <a href="{{ url_for('teacher.assignment', aid=d.assignment_id) }}">과제 보기</a></p>
+{% endif %}
+
+<div class="card">
+  <dl class="kv">
+    <dt>문항</dt><dd>{{ qset.questions|length }}개</dd>
+    {% if d.kind == 'lesson' %}
+    <dt>길이</dt><dd>{{ (info.seconds // 60)|int }}분 {{ '%02d'|format((info.seconds % 60)|int) }}초 · 장면 {{ info.scenes }}개 · {{ info.kb }} KB</dd>
+    <dt>목소리</dt><dd>{% if info.voice == 'elevenlabs' %}ElevenLabs — {{ info.cast }}{% elif info.voiced %}{{ info.voice }}{% else %}자막 + 효과음{% endif %}</dd>
+    {% if info.cost %}<dt>이번 비용</dt><dd>{{ info.cost }}{% if info.renewed %} · 무료 때 소리 {{ info.renewed }}개 다시 받음{% endif %}</dd>{% endif %}
+    {% else %}
+    {% if info.dropped %}<dt>뺀 문항</dt><dd>서술형 {{ info.dropped }}개 (온라인 숙제는 선택형만)</dd>{% endif %}
+    {% endif %}
+  </dl>
+  {% for n in info.notes or [] %}<p class="alert small" style="margin:10px 0 0">{{ n }}</p>{% endfor %}
+  {% if free %}<p class="alert small" style="margin:10px 0 0">ElevenLabs <b>무료 요금제</b>로 만든 목소리예요 — 과외 수업(상업적 이용)에는 쓸 수 없어요. 유료 요금제에서 다시 만들어 주세요.</p>{% endif %}
+  {% if info.skipped %}<details style="margin-top:10px"><summary class="small muted">못 만든 유형 {{ info.skipped|length }}개</summary>
+    <ul class="probs">{% for s in info.skipped %}<li><b>[{{ s.vtype }}]</b> {{ s.reason }}{% if s.hint %}<div class="hint">→ {{ s.hint }}</div>{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+  {% if info.warnings %}<details style="margin-top:10px"><summary class="small muted">검사 경고 {{ info.warnings|length }}개</summary>
+    <ul class="probs">{% for x in info.warnings %}<li class="{{ x.severity }}"><b>[{{ x.rule }}]</b> {{ x.message }}</li>{% endfor %}</ul></details>{% endif %}
+  <div class="row" style="margin-top:12px">
+    <a class="btn" href="{{ url_for('studio.draft_preview', did=d.id) }}" target="_blank" rel="noopener">미리보기 ★ (기록 안 됨)</a>
+  </div>
+</div>
+
+{% if not d.assignment_id %}
+<h2>학생에게 배정</h2>
+{% if error %}<p class="alert small" role="alert">{{ error }}</p>{% endif %}
+<form method="post" action="{{ url_for('studio.draft_assign', did=d.id) }}" class="card form-grid">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label>과제 이름<input type="text" name="title" maxlength="80" value="{{ d.title }}"></label>
+  <div><div class="small" style="font-weight:700;margin-bottom:6px">받을 학생</div>
+    {% if students %}<div class="checks">{% for s in students %}
+      <label><input type="checkbox" name="sids" value="{{ s.id }}" {{ 'checked' if s.id in pick }}> {{ s.alias }}</label>{% endfor %}</div>
+    {% else %}<p class="note" style="margin:0">학생이 없어요 — <a href="{{ url_for('teacher.students_page') }}">학생</a>에서 먼저 추가하세요.</p>{% endif %}</div>
+  <label>마감 (선택)<input type="date" name="due"></label>
+  {% if d.kind == 'homework' %}
+  <div class="checks"><label><input type="checkbox" name="show_answers" value="1" checked> 제출하면 정답 · 해설 보여 주기</label></div>
+  {% endif %}
+  <div class="checks"><label><input type="checkbox" name="notify" value="1" checked> 받는 학생에게 새 과제 알림</label>
+    {% if free %}<label><input type="checkbox" name="free_ok" value="1"> 무료 요금제 소리 — 내 기기 시험으로만 올리기</label>{% endif %}</div>
+  <div class="row"><button class="btn primary" type="submit">배정하기</button></div>
+</form>
+<form method="post" action="{{ url_for('studio.draft_delete', did=d.id) }}" style="margin-top:14px" data-confirm="이 초안을 지울까요?">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn small ghost" type="submit">초안 지우기</button></form>
+{% endif %}
+{% endblock %}
+{% block after %}<script src="{{ url_for('static', filename='teacher.js') }}"></script>{% endblock %}

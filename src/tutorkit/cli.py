@@ -976,15 +976,15 @@ def voice_list(lang: str = typer.Option("", "--lang", help="ElevenLabs: 확인�
     _echo("  고르기: tutorkit voice set narrator \"이름\" · tutorkit voice set girl \"이름1,이름2\"")
 
 
-GENDER_KO = {"male": "남성", "female": "여성", "neutral": "중성"}
-AGE_KO = {"young": "젊음", "middle_aged": "중년", "old": "노년"}
 LIB_SORTS = {"users": "cloned_by_count", "chars": "usage_character_count_1y", "trending": "trending",
              "new": "created_date"}
 
 
 def _lib_line(r: dict) -> str:
     """'Jiyoung · 여성 · 중년 · ko,en · 추가 12,345명 · 1년 3.2M자  [id]'."""
-    tags = [x for x in (GENDER_KO.get(r["gender"], r["gender"]), AGE_KO.get(r["age"], r["age"]), r["accent"]) if x]
+    from .video.elevenlabs import shared_tags
+
+    tags = shared_tags(r)
     langs = ",".join(r["languages"][:5])
     used = f" · 1년 {r['chars_1y'] / 1e6:.1f}M자" if r["chars_1y"] >= 100_000 else ""
     head = f"{r['name']} · {' · '.join(tags)}{' · ' + langs if langs else ''}"
@@ -1628,6 +1628,110 @@ def web_assign(file: Path = typer.Argument(..., help="지문.json (수업 페이
                   "학생이 '내 과제' 화면에서 [알림 켜기]를 누르면 다음부터 알림이 가요")
 
 
+@web_app.command("push")
+def web_push(data: list[str] = typer.Argument(None, help="서버에 올릴 지문 파일 · 폴더 · glob (폰 [만들기]에 나타남)"),
+             voices: bool = typer.Option(False, "--voices", help="data/voices.json(목소리 설정)도 서버로"),
+             data_dir: Path = DATA_OPT, server: str = W_SERVER):
+    """PC의 지문 · 목소리 설정을 서버로 — 그다음부터 폰에서 수업 페이지 · 변형 숙제를 만든다."""
+    from .io import expand
+
+    if not data and not voices:
+        _echo("✗ 올릴 지문(파일 · 폴더)이나 --voices를 주세요")
+        raise typer.Exit(2)
+    paths = expand(list(data or []))
+    if data and not paths:
+        _echo("✗ 지문 파일을 찾지 못했습니다")
+        raise typer.Exit(2)
+    bad = 0
+    for i in range(0, len(paths), 20):                       # 20개씩 (요청 하나가 너무 커지지 않게)
+        items = [{"name": f.stem, "text": f.read_text(encoding="utf-8")} for f in paths[i:i + 20]]
+        r = _web_call_soft("POST", "/api/t/passages", server, {"items": items})
+        for x in r.get("results", []):
+            if x["ok"]:
+                note = " · ".join(t for t in (f"오류 {x['errors']}" if x["errors"] else "",
+                                              f"경고 {x['warnings']}" if x["warnings"] else "") if t) or "검사 통과"
+                _echo(f"  {'새로' if x['created'] else '바꿈'} {x['title']}  ({note})")
+            else:
+                bad += 1
+                _echo(f"  ✗ {x['name']}: {x['error'].splitlines()[0][:160]}")
+    if paths:
+        _echo(f"지문 {len(paths) - bad}개 올림" + (f" · 실패 {bad}개" if bad else "") + " — 폰의 [만들기]에서 보여요")
+    if voices:
+        from .video.voices import settings_path
+
+        vs = _voice_settings(data_dir)
+        if not settings_path(data_dir).exists():
+            _echo(f"  (목소리 설정 파일이 없어 기본값을 올려요: {settings_path(data_dir)})")
+        r = _web_call("PUT", "/api/t/voices", server, {"settings": vs.model_dump(mode="json", by_alias=True,
+                                                                                  exclude_none=True)})
+        _echo(f"목소리 설정 올림 — 엔진 {r['engine']}" + (f" · {', '.join(r['roles'])}" if r.get("roles") else ""))
+    raise typer.Exit(1 if bad else 0)
+
+
+@web_app.command("secret")
+def web_secret(app_name: str = typer.Option("", "--app", help="Fly.io 앱 이름 (기본: fly.toml의 app)"),
+               deploy: bool = typer.Option(False, "--deploy", help="바로 서버에 반영 (기본: 다음 fly deploy 때)")):
+    """ElevenLabs 키를 서버 비밀값으로 — PC에 저장한 키(tutorkit voice key)를 화면에 내지 않고 Fly.io에 넣는다."""
+    import re
+    import shutil
+    import subprocess
+
+    from .video.elevenlabs import KEY_ENV, api_key
+
+    key = api_key()
+    if not key:
+        _echo(f"✗ PC에 ElevenLabs 키가 없어요 — 먼저 tutorkit voice key ({KEY_ENV})")
+        raise typer.Exit(2)
+    if not app_name:
+        toml = Path("fly.toml")
+        m = re.search(r'(?m)^app\s*=\s*"([^"]+)"', toml.read_text(encoding="utf-8")) if toml.exists() else None
+        if not m:
+            _echo("✗ fly.toml에서 앱 이름을 찾지 못했어요 — tutorkit 폴더에서 실행하거나 --app 앱이름")
+            raise typer.Exit(2)
+        app_name = m.group(1)
+    fly = shutil.which("fly") or shutil.which("flyctl")
+    if not fly:
+        _echo("✗ fly 명령을 찾지 못했어요 — Fly.io 도구(flyctl)를 설치하고 fly auth login")
+        raise typer.Exit(2)
+    cmd = [fly, "secrets", "import", "-a", app_name] + ([] if deploy else ["--stage"])
+    res = subprocess.run(cmd, input=f"{KEY_ENV}={key}\n", text=True, capture_output=True)   # 키는 표준 입력으로만
+    out = (res.stdout + res.stderr).replace(key, "***")
+    if res.returncode != 0:
+        _echo(f"✗ fly secrets import 실패 (앱 {app_name}): {out.strip()[:300]}")
+        raise typer.Exit(1)
+    _echo(f"서버 비밀값에 {KEY_ENV}를 넣었어요 (앱 {app_name}, 값은 보이지 않음)")
+    _echo("  다음: fly deploy --ha=false" if not deploy else "  서버에 반영하는 중이에요 (fly가 다시 켬)")
+
+
+def _web_call_soft(method: str, path: str, server: str = "", body: dict | None = None) -> dict:
+    """서버가 400으로 '일부 실패' 결과를 돌려줄 때도 그 결과를 읽는다 (지문 여러 개 올리기)."""
+    import os
+    import urllib.error
+    import urllib.request
+
+    base = (server or os.environ.get("TUTORKIT_SERVER", "")).rstrip("/")
+    if not base or not os.environ.get("TUTORKIT_TEACHER_KEY", ""):
+        return _web_call(method, path, server, body)          # 주소 · 키가 없으면 그쪽 안내
+    data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(base + path, data=data, method=method,
+                                 headers={"Authorization": f"Bearer {os.environ['TUTORKIT_TEACHER_KEY']}",
+                                          "Content-Type": "application/json",
+                                          "User-Agent": f"tutorkit/{__version__}"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if e.code == 400:
+            try:
+                return json.loads(e.read().decode("utf-8"))
+            except ValueError:
+                pass
+        return _web_call(method, path, server, body)          # 같은 요청으로 다시 — 그쪽이 오류를 알린다
+    except (urllib.error.URLError, TimeoutError) as e:
+        _echo(f"✗ 서버에 연결하지 못했습니다 ({base}): {getattr(e, 'reason', e)}")
+        raise typer.Exit(1) from e
+
+
 @web_app.command("status")
 def web_status(all_: bool = typer.Option(False, "--all", help="닫은 과제까지"), server: str = W_SERVER):
     """과제마다 누가 했는지 · 안 했는지."""
@@ -1677,6 +1781,13 @@ def web_sync(data_dir: Path = DATA_OPT, server: str = W_SERVER):
     r = _web_call("GET", f"/api/t/sync?after={int(state.get('last', 0))}", server)
     synced = set(state.get("attempts", []))
     new_records, skipped = 0, []
+    for set_id, q in (r.get("sets") or {}).items():          # 기록을 읽기 전에 서버 세트부터 (폰에서 만든 세트)
+        path = B.sets_dir(data_dir) / f"{set_id}.json"
+        if set_id and not path.exists():
+            from .variants.model import QuestionSet
+
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(QuestionSet.model_validate(q).model_dump_json(by_alias=True, indent=1), encoding="utf-8")
     for rec in r["records"]:
         if rec["attempt"] in synced:
             continue
@@ -1702,6 +1813,7 @@ def web_sync(data_dir: Path = DATA_OPT, server: str = W_SERVER):
                 f.write(json.dumps(e, ensure_ascii=False) + "\n")
     if r.get("analytics"):
         (an / "contents.json").write_text(json.dumps(r["analytics"], ensure_ascii=False, indent=1), encoding="utf-8")
+
     # 학생 ID ↔ 별칭 표는 학습 분석 사본(data/analytics)과 떨어진 data/web에만
     (web / "students.json").write_text(json.dumps({s["id"]: s["alias"] for s in r["students"]}, ensure_ascii=False,
                                                   indent=1), encoding="utf-8")
