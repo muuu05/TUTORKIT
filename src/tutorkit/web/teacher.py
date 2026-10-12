@@ -7,6 +7,8 @@ API는 'Authorization: Bearer 선생님키' — 키는 PC의 환경 변수 TUTOR
 from __future__ import annotations
 
 import csv
+import hashlib
+import hmac
 import io
 import json
 import secrets
@@ -45,8 +47,18 @@ def _key_ok(key: str) -> bool:
     return check_key(key, db.get_meta(get_db(), "teacher_key"))
 
 
+def _key_mark() -> str:
+    """지금 선생님 키(저장된 해시)의 표식 — 로그인할 때 세션에 넣어 두고, 키를 새로 만들면 표식이 바뀌어
+    그 전에 들어온 기기(잃어버린 폰 등)는 모두 다시 로그인해야 한다. 해시의 해시라 키를 알아낼 수 없다."""
+    stored = db.get_meta(get_db(), "teacher_key") or ""
+    return hashlib.sha256(stored.encode("utf-8")).hexdigest()[:20] if stored else ""
+
+
 def is_teacher() -> bool:
-    return bool(session.get("teacher")) and session.get("teacher_until", 0) > time.time()
+    if not session.get("teacher") or session.get("teacher_until", 0) <= time.time():
+        return False
+    mark = _key_mark()
+    return bool(mark) and hmac.compare_digest(str(session.get("kmark", "")), mark)
 
 
 def teacher_required(f):
@@ -98,6 +110,7 @@ def login():
     session.permanent = True
     session["teacher"] = True
     session["teacher_until"] = time.time() + TEACHER_DAYS * 86400
+    session["kmark"] = _key_mark()                       # 키를 새로 만들면 이 로그인은 끝난다
     return redirect(nxt if nxt.startswith("/t") else url_for("teacher.dashboard"))
 
 
@@ -105,8 +118,8 @@ def login():
 @teacher_required
 def logout():
     check_csrf()
-    session.pop("teacher", None)
-    session.pop("teacher_until", None)
+    for k in ("teacher", "teacher_until", "kmark"):
+        session.pop(k, None)
     return redirect(url_for("teacher.login"))
 
 

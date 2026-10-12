@@ -1423,6 +1423,44 @@ web_app = typer.Typer(no_args_is_help=True, rich_markup_mode=None,
 app.add_typer(web_app, name="web")
 W_DATA = typer.Option(None, "--data", help="서버 저장소 폴더 (기본: 환경 변수 TUTORKIT_WEB_DATA 또는 ./webdata)")
 W_SERVER = typer.Option("", "--server", help="서버 주소 (기본: 환경 변수 TUTORKIT_SERVER)")
+TEACHER_KEY_ENV, SERVER_ENV = "TUTORKIT_TEACHER_KEY", "TUTORKIT_SERVER"
+
+
+def _web_target(server: str = "") -> tuple[str, str]:
+    """(서버 주소, 선생님 키) — --server > 저장한 사용자 환경 변수(Windows) > 이 창의 환경 변수."""
+    from . import userenv
+
+    return (server or userenv.get(SERVER_ENV)).strip().rstrip("/"), userenv.get(TEACHER_KEY_ENV)
+
+
+def _fly_app_url() -> str:
+    """저장소 폴더의 fly.toml에서 앱 이름 → https://앱이름.fly.dev (없으면 '')."""
+    import re
+
+    toml = Path("fly.toml")
+    m = re.search(r'(?m)^app\s*=\s*"([^"]+)"', toml.read_text(encoding="utf-8")) if toml.exists() else None
+    return f"https://{m.group(1)}.fly.dev" if m else ""
+
+
+def _teacher_key_works(base: str, key: str) -> tuple[bool, str]:
+    """서버에 이 선생님 키로 학생 목록을 물어 확인 — (맞음?, 안내 한 줄). 키는 머리말로만 보낸다."""
+    import urllib.error
+    import urllib.request
+
+    req = urllib.request.Request(base + "/api/t/students", method="GET",
+                                 headers={"Authorization": f"Bearer {key}", "User-Agent": f"tutorkit/{__version__}"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            n = len(json.loads(r.read().decode("utf-8")).get("students", []))
+        return True, f"서버가 이 키를 받았어요 (학생 {n}명)"
+    except urllib.error.HTTPError as e:
+        if e.code == 401:
+            return False, "서버가 이 키를 받지 않아요 — 틀렸거나 예전 키 (새로 만들었다면 그 새 키를)"
+        if e.code == 429:
+            return False, "여러 번 틀려서 잠시 막혔어요 — 10분 뒤에 다시"
+        return False, f"서버 오류 {e.code}"
+    except (urllib.error.URLError, TimeoutError, ValueError) as e:
+        return False, f"서버에 닿지 않아요 ({base}): {getattr(e, 'reason', e)}"
 
 
 def _print_key(key: str, data) -> None:
@@ -1430,7 +1468,7 @@ def _print_key(key: str, data) -> None:
     _echo("")
     _echo(f"    {key}")
     _echo("")
-    _echo("  · 대시보드(/t) 로그인과, PC의 환경 변수 TUTORKIT_TEACHER_KEY에 씁니다.")
+    _echo("  · 대시보드(/t) 로그인과 PC에 씁니다 — PC에는 tutorkit web connect(입력 칸에 붙여 넣기).")
     _echo("  · 채팅·저장소·대본에 붙이지 마세요. 잃어버리면 서버 콘솔에서 새로 만듭니다 (docs/WEB.md 4절).")
 
 
@@ -1458,6 +1496,66 @@ def web_key(data: Path = W_DATA):
     _print_key(init_data(data, rotate_key=True), data)
 
 
+@web_app.command("connect")
+def web_connect(server: str = typer.Option("", "--server",
+                                           help="서버 주소 (기본: 저장한 주소 → fly.toml의 앱 https://앱이름.fly.dev)"),
+                remove: bool = typer.Option(False, "--remove", help="이 PC에 저장한 선생님 키 지우기"),
+                check: bool = typer.Option(True, "--check/--no-check", help="저장 전에 서버에 키가 맞는지 확인")):
+    """이 PC를 서버에 연결 — 선생님 키를 입력 칸으로 받아(화면엔 *) 서버에 맞는지 확인한 뒤 사용자 환경 변수
+    TUTORKIT_TEACHER_KEY(+ 주소 TUTORKIT_SERVER)에 저장한다. 키를 명령어 · 채팅 · 저장소에 적지 않아도 된다.
+    키를 새로 만든 뒤(fly ssh console -C "python -m tutorkit.web key --data /data")에도 다시 실행."""
+    from . import userenv
+
+    if remove:
+        try:
+            userenv.save(TEACHER_KEY_ENV, None)
+        except (RuntimeError, OSError) as e:
+            _echo(f"✗ {e}")
+            raise typer.Exit(2) from e
+        _echo(f"지웠어요 — 사용자 환경 변수 {TEACHER_KEY_ENV}")
+        return
+    base = (server or userenv.get(SERVER_ENV) or _fly_app_url()).strip().rstrip("/")
+    if not base:
+        _echo("✗ 서버 주소를 모르겠어요 — tutorkit 폴더에서 실행하거나 --server https://앱이름.fly.dev")
+        raise typer.Exit(2)
+    if not base.startswith(("https://", "http://127.0.0.1", "http://localhost")):
+        _echo(f"✗ 서버 주소는 https://로 시작해야 해요: {base}")
+        raise typer.Exit(2)
+    _echo(f"서버: {base}")
+    _echo("선생님 키를 붙여 넣으세요. 잊었다면 먼저 새로 만들기: "
+          'fly ssh console -C "python -m tutorkit.web key --data /data"')
+    try:
+        key = userenv.read_secret("선생님 키 붙여 넣기 (Ctrl+V 또는 마우스 오른쪽 클릭 · 화면엔 * 로 보임) → Enter: ")
+    except (KeyboardInterrupt, EOFError):
+        _echo("그만뒀어요 — 저장하지 않았어요")
+        raise typer.Exit(1) from None
+    if not key:
+        _echo("✗ 아무것도 붙여 넣지 않았어요 — 저장하지 않았어요")
+        raise typer.Exit(2)
+    if any(c.isspace() for c in key) or len(key) < 16:
+        _echo("✗ 선생님 키 모양이 아니에요 (복사가 덜 된 것 같아요) — 저장하지 않았어요")
+        raise typer.Exit(2)
+    if check:
+        ok, line = _teacher_key_works(base, key)
+        if not ok:
+            _echo(f"✗ {line} — 저장하지 않았어요")
+            fly_url = _fly_app_url()
+            if fly_url and fly_url != base:
+                _echo(f"  fly.toml의 앱 주소로 하려면: tutorkit web connect --server {fly_url}")
+            raise typer.Exit(2)
+        _echo(f"  {line}")
+    try:
+        if userenv.get(SERVER_ENV).rstrip("/") != base:
+            userenv.save(SERVER_ENV, base)
+        userenv.save(TEACHER_KEY_ENV, key)
+    except (RuntimeError, OSError) as e:
+        _echo(f"✗ 저장하지 못했어요: {e}")
+        raise typer.Exit(2) from e
+    _echo(f"저장했어요 → 사용자 환경 변수 {TEACHER_KEY_ENV} · {SERVER_ENV} (키는 화면에 보이지 않아요)")
+    _echo("  이 창에서도 바로 쓰여요: tutorkit web push --voices · web status · web sync")
+    _echo("  휴대폰 대시보드(/t) 로그인도 같은 키 — 비밀번호 관리자에 저장해 두세요")
+
+
 @web_app.command("serve")
 def web_serve(data: Path = W_DATA,
               host: str = typer.Option("127.0.0.1", help="0.0.0.0이면 같은 와이파이의 휴대폰에서도"),
@@ -1475,19 +1573,17 @@ def web_serve(data: Path = W_DATA,
 
 
 def _web_call(method: str, path: str, server: str = "", body: dict | None = None) -> dict:
-    """서버 API 부르기 — 주소는 TUTORKIT_SERVER, 키는 환경 변수 TUTORKIT_TEACHER_KEY에서만 읽는다."""
-    import os
+    """서버 API 부르기 — 주소는 TUTORKIT_SERVER, 키는 환경 변수 TUTORKIT_TEACHER_KEY에서만 읽는다
+    (Windows는 `tutorkit web connect`로 저장한 값을 먼저 — 이미 열린 창에서도 바로)."""
     import urllib.error
     import urllib.request
 
-    base = (server or os.environ.get("TUTORKIT_SERVER", "")).rstrip("/")
-    key = os.environ.get("TUTORKIT_TEACHER_KEY", "")
+    base, key = _web_target(server)
     if not base:
-        _echo("✗ 서버 주소가 없습니다 — 환경 변수 TUTORKIT_SERVER "
-              "(예: https://앱이름.fly.dev) 또는 --server")
+        _echo("✗ 서버 주소가 없습니다 — tutorkit web connect (또는 --server https://앱이름.fly.dev)")
         raise typer.Exit(2)
     if not key:
-        _echo("✗ 선생님 키가 없습니다 — 환경 변수 TUTORKIT_TEACHER_KEY에 넣어 주세요 (docs/WEB.md)")
+        _echo("✗ 선생님 키가 없습니다 — tutorkit web connect (입력 칸에 붙여 넣기)")
         raise typer.Exit(2)
     data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
     req = urllib.request.Request(base + path, data=data, method=method,
@@ -1502,7 +1598,7 @@ def _web_call(method: str, path: str, server: str = "", body: dict | None = None
         except ValueError:
             msg = ""
         if e.code == 401:
-            msg = "선생님 키가 맞지 않음 — 환경 변수 TUTORKIT_TEACHER_KEY 확인"
+            msg = "선생님 키가 맞지 않음 — 키를 새로 만들었다면 tutorkit web connect로 새 키를 넣어 주세요"
         _echo(f"✗ 서버 오류 {e.code}: {msg or e.reason}")
         raise typer.Exit(1) from e
     except (urllib.error.URLError, TimeoutError) as e:
@@ -1707,16 +1803,15 @@ def web_secret(app_name: str = typer.Option("", "--app", help="Fly.io 앱 이름
 
 def _web_call_soft(method: str, path: str, server: str = "", body: dict | None = None) -> dict:
     """서버가 400으로 '일부 실패' 결과를 돌려줄 때도 그 결과를 읽는다 (지문 여러 개 올리기)."""
-    import os
     import urllib.error
     import urllib.request
 
-    base = (server or os.environ.get("TUTORKIT_SERVER", "")).rstrip("/")
-    if not base or not os.environ.get("TUTORKIT_TEACHER_KEY", ""):
+    base, key = _web_target(server)
+    if not base or not key:
         return _web_call(method, path, server, body)          # 주소 · 키가 없으면 그쪽 안내
     data = json.dumps(body, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(base + path, data=data, method=method,
-                                 headers={"Authorization": f"Bearer {os.environ['TUTORKIT_TEACHER_KEY']}",
+                                 headers={"Authorization": f"Bearer {key}",
                                           "Content-Type": "application/json",
                                           "User-Agent": f"tutorkit/{__version__}"})
     try:

@@ -74,7 +74,8 @@ tutorkit은 김병무 선생님의 수능·내신 영어 과외 자료를 만드
   알림 주소(푸시 구독)만 예외 — 학생이 [알림 켜기]로 허락한 기기만 두고, 끄기 · 다른 학생으로 · 코드 재발급 · 삭제 때 지우며,
   내보내기 · 학습 분석 DB에는 넣지 않는다.
 - 선생님 키 · 학생 코드 · 배포 키(SSH 비밀 키) · 서버 저장소의 비밀 파일(`secret.key` · `vapid.pem`)은 채팅 · 저장소 · 대본에
-  남기지 않는다 (키는 PC 환경 변수, 코드는 해시만).
+  남기지 않는다 (키는 PC 환경 변수, 코드는 해시만). PC에 넣기는 `tutorkit web connect` 입력 칸으로만 — 키를 명령어에 쓰지 않게 안내한다.
+  잊었으면 서버 콘솔에서 새로 만들고(이전 키 · 그 키로 로그인한 기기 모두 무효) 다시 `web connect`.
 - 채점은 서버가 저장된 세트로 다시 한다 — 페이지가 보낸 판정을 믿는 코드를 만들지 않는다. 숙제 페이지에 제출 전 정답을 넣지 않는다 (L406).
 - **학습 분석 DB**(`analytics.db`)는 지우지 않는다 (학생 삭제 요청만 예외). 별칭 · 과제 제목 · 세트 이름 · 문항 글 · 지문 문장을
   넣지 않는다 — 학생은 학생 ID, 문항은 qid, 세트는 해시로. 운영 DB와 같은 트랜잭션으로 쓴다 (analytics.py).
@@ -113,6 +114,7 @@ tutorkit web assign out/이름_수업.html --students 민지,현우 [--due 날�
 tutorkit web assign 지문.json --students 민지 [--due 날짜]                  # 수업 페이지를 만들어서 바로 (목소리 포함)
 tutorkit web assign out/이름_questions.json --students 민지 [--hide-answers]  # 변형 숙제 (서술형은 빠짐)
 tutorkit web status | sync | add-student 별칭                                 # 누가 했는지 · 기록 가져오기 · 학생 등록
+tutorkit web connect [--remove]                                              # 선생님 키: 입력 칸 → 서버 확인 → 사용자 환경 변수
 tutorkit web push 지문들 [--voices] · web secret                              # 지문 · 목소리 설정을 서버로 · 키를 서버 비밀값으로
 tutorkit web init | key | serve --data webdata                               # 서버 저장소 · 선생님 키 · 내 PC에서 시험
 python -m tutorkit.web init | key | prepare | remind --data 저장소           # 서버 콘솔 (Fly.io: fly ssh console -C "…")

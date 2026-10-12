@@ -325,3 +325,74 @@ def test_cli_push_secret_and_sync_sets(srv, tmp_path, monkeypatch):
     assert kw["encoding"] == "utf-8" and kw["errors"] == "replace"                # 한국어 Windows(cp949)에서도
     monkeypatch.delenv("ELEVENLABS_API_KEY")
     assert run(cli, ["web", "secret"]).exit_code == 2
+
+
+def test_new_teacher_key_logs_out_other_devices(srv):
+    """선생님 키를 새로 만들면(잊었거나 새어 나갔을 때) 예전 키로 들어온 기기 · PC 명령 모두 막힌다."""
+    from tutorkit.web import set_teacher_key
+
+    t = srv["t"]
+    assert t.get("/t/").status_code == 200
+    new = set_teacher_key(srv["data"])
+    r = t.get("/t/")
+    assert r.status_code == 302 and "/t/login" in r.headers["Location"]
+    assert srv["api"].get("/api/t/students", headers=srv["H"]).status_code == 401
+    t2 = srv["app"].test_client()
+    assert t2.post("/t/login", data={"key": new}).status_code == 302
+    assert t2.get("/t/").status_code == 200
+    with t2.session_transaction() as sess:
+        assert sess["kmark"] and new not in json.dumps(dict(sess))              # 키 자체는 세션에 없음
+    t2.get("/t/")
+    with t2.session_transaction() as sess:
+        token = sess["csrf"]
+    assert t2.post("/t/logout", data={"csrf": token}).status_code == 302
+    with t2.session_transaction() as sess:
+        assert "kmark" not in sess and "teacher" not in sess
+
+
+def test_cli_web_connect(srv, tmp_path, monkeypatch):
+    """선생님 키 넣기 — 입력 칸(화면엔 *) → 서버에 확인 → 사용자 환경 변수. 틀리면 저장하지 않는다."""
+    from werkzeug.serving import make_server
+
+    from tutorkit.cli import _web_target
+    from tutorkit.cli import app as cli
+
+    httpd = make_server("127.0.0.1", 0, srv["app"])
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_port}"
+    saved = {}
+    monkeypatch.setattr("tutorkit.userenv.save", lambda name, value: saved.__setitem__(name, value))
+    monkeypatch.delenv("TUTORKIT_SERVER", raising=False)
+    monkeypatch.delenv("TUTORKIT_TEACHER_KEY", raising=False)
+    monkeypatch.chdir(tmp_path)                                                # fly.toml 없는 폴더
+    run = CliRunner().invoke
+    try:
+        monkeypatch.setattr("tutorkit.userenv.read_secret", lambda prompt: srv["key"])
+        r = run(cli, ["web", "connect"])
+        assert r.exit_code == 2 and "서버 주소를 모르겠어요" in r.output and not saved
+        r = run(cli, ["web", "connect", "--server", base])
+        assert r.exit_code == 0 and "학생 2명" in r.output and srv["key"] not in r.output, r.output
+        assert saved == {"TUTORKIT_SERVER": base, "TUTORKIT_TEACHER_KEY": srv["key"]}
+        saved.clear()
+        monkeypatch.setattr("tutorkit.userenv.read_secret", lambda prompt: "wrong-key-long-enough-000")
+        r = run(cli, ["web", "connect", "--server", base])
+        assert r.exit_code == 2 and "받지 않아요" in r.output and not saved
+        monkeypatch.setattr("tutorkit.userenv.read_secret", lambda prompt: "")
+        assert run(cli, ["web", "connect", "--server", base]).exit_code == 2 and not saved
+        monkeypatch.setattr("tutorkit.userenv.read_secret", lambda prompt: "short key")
+        assert run(cli, ["web", "connect", "--server", base]).exit_code == 2 and not saved
+        (tmp_path / "fly.toml").write_text('app = "tutorkit-bm"\n', encoding="utf-8")
+        monkeypatch.setattr("tutorkit.userenv.read_secret", lambda prompt: srv["key"])
+        r = run(cli, ["web", "connect", "--no-check"])                        # 주소는 fly.toml의 앱에서
+        assert r.exit_code == 0 and saved["TUTORKIT_SERVER"] == "https://tutorkit-bm.fly.dev", r.output
+        assert run(cli, ["web", "connect", "--remove"]).exit_code == 0 and saved["TUTORKIT_TEACHER_KEY"] is None
+        assert run(cli, ["web", "connect", "--server", "http://example.com"]).exit_code == 2   # https만
+        monkeypatch.setenv("TUTORKIT_SERVER", "http://127.0.0.1:9")            # 옛 주소가 남아 있으면 안내
+        r = run(cli, ["web", "connect"])
+        assert r.exit_code == 2 and "--server https://tutorkit-bm.fly.dev" in r.output, r.output
+    finally:
+        httpd.shutdown()
+    # PC 명령은 저장한 값(Windows 사용자 환경 변수)을 이 창에 남은 옛 값보다 먼저 쓴다
+    monkeypatch.setenv("TUTORKIT_TEACHER_KEY", "old-window-value")
+    monkeypatch.setattr("tutorkit.userenv._saved", lambda name: {"TUTORKIT_TEACHER_KEY": "saved-new"}.get(name, ""))
+    assert _web_target("https://x.fly.dev/") == ("https://x.fly.dev", "saved-new")

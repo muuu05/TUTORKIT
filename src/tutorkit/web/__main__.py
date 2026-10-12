@@ -13,10 +13,13 @@ import argparse
 from . import data_dir, init_data, prepare, set_teacher_key, store_exists
 
 
-def _show(key: str) -> None:
+def _show(key: str, rotated: bool = False) -> None:
     print("선생님 키 (지금 한 번만 보입니다 — 비밀번호 관리자에 적어 두세요):\n")
     print(f"    {key}\n")
-    print("· 대시보드(/t) 로그인과 PC의 환경 변수 TUTORKIT_TEACHER_KEY에 씁니다. 채팅·저장소에 붙이지 마세요.")
+    print("· 대시보드(/t) 로그인과 PC에 씁니다 — PC에는 저장소 폴더에서 `tutorkit web connect`(입력 칸에 붙여 넣기).")
+    print("· 채팅 · 저장소 · 캡처에 붙이지 마세요.")
+    if rotated:
+        print("· 이전 키는 이제 못 쓰고, 그 키로 로그인해 있던 기기도 모두 로그아웃됩니다 (새 키로 다시 로그인).")
 
 
 def _remind(data) -> None:
@@ -54,7 +57,7 @@ def main(argv: list[str] | None = None) -> None:
         if not store_exists(a.data):
             raise SystemExit(f"서버 저장소가 없습니다: {data_dir(a.data)}\n"
                              "  --data로 저장소 폴더를 지정하세요 (처음 설치라면 init).")
-        _show(set_teacher_key(a.data))
+        _show(set_teacher_key(a.data), rotated=True)
 
 
 if __name__ == "__main__":
