@@ -12,7 +12,9 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; }
 body { background: var(--paper); color: var(--ink); font: 16px/1.6 var(--ko); word-break: keep-all;
-       -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+       -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
+       /* 아이폰 가로: viewport-fit=cover라 노치 · 둥근 모서리 쪽(안전 영역)을 직접 비운다 — 세로에서는 0 */
+       padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
 a { color: inherit; }
 button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
@@ -135,14 +137,17 @@ h2 { font-size: 18px; margin: 28px 0 10px; }
 .result { text-align: center; }
 .result .score { font-size: 40px; font-weight: 900; line-height: 1.1; }
 .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--card); border-top: 1.5px solid var(--ink);
-       padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); }
+       padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+       padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 .bar .in { max-width: 720px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
 .bar .prog { flex: 1; font-weight: 700; }
 .bar .saving { font-size: 13px; color: var(--gray); }
-.sheet { position: fixed; inset: 0; z-index: 20; background: rgba(22, 22, 22, .35); display: grid; align-items: end; }
+.sheet { position: fixed; inset: 0; z-index: 20; background: rgba(22, 22, 22, .35); display: grid; align-items: end;
+         padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
 .sheet[hidden] { display: none; }
 .sheet .in { background: var(--card); border-radius: 20px 20px 0 0; padding: 20px 16px calc(20px + env(safe-area-inset-bottom, 0px));
-             max-width: 720px; width: 100%; margin: 0 auto; }
+             max-width: 720px; width: 100%; margin: 0 auto;
+             max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }   /* 가로로 낮은 화면에서도 끝까지 */
 .sheet .row .btn { flex: 1; }
 
 /* 선생님 */
@@ -202,8 +207,14 @@ a.brand { display: inline-flex; align-items: center; min-height: 44px; }        
   .copyline input { font-size: 16px; }            /* 16px보다 작으면 아이폰이 눌렀을 때 화면을 확대한다 */
 }
 /* 아이패드처럼 큰 터치 화면 — 글씨 · 버튼 · 여백을 한꺼번에 키운다 (PC 화면은 그대로) */
-@media (hover: none) and (pointer: coarse) and (min-width: 700px) {
-  body { zoom: 1.2; }
+@media (hover: none) and (pointer: coarse) and (min-width: 700px) and (min-height: 600px) {
+  body { zoom: 1.2; }               /* 휴대폰을 가로로 돌린 화면(높이 400px 안팎)은 빼고 — 키우면 아래 막대가 화면을 덮는다 */
+}
+/* 휴대폰 가로 — 높이가 낮으니 머리 · 아래 막대를 얇게 */
+@media (orientation: landscape) and (max-height: 500px) {
+  .wrap { padding-top: 10px; }
+  .top { padding-bottom: 8px; margin-bottom: 12px; }
+  .bar { padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)); }
 }
 
 /* 만들기(지문 · 초안 · 목소리 · 리포트) — 폰에서 */

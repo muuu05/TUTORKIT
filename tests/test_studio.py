@@ -396,3 +396,64 @@ def test_cli_web_connect(srv, tmp_path, monkeypatch):
     monkeypatch.setenv("TUTORKIT_TEACHER_KEY", "old-window-value")
     monkeypatch.setattr("tutorkit.userenv._saved", lambda name: {"TUTORKIT_TEACHER_KEY": "saved-new"}.get(name, ""))
     assert _web_target("https://x.fly.dev/") == ("https://x.fly.dev", "saved-new")
+
+
+LANDSCAPE_PROBE = """(inset) => {
+  const W = innerWidth, out = [];
+  for (const el of document.querySelectorAll('body *')) {
+    const leaf = !el.childElementCount && (el.textContent || '').trim();
+    if (!leaf && !['BUTTON', 'INPUT', 'SELECT', 'A'].includes(el.tagName)) continue;
+    const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+    if (r.width < 2 || r.height < 2 || cs.visibility === 'hidden' || cs.display === 'none') continue;
+    if (r.left < inset - 0.5 || r.right > W - inset + 0.5)
+      out.push((el.tagName + ' ' + (el.textContent || '')).trim().slice(0, 30));
+  }
+  return {n: out.length, hit: out.slice(0, 4), zoom: getComputedStyle(document.body).zoom,
+          sw: document.documentElement.scrollWidth};
+}"""
+
+
+@pytest.mark.slow
+def test_phone_landscape_keeps_clear_of_notch(srv):
+    """아이폰을 가로로 돌렸을 때(노치 · 둥근 모서리 쪽 안전 영역 47px): 선생님 · 학생 화면의 글과 버튼이
+    안전 영역 안쪽에 있고, 아이패드용 1.2배 확대가 걸리지 않는다 (선생님이 폰 가로 화면에서 '좀 가려짐'을 찾음)."""
+    from werkzeug.serving import make_server
+
+    from .test_video import _chromium_ok
+
+    if not _chromium_ok():
+        pytest.skip("Chromium 없음")
+    from playwright.sync_api import sync_playwright
+
+    pid = pid_of(upload(srv, STORY))
+    httpd = make_server("127.0.0.1", 0, srv["app"])
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_port}"
+    try:
+        with sync_playwright() as pw:
+            b = pw.chromium.launch()
+            ctx = b.new_context(viewport={"width": 844, "height": 390}, is_mobile=True, has_touch=True)
+            p = ctx.new_page()
+            try:
+                ctx.new_cdp_session(p).send("Emulation.setSafeAreaInsetsOverride",
+                                            {"insets": {"top": 0, "left": 47, "right": 47, "bottom": 21}})
+            except Exception:  # noqa: BLE001
+                b.close()
+                pytest.skip("이 Chromium은 안전 영역을 흉내 내지 못함")
+            p.goto(base + "/t/login")
+            p.fill("#key", srv["key"])
+            with p.expect_navigation():
+                p.tap("button[type=submit]")
+            for path in ("/t/", "/t/passages", f"/t/p/{pid}", "/t/voices"):
+                p.goto(base + path)
+                r = p.evaluate(LANDSCAPE_PROBE, 47)
+                assert r["n"] == 0 and r["zoom"] == "1" and r["sw"] == 844, (path, r)
+            p.goto(base + "/")
+            p.fill("#code", srv["codes"]["민지"])
+            with p.expect_navigation():
+                p.tap("button[type=submit]")
+            r = p.evaluate(LANDSCAPE_PROBE, 47)
+            assert r["n"] == 0 and r["zoom"] == "1", r
+            b.close()
+    finally:
+        httpd.shutdown()
