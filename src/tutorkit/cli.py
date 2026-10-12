@@ -1694,8 +1694,10 @@ def web_secret(app_name: str = typer.Option("", "--app", help="Fly.io 앱 이름
         _echo("✗ fly 명령을 찾지 못했어요 — Fly.io 도구(flyctl)를 설치하고 fly auth login")
         raise typer.Exit(2)
     cmd = [fly, "secrets", "import", "-a", app_name] + ([] if deploy else ["--stage"])
-    res = subprocess.run(cmd, input=f"{KEY_ENV}={key}\n", text=True, capture_output=True)   # 키는 표준 입력으로만
-    out = (res.stdout + res.stderr).replace(key, "***")
+    # 키는 표준 입력으로만. fly 출력은 UTF-8 — 한국어 Windows(cp949)에서도 깨지거나 멈추지 않게 바꿔 읽는다
+    res = subprocess.run(cmd, input=f"{KEY_ENV}={key}\n", text=True, capture_output=True, encoding="utf-8",
+                         errors="replace")
+    out = ((res.stdout or "") + (res.stderr or "")).replace(key, "***")
     if res.returncode != 0:
         _echo(f"✗ fly secrets import 실패 (앱 {app_name}): {out.strip()[:300]}")
         raise typer.Exit(1)

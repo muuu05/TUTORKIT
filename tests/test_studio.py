@@ -322,5 +322,6 @@ def test_cli_push_secret_and_sync_sets(srv, tmp_path, monkeypatch):
     cmd, kw = calls[0]
     assert cmd == ["/usr/bin/fly", "secrets", "import", "-a", "tutorkit-bm", "--stage"]
     assert kw["input"] == "ELEVENLABS_API_KEY=sk_secret_value_for_test\n" and "sk_secret" not in r.output
+    assert kw["encoding"] == "utf-8" and kw["errors"] == "replace"                # 한국어 Windows(cp949)에서도
     monkeypatch.delenv("ELEVENLABS_API_KEY")
     assert run(cli, ["web", "secret"]).exit_code == 2

@@ -13,7 +13,7 @@
   - 학생 **[리포트]**: 정답률 · 유형별 · 영역별 · 과제별 · 놓친 포인트 · 다음 수업 제안 → [보강 숙제 만들기] (PC의 report · recommend와 같은 계산)
   - 새 표: passages · drafts · jobs (운영 DB, 스키마 3). 세트는 서버 `/data/bank`, `web sync`가 PC 은행으로도
 - PC 명령: `tutorkit web push 지문들 [--voices]`(서버로 올리기) · `tutorkit web secret`(PC에 저장한 키를 화면에 내지 않고
-  `fly secrets import --stage`로)
+  `fly secrets import --stage`로, fly 출력은 UTF-8로 읽어 한국어 Windows에서도 깨지지 않게)
 - 배포: Dockerfile에 numpy · imageio-ffmpeg · tinycss2, `fly.toml` 앱 이름 `tutorkit-bm` · 메모리 512MB
 - 폰 화면 점검(390px · 360px에서 캡처 ★): 위 메뉴 6개를 한 줄로(좁은 폰), 목소리 줄을 [견본][바꾸기] 한 줄로, 엔진 · 모델 칸을 위아래로,
   [바꾸기] · [가장 많이 고른 목소리]를 누르면 결과 쪽으로 바로, Voice Library 성별 · 나이를 한국어로(`shared_tags`, CLI와 같이),
