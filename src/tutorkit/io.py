@@ -209,7 +209,8 @@ def save_passage(passage: Passage, path: str | os.PathLike) -> None:
 # 기출 원문 (extract 결과) — 원문 대조 규칙 S201용
 # ---------------------------------------------------------------------------
 def load_sources(patterns: list[str] | None) -> dict[str, str]:
-    """{"2022.11 고1|21": 원문 텍스트} — 묶음 지문(41_passage)은 해당 번호 원문 앞에 붙인다."""
+    """{"2022.11 고1|21": 원문 텍스트, "2022.11 고1|21|ko": 해설지 [해석]} — 묶음 지문(41_passage)은 해당 번호 원문
+    앞에 붙인다. [해석]이 있으면 해석 대조(S202)에도 쓴다."""
     src: dict[str, str] = {}
     for pat in patterns or []:
         for f in sorted(glob.glob(pat)):
@@ -219,4 +220,7 @@ def load_sources(patterns: list[str] | None) -> dict[str, str]:
                 base = k.replace("_passage", "")
                 key = f"{short}|{base}"
                 src[key] = (v + "\n" + src.get(key, "")) if k.endswith("_passage") else (src.get(key, "") + "\n" + v)
+            for k, v in (raw.get("translations") or {}).items():
+                if v:
+                    src[f"{short}|{k}|ko"] = v
     return {k: v.strip() for k, v in src.items()}

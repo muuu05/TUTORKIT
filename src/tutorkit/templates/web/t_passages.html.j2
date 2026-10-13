@@ -2,7 +2,12 @@
 {% block title %}만들기 · 지문{% endblock %}
 {% block content %}
 <h1>만들기</h1>
-<p class="muted small">Claude가 만든 지문 JSON을 올리면 서버가 검사해서 저장해요. 지문을 누르면 수업 페이지(목소리)나 변형 숙제를 만들 수 있어요.</p>
+<p class="muted small">모의고사 PDF를 올리면 서버가 지문 데이터를 써 주고, 직접 만든 지문 JSON도 올릴 수 있어요. 지문을 누르면
+  수업 페이지(목소리)나 변형 숙제를 만들 수 있어요.</p>
+<a class="card import-card" href="{{ url_for('studio.import_form') }}" style="text-decoration:none;display:block;margin-bottom:12px">
+  <b>모의고사 PDF에서 가져오기 →</b>
+  <div class="muted small">문제지 · 해설지 PDF + 번호 → Claude가 출제 포인트 · 변형 · 스토리보드까지 (원문 · 해석은 PDF와 대조)</div>
+</a>
 
 {% if results %}
 <div class="card" style="margin-bottom:12px">
@@ -51,6 +56,7 @@
   <div class="row">
     {% if r.has_anim %}<span class="badge">스토리보드</span>{% endif %}
     {% if r.license == 'restricted' %}<span class="badge">기출 · 학생에게만</span>{% elif r.license == 'original' %}<span class="badge">자작</span>{% endif %}
+    {% if (r.origin or '').startswith('ai:') %}<span class="badge ai">AI 작성</span>{% endif %}
     {% if ne %}<span class="chip late">오류 {{ ne }}</span>{% elif nw %}<span class="chip">경고 {{ nw }}</span>{% else %}<span class="chip done">검사 통과</span>{% endif %}
   </div>
   <div style="font-weight:700;margin-top:6px">{{ r.title }}</div>

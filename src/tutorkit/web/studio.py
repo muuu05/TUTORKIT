@@ -2,6 +2,7 @@
 목소리 고르기 · 견본, 학생 리포트. 모두 선생님 화면(/t)에서, PC 없이.
 
     /t/passages            지문 목록 · 올리기 (Claude가 만든 JSON 파일 또는 붙여 넣기)
+    /t/import              모의고사 PDF(문제지 · 해설지) + 번호 → 서버가 Claude API로 지문 JSON (→ 결과 · 정답표 그림)
     /t/p/<지문>             검사 결과 · [수업 페이지 만들기] · [변형 숙제 만들기]
     /t/jobs/<작업>          목소리 넣는 동안 진행 상황 → 끝나면 초안으로
     /t/d/<초안>             만든 정보 · 미리보기 · 학생 고르기 → 배정 (= 과제)
@@ -26,7 +27,7 @@ from flask import (
     url_for,
 )
 
-from . import builder, db, get_db, jobs, library, notify, public_url, reports, service, voicectl
+from . import builder, db, get_db, imports, jobs, library, notify, public_url, reports, service, voicectl
 from .builder import BuildError
 from .service import ServiceError
 from .teacher import api, check_csrf, teacher_required
@@ -136,7 +137,9 @@ def passage_page(pid: str):
     voice_on = vs.engine == "elevenlabs" and voicectl.key_ready()
     from ..video.elevenlabs import price
 
-    return render_template("web/t_passage.html.j2", nav="passages", row=row, p=L.passage,
+    origin = (row["origin"] or "").split(":")
+    ai = {"model": origin[1], "iid": origin[2] if len(origin) > 2 else ""} if origin[0] == "ai" else None
+    return render_template("web/t_passage.html.j2", nav="passages", row=row, p=L.passage, ai=ai,
                            problems=library.problems(row), anim=builder.has_anim(L),
                            scenes=len(script.scenes), est=est, voice_on=voice_on, engine=vs.engine,
                            model=vs.elevenlabs.model, cost=price(vs.elevenlabs.model, est),
@@ -209,11 +212,16 @@ def make_homework(pid: str):
 @bp.get("/jobs/<jid>")
 @teacher_required
 def job_page(jid: str):
-    job = jobs.get(get_db(), jid) or abort(404)
+    con = get_db()
+    job = jobs.get(con, jid) or abort(404)
+    imp = imports.by_job(con, jid) if job["kind"] == "import" else None
     if job["status"] == "done" and job["draft_id"]:
         return redirect(url_for("studio.draft_page", did=job["draft_id"]))
-    row = library.passage(get_db(), job["passage_id"]) if job["passage_id"] else None
-    resp = current_app.make_response(render_template("web/t_job.html.j2", nav="passages", job=job, row=row))
+    if job["status"] in ("done", "error") and imp is not None:
+        return redirect(url_for("studio.import_page", iid=imp["id"]))      # 결과 화면에 까닭 · 된 번호가 함께
+    row = library.passage(con, job["passage_id"]) if job["passage_id"] else None
+    resp = current_app.make_response(render_template("web/t_job.html.j2", nav="passages", job=job, row=row,
+                                                     imp=imp))
     if job["status"] in ("queued", "running"):
         resp.headers["Refresh"] = "2"                     # 2초마다 다시 — 끝나면 초안으로 넘어감
     resp.headers["Cache-Control"] = "no-store"
@@ -223,9 +231,128 @@ def job_page(jid: str):
 @bp.get("/jobs/<jid>.json")
 @teacher_required
 def job_json(jid: str):
-    job = jobs.get(get_db(), jid) or abort(404)
+    con = get_db()
+    job = jobs.get(con, jid) or abort(404)
+    imp = imports.by_job(con, jid) if job["kind"] == "import" else None
     return jsonify(status=job["status"], progress=job["progress"], error=job["error"],
-                   draft=url_for("studio.draft_page", did=job["draft_id"]) if job["draft_id"] else None)
+                   draft=url_for("studio.draft_page", did=job["draft_id"]) if job["draft_id"] else None,
+                   result=url_for("studio.import_page", iid=imp["id"]) if imp else None)
+
+
+# ---------------------------------------------------------------------------
+# 모의고사 PDF에서 가져오기 (Claude API)
+# ---------------------------------------------------------------------------
+def _import_form(status: int = 200, **extra):
+    from ..ai import author as A
+    from ..ai import claude as C
+
+    con = get_db()
+    used, cap = imports.month_usd(con), imports.monthly_cap()
+    return render_template("web/t_import.html.j2", nav="passages", key=imports.key_ready(), used=used, cap=cap,
+                           models=C.MODELS, model=db.get_meta(con, "ai_model") or C.DEFAULT_MODEL,
+                           est=imports.EST_PER_UNIT, prices_checked=C.PRICES_CHECKED, max_numbers=A.MAX_NUMBERS,
+                           recent=imports.recent(con), poor=sorted(A.POOR_FIT.items()),
+                           form=request.form if request.method == "POST" else {}, **extra), status
+
+
+@bp.get("/import")
+@teacher_required
+def import_form():
+    return _import_form()
+
+
+@bp.post("/import")
+@teacher_required
+def import_start():
+    check_csrf()
+    con = get_db()
+    mun, hsj = request.files.get("mun"), request.files.get("hsj")
+    try:
+        iid = imports.create(con, _data(), mun=mun.read(imports.MAX_PDF + 1) if mun else b"",
+                             hsj=hsj.read(imports.MAX_PDF + 1) if hsj else b"",
+                             numbers_text=request.form.get("numbers", ""), exam_short=request.form.get("exam", ""),
+                             model=request.form.get("model", ""), variants=bool(request.form.get("variants")),
+                             anim=bool(request.form.get("anim")))
+    except imports.ImportProblem as e:
+        return _import_form(400, error=str(e))
+    return _start_import(con, iid)
+
+
+def _start_import(con, iid: str):
+    jid = jobs.create(con, "import")
+    imports.set_job(con, iid, jid)
+    data = _data()
+
+    def work(c, progress):
+        imports.run(c, data, iid, progress)
+        return None
+
+    jobs.start(_paths(), jid, work, inline=_inline())
+    return redirect(url_for("studio.job_page", jid=jid))
+
+
+def _import_or_404(iid: str):
+    row = imports.get(get_db(), iid)
+    if row is None:
+        abort(404)
+    return row
+
+
+@bp.get("/import/<iid>")
+@teacher_required
+def import_page(iid: str):
+    con = get_db()
+    row = _import_or_404(iid)
+    job = jobs.get(con, row["job_id"]) if row["job_id"] else None
+    if job is not None and job["status"] in ("queued", "running"):
+        return redirect(url_for("studio.job_page", jid=job["id"]))
+    return render_template("web/t_import_result.html.j2", nav="passages", imp=row, res=imports.result(row),
+                           numbers=json.loads(row["numbers"]), job=job)
+
+
+@bp.get("/import/<iid>/answers.png")
+@teacher_required
+def import_answers(iid: str):
+    from flask import send_file
+
+    _import_or_404(iid)
+    png = imports.folder(_data(), iid) / "answers.png"
+    if not png.exists():
+        abort(404)
+    resp = send_file(str(png), mimetype="image/png", max_age=0)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@bp.post("/import/<iid>/retry")
+@teacher_required
+def import_retry(iid: str):
+    """잘 안 된 번호만 다시 (된 번호는 그대로 — 다시 사지 않음)."""
+    check_csrf()
+    con = get_db()
+    row = _import_or_404(iid)
+    if not (imports.folder(_data(), iid) / "mun.pdf").exists():
+        abort(410)
+    if not imports.key_ready():
+        return render_template("web/t_message.html.j2", nav="passages", title="다시 할 수 없어요",
+                               message="서버에 Claude API 키가 없어요 — PC에서 tutorkit ai key → tutorkit web secret",
+                               back=url_for("studio.import_page", iid=iid)), 400
+    if imports.month_usd(con) >= imports.monthly_cap():
+        return render_template("web/t_message.html.j2", nav="passages", title="이번 달 상한에 닿았어요",
+                               message=f"Claude API 상한 ${imports.monthly_cap():.0f} — 다음 달에 다시 하거나 "
+                                       f"fly.toml의 {imports.MONTHLY_ENV}를 바꿔 주세요",
+                               back=url_for("studio.import_page", iid=row["id"])), 400
+    return _start_import(con, iid)
+
+
+@bp.post("/import/<iid>/delete")
+@teacher_required
+def import_delete(iid: str):
+    """가져오기 기록 · 올린 PDF만 지운다 (만든 지문은 [만들기]에 그대로)."""
+    check_csrf()
+    _import_or_404(iid)
+    imports.delete(get_db(), _data(), iid)
+    return redirect(url_for("studio.import_form"))
 
 
 # ---------------------------------------------------------------------------

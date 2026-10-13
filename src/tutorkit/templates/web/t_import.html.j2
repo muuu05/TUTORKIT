@@ -1,0 +1,47 @@
+{% extends "web/t_base.html.j2" %}
+{% block title %}모의고사에서 가져오기{% endblock %}
+{% block content %}
+<p class="small"><a href="{{ url_for('studio.passages_page') }}">← 만들기</a></p>
+<h1>모의고사 PDF에서 가져오기</h1>
+<p class="muted small">문제지 · 해설지 PDF와 번호를 주면, 서버가 번호마다 원문과 해설지 [해석]을 뽑고 Claude가 지문 데이터
+  (출제 포인트 · 변형 · 스토리보드)를 써요. 영어 원문과 해석은 PDF와 글자 그대로 대조해요. 다 되면 확인(★) 뒤에 수업에 써요.</p>
+{% if error %}<p class="alert small" role="alert" style="white-space:pre-wrap">{{ error }}</p>{% endif %}
+{% if not key %}<p class="note small">서버에 Claude API 키가 아직 없어요 — PC에서 <span class="mono">tutorkit ai key</span>
+  → <span class="mono">tutorkit web secret</span> → <span class="mono">fly deploy --ha=false</span></p>{% endif %}
+
+<form method="post" enctype="multipart/form-data" class="card form-grid" data-busy="PDF를 올리는 중…">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label>문제지 PDF<input type="file" name="mun" accept="application/pdf,.pdf" required></label>
+  <label>해설지 PDF <span class="muted small" style="font-weight:400">— 해석은 해설지 원본 그대로 써요</span>
+    <input type="file" name="hsj" accept="application/pdf,.pdf" required></label>
+  <label>번호<input type="text" name="numbers" placeholder="예: 21, 29, 31-34" value="{{ form.get('numbers', '') }}"
+         required autocomplete="off"></label>
+  <p class="muted small" style="margin:-4px 0 0">읽기 18~45번 · 한 번에 {{ max_numbers }}개까지 · 41~42 · 43~45는 장문 한 지문으로.
+    {% for n, w in poor %}{{ n }}번({{ w }}){{ ', ' if not loop.last }}{% endfor %}은 지문 자료로 잘 맞지 않아요.</p>
+  <label>시험 이름 <span class="muted small" style="font-weight:400">(짧게 · 비우면 문제지에서 읽어요)</span>
+    <input type="text" name="exam" placeholder="예: 2025.09 고2" value="{{ form.get('exam', '') }}" maxlength="30" autocomplete="off"></label>
+  <label>모델<select name="model">{% for k, m in models.items() %}
+    <option value="{{ k }}" {{ 'selected' if k == (form.get('model') or model) }}>{{ m.label|replace(' — ', ' · ') }} · 약 ${{ '%.2f'|format(est[k]) }}</option>{% endfor %}</select></label>
+  <p class="muted small" style="margin:-4px 0 0">비용은 한 지문(번호 하나 · 장문은 묶음 하나) 기준 대략값</p>
+  <div class="checks">
+    <label><input type="checkbox" name="variants" value="1" {{ 'checked' if not form or form.get('variants') }}> 변형 숙제용 데이터</label>
+    <label><input type="checkbox" name="anim" value="1" {{ 'checked' if not form or form.get('anim') }}> 스토리보드 (내용 애니메이션)</label>
+  </div>
+  <div class="row"><button class="btn primary" type="submit" {{ 'disabled' if not key }}>가져오기</button>
+    <span class="muted small">이번 달 약 ${{ '%.2f'|format(used) }} / 상한 ${{ '%.0f'|format(cap) }}</span></div>
+</form>
+<p class="muted small">비용은 공식 요금표({{ prices_checked }} 확인)로 계산한 대략값이에요. 실제 청구는 Claude Console에서 봐요.
+  번호마다 1~3분 — 화면을 닫아도 서버에서 계속 만들어요.</p>
+
+{% if recent %}
+<h2>지난 가져오기</h2>
+<div class="stack">{% for r in recent %}
+  <a class="card" href="{{ url_for('studio.import_page', iid=r.id) }}" style="text-decoration:none;display:block">
+    <b>{{ r.exam_short }}</b> · {{ r.numbers|replace('[', '')|replace(']', '') }}번
+    <span class="chip {{ 'done' if r.status == 'done' else ('late' if r.status in ('error', 'partial') else 'todo') }}" style="margin-left:4px">
+      {{ {'done': '끝', 'partial': '일부만', 'error': '멈춤', 'running': '만드는 중', 'queued': '기다리는 중'}.get(r.status, r.status) }}</span>
+    <div class="muted small">{{ r.created_at|kst }} · 약 ${{ '%.2f'|format(r.usd) }}</div></a>
+{% endfor %}</div>
+{% endif %}
+{% endblock %}
+{% block after %}<script src="{{ url_for('static', filename='teacher.js') }}"></script>{% endblock %}

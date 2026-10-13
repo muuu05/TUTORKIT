@@ -169,6 +169,9 @@ tutorkit record 민지 "2026-10-06_02_first_speech_s1 ①①①"                
   · `tutorkit voice popular --apply`로 역할마다 Voice Library에서 가장 많이 추가된 목소리를 한 번에
 - **폰에서 다 관리** — 대시보드 [만들기]에서 지문 JSON 올리기 → 서버가 수업 페이지(목소리) · 변형 숙제를 만들고 →
   미리보기 → 배정, [목소리] · 학생 [리포트] → 보강 숙제 (docs/WEB.md 2절의 2). 처음 한 번 `tutorkit web secret` → `fly deploy`
+- **모의고사 PDF에서 가져오기** — 문제지 · 해설지 PDF + 번호를 올리면 서버가 원문 · [해석]을 뽑고 Claude API가 지문 데이터
+  (출제 포인트 · 변형 · 스토리보드)를 씀. 원문 · 해석은 PDF와 글자 그대로 대조(S201 · S202)해 고쳐 쓰게, 한 달 상한 ·
+  `AI 작성` 표시 · 선생님 확인(★) (docs/WEB.md 2절의 3). 키는 `tutorkit ai key` → `tutorkit web secret`
 - 내레이션은 데이터(해석·근거·요지)에 있는 말만 씁니다. 대본 JSON을 확인·수정한 뒤 `video render`로 만듭니다 (★).
   다른 음성 방식은 `Voice` 부품 하나만 추가하면 됩니다.
 

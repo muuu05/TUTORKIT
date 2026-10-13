@@ -25,4 +25,14 @@
       f.appendChild(box);
     });
   });
+  // 오래 걸리는 보내기(PDF 올리기) — 두 번 누르지 않게 단추를 잠그고 '올리는 중'으로
+  document.querySelectorAll("form[data-busy]").forEach((f) => {
+    f.addEventListener("submit", (e) => {
+      if (f.dataset.sent === "1") { e.preventDefault(); return; }
+      f.dataset.sent = "1";
+      setTimeout(() => f.querySelectorAll("button[type=submit]").forEach((b) => {
+        b.disabled = true; b.textContent = f.dataset.busy;
+      }), 0);
+    });
+  });
 })();

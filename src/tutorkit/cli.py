@@ -1418,6 +1418,63 @@ def voice_audition(out: Path = typer.Option(Path("out/목소리_듣기.html"), "
 # ---------------------------------------------------------------------------
 # 웹 서비스 — 학생별 코드 · 과제 링크 · 자동 기록
 # ---------------------------------------------------------------------------
+ai_app = typer.Typer(no_args_is_help=True, rich_markup_mode=None,
+                     help="Claude API — 서버가 모의고사 PDF로 지문 데이터를 쓸 때 쓰는 키 (docs/WEB.md 2-3)")
+app.add_typer(ai_app, name="ai")
+
+
+@ai_app.command("key")
+def ai_key(remove: bool = typer.Option(False, "--remove", help="저장한 키 지우기"),
+           check: bool = typer.Option(True, "--check/--no-check",
+                                      help="저장 전에 Claude API에 확인 (토큰이 들지 않음)")):
+    """Claude API 키 넣기 — 입력 칸에 붙여 넣으면(화면엔 *) API에 확인한 뒤 사용자 환경 변수 ANTHROPIC_API_KEY에
+    저장한다. 키를 명령어 · 채팅 · 저장소에 적지 않아도 된다. 서버로는 다음에 tutorkit web secret."""
+    from . import userenv
+    from .ai.claude import KEY_ENV, ClaudeClient, ClaudeError
+
+    if remove:
+        try:
+            userenv.save(KEY_ENV, None)
+        except (RuntimeError, OSError) as e:
+            _echo(f"✗ {e}")
+            raise typer.Exit(2) from e
+        _echo(f"지웠어요 — 사용자 환경 변수 {KEY_ENV}")
+        return
+    _echo("Claude Console(platform.claude.com) → API Keys에서 키를 만들고 복사한 뒤 여기에 붙여 넣으세요.")
+    try:
+        key = userenv.read_secret("API 키 붙여 넣기 (Ctrl+V 또는 마우스 오른쪽 클릭 · 화면엔 * 로 보임) → Enter: ")
+    except (KeyboardInterrupt, EOFError):
+        _echo("그만뒀어요 — 저장하지 않았어요")
+        raise typer.Exit(1) from None
+    if not key:
+        _echo("✗ 아무것도 붙여 넣지 않았어요 — 다시 실행해 주세요 (저장하지 않았어요)")
+        raise typer.Exit(2)
+    if any(c.isspace() for c in key) or len(key) < 20:
+        _echo("✗ 키 모양이 아니에요 (복사가 덜 된 것 같아요) — 저장하지 않았어요")
+        raise typer.Exit(2)
+    line = ""
+    if check:
+        try:
+            models = ClaudeClient(key=key, retries=1).models()
+        except ClaudeError as e:
+            if e.code in (401, 403):
+                _echo(f"✗ {e}")
+                _echo("  저장하지 않았어요 — 키를 다시 복사해서 tutorkit ai key")
+                raise typer.Exit(2) from e
+            line = f"확인하지 못했어요 ({str(e)[:100]}) — 키는 저장해요"
+        else:
+            line = f"키 확인 ✓ — 쓸 수 있는 모델 {len(models)}개"
+    try:
+        userenv.save(KEY_ENV, key)
+    except (RuntimeError, OSError) as e:
+        _echo(f"✗ 저장하지 못했어요: {e}")
+        raise typer.Exit(2) from e
+    _echo(f"저장했어요 → 사용자 환경 변수 {KEY_ENV} (값은 화면에 보이지 않아요)")
+    if line:
+        _echo(f"  {line}")
+    _echo("  다음: tutorkit web secret → fly deploy --ha=false (서버로 옮기기)")
+
+
 web_app = typer.Typer(no_args_is_help=True, rich_markup_mode=None,
                       help="웹 서비스 — 학생이 코드로 들어와 수업 페이지·숙제를 하고 기록이 쌓인다 (docs/WEB.md)")
 app.add_typer(web_app, name="web")
@@ -1767,16 +1824,21 @@ def web_push(data: list[str] = typer.Argument(None, help="서버에 올릴 지�
 @web_app.command("secret")
 def web_secret(app_name: str = typer.Option("", "--app", help="Fly.io 앱 이름 (기본: fly.toml의 app)"),
                deploy: bool = typer.Option(False, "--deploy", help="바로 서버에 반영 (기본: 다음 fly deploy 때)")):
-    """ElevenLabs 키를 서버 비밀값으로 — PC에 저장한 키(tutorkit voice key)를 화면에 내지 않고 Fly.io에 넣는다."""
+    """API 키를 서버 비밀값으로 — PC에 저장한 키(tutorkit voice key · tutorkit ai key)를 화면에 내지 않고 Fly.io에
+    넣는다. 있는 키만 (ElevenLabs 목소리 · Claude API 모의고사 가져오기)."""
     import re
     import shutil
     import subprocess
 
-    from .video.elevenlabs import KEY_ENV, api_key
+    from . import userenv
+    from .ai.claude import KEY_ENV as AI_ENV
+    from .video.elevenlabs import KEY_ENV as EL_ENV
 
-    key = api_key()
-    if not key:
-        _echo(f"✗ PC에 ElevenLabs 키가 없어요 — 먼저 tutorkit voice key ({KEY_ENV})")
+    keys = {name: userenv.get(name) for name in (EL_ENV, AI_ENV)}
+    keys = {k: v for k, v in keys.items() if v}
+    if not keys:
+        _echo(f"✗ PC에 키가 없어요 — 목소리는 tutorkit voice key ({EL_ENV}), "
+              f"모의고사 가져오기는 tutorkit ai key ({AI_ENV})")
         raise typer.Exit(2)
     if not app_name:
         toml = Path("fly.toml")
@@ -1791,13 +1853,18 @@ def web_secret(app_name: str = typer.Option("", "--app", help="Fly.io 앱 이름
         raise typer.Exit(2)
     cmd = [fly, "secrets", "import", "-a", app_name] + ([] if deploy else ["--stage"])
     # 키는 표준 입력으로만. fly 출력은 UTF-8 — 한국어 Windows(cp949)에서도 깨지거나 멈추지 않게 바꿔 읽는다
-    res = subprocess.run(cmd, input=f"{KEY_ENV}={key}\n", text=True, capture_output=True, encoding="utf-8",
-                         errors="replace")
-    out = ((res.stdout or "") + (res.stderr or "")).replace(key, "***")
+    res = subprocess.run(cmd, input="".join(f"{k}={v}\n" for k, v in keys.items()), text=True, capture_output=True,
+                         encoding="utf-8", errors="replace")
+    out = (res.stdout or "") + (res.stderr or "")
+    for v in keys.values():
+        out = out.replace(v, "***")
     if res.returncode != 0:
         _echo(f"✗ fly secrets import 실패 (앱 {app_name}): {out.strip()[:300]}")
         raise typer.Exit(1)
-    _echo(f"서버 비밀값에 {KEY_ENV}를 넣었어요 (앱 {app_name}, 값은 보이지 않음)")
+    _echo(f"서버 비밀값에 넣었어요 — {', '.join(keys)} (앱 {app_name}, 값은 보이지 않음)")
+    missing = [k for k in (EL_ENV, AI_ENV) if k not in keys]
+    if missing:
+        _echo(f"  PC에 없어서 뺀 키: {', '.join(missing)}")
     _echo("  다음: fly deploy --ha=false" if not deploy else "  서버에 반영하는 중이에요 (fly가 다시 켬)")
 
 

@@ -26,7 +26,8 @@ import secrets
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = "3"           # 1: events가 운영 DB 안에 있던 판 (2.0.0.dev4) · 3: 지문 · 초안 · 작업 (2.0.0.dev12)
+SCHEMA_VERSION = "4"           # 1: events가 운영 DB 안에 있던 판 (2.0.0.dev4) · 3: 지문 · 초안 · 작업 (2.0.0.dev12)
+#                                4: 모의고사 가져오기 · AI 사용량, 지문의 출처(origin) · 대조 원본(source) (2.0.0.dev13)
 ANALYTICS_VERSION = "1"
 KST = dt.timezone(dt.timedelta(hours=9))
 DB_NAME = "tutorkit.db"
@@ -116,6 +117,29 @@ CREATE TABLE IF NOT EXISTS drafts (
   info TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL,
   assignment_id TEXT
+);
+CREATE TABLE IF NOT EXISTS imports (
+  id TEXT PRIMARY KEY,
+  exam TEXT NOT NULL DEFAULT '',
+  exam_short TEXT NOT NULL DEFAULT '',
+  numbers TEXT NOT NULL DEFAULT '[]',
+  model TEXT NOT NULL DEFAULT '',
+  opts TEXT NOT NULL DEFAULT '{}',
+  job_id TEXT,
+  status TEXT NOT NULL DEFAULT 'queued',
+  result TEXT NOT NULL DEFAULT '{}',
+  usd REAL NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  finished_at TEXT
+);
+CREATE TABLE IF NOT EXISTS ai_usage (
+  month TEXT PRIMARY KEY,
+  calls INTEGER NOT NULL DEFAULT 0,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  cache_write INTEGER NOT NULL DEFAULT 0,
+  cache_read INTEGER NOT NULL DEFAULT 0,
+  usd REAL NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS jobs (
   id TEXT PRIMARY KEY,
@@ -227,9 +251,20 @@ def connect(path: str | Path, analytics: str | Path | None = None) -> sqlite3.Co
     return con
 
 
+# 이미 있는 표에 더하는 칸 (새 판을 올리면 prepare가 한 번 더한다)
+COLUMNS = (("passages", "origin", "TEXT NOT NULL DEFAULT ''"),     # '' = 선생님이 올림 · 'ai:모델:가져오기ID'
+           ("passages", "source", "TEXT NOT NULL DEFAULT ''"))     # PDF에서 뽑은 원문 · [해석] (S201 · S202 대조)
+
+
 def init(con: sqlite3.Connection) -> None:
     con.executescript(SCHEMA)
+    for table, col, decl in COLUMNS:
+        have = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+        if col not in have:
+            con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
     con.execute("INSERT OR IGNORE INTO meta (k, v) VALUES ('schema', ?)", (SCHEMA_VERSION,))
+    if int(get_meta(con, "schema") or 0) < int(SCHEMA_VERSION):
+        set_meta(con, "schema", SCHEMA_VERSION)
 
 
 def init_analytics(path: str | Path) -> None:

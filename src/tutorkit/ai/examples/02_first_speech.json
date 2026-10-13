@@ -1,0 +1,186 @@
+{
+ "schema": "tutorkit.passage/2",
+ "exam": "자작 지문 02 (tutorkit 예시 · 이야기)",
+ "exam_short": "자작 02",
+ "no": 1,
+ "type": "심경 변화",
+ "title": "떨리는 첫 발표",
+ "license": "original",
+ "sents": [
+  ["Mina stood backstage, [[1|holding]] her speech cards with trembling hands.", "미나는 떨리는 손으로 발표 카드를 쥔 채 무대 뒤에 서 있었다."],
+  ["In a few minutes, she would have to speak in front of the whole school for the first time.", "몇 분 후면, 그녀는 처음으로 전교생 앞에서 말해야 할 것이었다."],
+  ["\"What if I forget everything?\" she whispered to herself.", "\"내가 다 잊어버리면 어떡하지?\" 그녀는 혼잣말로 속삭였다."],
+  ["Her heart was pounding so loudly [[2|that]] she could hardly hear the applause for the speaker before her.", "그녀의 심장이 너무 크게 뛰어서 그녀는 앞 발표자를 위한 박수 소리를 거의 들을 수 없었다."],
+  ["Then her teacher, Mr. Kim, walked over and smiled at her.", "그때 그녀의 선생님인 김 선생님이 다가와 그녀에게 미소 지었다."],
+  ["\"You don't have to be perfect,\" he said. \"Just share [[3|what]] you care about.\"", "\"완벽할 필요는 없어.\" 그가 말했다. \"그냥 네가 소중하게 여기는 것을 나누렴.\""],
+  ["Mina took a deep breath and stepped onto the stage.", "미나는 심호흡을 하고 무대 위로 올라섰다."],
+  ["As she began to speak, she noticed her friends [[4|nodding]] in the front row, and her voice grew [[5|steady]].", "그녀가 말을 시작하자, 앞줄에서 친구들이 고개를 끄덕이는 것이 눈에 들어왔고, 그녀의 목소리는 안정되었다."],
+  ["When she finished, the hall filled with warm applause, and Mina felt a wave of [[6|relief]] and pride.", "그녀가 발표를 마쳤을 때, 강당은 따뜻한 박수로 가득 찼고, 미나는 안도감과 자부심이 밀려오는 것을 느꼈다."]
+ ],
+ "summary": {
+  "gist": "첫 발표를 앞두고 몹시 긴장했던 미나가 선생님의 격려를 받고 무대에 올라, 발표를 마친 뒤 안도감과 자부심을 느낀다.",
+  "flow": [
+   ["1~4", "무대 뒤에서 첫 발표를 앞둔 미나는 다 잊어버릴까 봐 몹시 긴장한다."],
+   ["5~6", "선생님이 다가와 완벽할 필요는 없다며 격려한다."],
+   ["7~9", "무대에 오른 미나는 친구들의 반응에 안정을 찾고, 박수 속에서 안도감과 자부심을 느낀다."]
+  ]
+ },
+ "done": "심경 변화: nervous → relieved (1~4번 떨리는 손·걱정·크게 뛰는 심장 → 9번 안도감과 자부심)",
+ "points": [
+  {
+   "kind": "어법",
+   "s": 1,
+   "target": "holding",
+   "form": "Mina stood backstage, [ {holding} / held ] her speech cards",
+   "why": "미나가 카드를 ‘쥐고 있는’ 능동 관계의 분사구문이므로 현재분사 holding. held는 수동(쥐어진)이 된다.",
+   "tags": ["분사"]
+  },
+  {
+   "kind": "어법",
+   "s": 4,
+   "target": "that",
+   "form": "Her heart was pounding so loudly [ {that} / which ] she could hardly hear",
+   "why": "‘너무 ~해서 …하다’의 so ~ that 구문. which는 관계대명사라 뒤에 불완전한 절이 와야 하는데, 뒤 절이 완전하다.",
+   "tags": ["접속사·전치사"]
+  },
+  {
+   "kind": "어법",
+   "s": 6,
+   "target": "what",
+   "form": "Just share [ {what} / that ] you care about",
+   "why": "선행사가 없고, share의 목적어이면서 care about의 목적어가 빠진 불완전한 절을 이끄므로 what. that은 앞에 선행사가 필요하다.",
+   "tags": ["관계사"]
+  },
+  {
+   "kind": "어법",
+   "s": 8,
+   "target": "nodding",
+   "form": "she noticed her friends [ {nodding} / to nod ] in the front row",
+   "why": "지각동사 notice는 목적격 보어로 동사원형이나 현재분사를 쓴다. to부정사는 쓸 수 없다.",
+   "tags": ["동사·준동사"]
+  },
+  {
+   "kind": "어법",
+   "s": 8,
+   "target": "steady",
+   "form": "and her voice grew [ {steady} / steadily ]",
+   "why": "grow가 ‘~해지다’라는 뜻의 2형식 동사이므로 보어 자리에 형용사 steady. 부사 steadily는 보어가 될 수 없다.",
+   "tags": ["형용사·부사"]
+  },
+  {
+   "kind": "어휘",
+   "s": 9,
+   "target": "relief",
+   "form": "Mina felt a wave of [ {relief} / regret ] and pride",
+   "why": "발표를 무사히 마치고 따뜻한 박수를 받았으므로 ‘안도감’. regret(후회)은 박수·자부심과 어울리지 않는다."
+  }
+ ],
+ "anim": {
+  "kind": "story",
+  "cast": [
+   {
+    "id": "mina",
+    "name": "Mina",
+    "look": "girl"
+   },
+   {
+    "id": "kim",
+    "name": "Mr. Kim",
+    "look": "man",
+    "color": "blue"
+   },
+   {
+    "id": "f1",
+    "color": "green"
+   },
+   {
+    "id": "f2",
+    "look": "girl",
+    "color": "blush"
+   }
+  ],
+  "shots": [
+   {
+    "s": "1~4",
+    "title": "무대 뒤",
+    "place": "stage",
+    "actors": [
+     {
+      "id": "mina",
+      "face": "nervous",
+      "act": "shake",
+      "say": "What if I forget everything?",
+      "tone": "whispers"
+     }
+    ],
+    "ask": {
+     "kind": "추론",
+     "q": "지금 미나의 마음은 어떨까요?",
+     "options": ["긴장되고 불안하다", "지루하고 무관심하다"],
+     "why": "떨리는 손(1번), 다 잊어버릴까 하는 걱정(3번), 크게 뛰는 심장(4번)이 모두 긴장을 보여 줘요."
+    }
+   },
+   {
+    "s": "5~6",
+    "title": "선생님의 격려",
+    "place": "stage",
+    "actors": [
+     {
+      "id": "mina",
+      "at": 0.36,
+      "face": "nervous"
+     },
+     {
+      "id": "kim",
+      "at": 0.66,
+      "face": "happy",
+      "act": "enter",
+      "say": "You don't have to be perfect."
+     }
+    ]
+   },
+   {
+    "s": "7~9",
+    "title": "무대 위에서",
+    "place": "stage",
+    "actors": [
+     {
+      "id": "mina",
+      "at": 0.62,
+      "face": "nervous",
+      "to": "relieved",
+      "change": 9,
+      "act": "enter"
+     },
+     {
+      "id": "f1",
+      "at": 0.14,
+      "face": "happy"
+     },
+     {
+      "id": "f2",
+      "at": 0.3,
+      "face": "happy"
+     }
+    ],
+    "ask": {
+     "after": 2,
+     "q": "미나의 목소리가 안정된 계기는 무엇일까요?",
+     "options": ["앞줄에서 고개를 끄덕이는 친구들", "강당을 가득 채운 박수"],
+     "why": "8번 문장에서 앞줄의 친구들이 고개를 끄덕이는 것을 보고 목소리가 안정되었어요. 박수는 발표를 마친 뒤(9번)예요."
+    }
+   }
+  ],
+  "final": {
+   "q": "글에 드러난 Mina의 심경 변화로 가장 적절한 것은?",
+   "options": [
+    "nervous → relieved",
+    "excited → disappointed",
+    "bored → curious",
+    "calm → nervous",
+    "grateful → jealous"
+   ],
+   "why": "1~4번 문장의 떨리는 손·다 잊어버릴까 하는 걱정·크게 뛰는 심장은 nervous, 9번 문장의 안도감(relief)과 자부심은 relieved."
+  }
+ }
+}

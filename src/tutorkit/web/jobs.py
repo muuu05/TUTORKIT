@@ -37,8 +37,10 @@ def stop_stale(con) -> int:
     """서버가 다시 켜질 때 — 하다 만 작업은 오류로 (다시 누르면 됨, 받은 목소리는 캐시에 남아 다시 사지 않음)."""
     cur = con.execute("UPDATE jobs SET status = 'error', error = ?, finished_at = ? "
                       "WHERE status IN ('queued', 'running')",
-                      ("서버가 다시 켜져서 멈췄어요 — 다시 만들어 주세요 (이미 받은 목소리는 다시 사지 않아요)",
-                       db.now()))
+                      ("서버가 다시 켜져서 멈췄어요 — 다시 해 주세요 "
+                       "(이미 받은 목소리 · 이미 만든 지문은 다시 사지 않아요)", db.now()))
+    if db.has_table(con, "imports"):
+        con.execute("UPDATE imports SET status = 'error' WHERE status IN ('queued', 'running')")
     return cur.rowcount or 0
 
 

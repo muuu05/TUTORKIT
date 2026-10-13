@@ -54,11 +54,14 @@ def read_passage(text: str, name: str) -> Loaded:
         raise BuildError("\n".join(e.problems)) from e
 
 
-def check(L: Loaded) -> list[dict]:
-    """지문 검사 — PC의 `tutorkit check`와 같은 규칙 (기출 원문 대조 S201은 원문 파일이 있을 때 PC에서)."""
+def check(L: Loaded, sources: dict[str, str] | None = None) -> list[dict]:
+    """지문 검사 — PC의 `tutorkit check`와 같은 규칙. sources(PDF에서 뽑은 원문 · 해석)가 있으면 원문 대조
+    (S201 영어 · S202 해석)까지 — 모의고사에서 가져온 지문은 서버가 원본을 지문과 함께 둔다."""
     p = L.passage
-    ctx = Context(profile="personal")
+    ctx = Context(profile="personal", sources=sources or None)
     vs = run(Scope.PASSAGE, L, ctx, where=p.ref, ignore=p.rules_ignore) + run(Scope.PASSAGES, [L], ctx)
+    if sources:
+        vs += run(Scope.SOURCE, L, ctx, where=p.ref, ignore=p.rules_ignore)
     return [_v(v) for v in vs]
 
 

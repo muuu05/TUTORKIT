@@ -85,6 +85,14 @@ tutorkit은 김병무 선생님의 수능·내신 영어 과외 자료를 만드
 - **폰에서 만들기**(`/t/passages` · `web/studio.py` · `builder.py`): 선생님은 폰으로 다 관리한다 (2026-10-12 결정). 지문 JSON은 Claude가
   만들어 선생님이 폰으로 올린다 — 서버의 지문에는 기출 원문이 있으니 선생님 화면에서만. 서버에서 만든 수업 페이지는 브라우저
   넘침 검사 없이 만들므로 **폰 미리보기(★)** 뒤에 배정한다. ElevenLabs 키는 서버 비밀값(`tutorkit web secret`)으로만.
+- **모의고사 PDF에서 가져오기**(`/t/import` · `web/imports.py` · `ai/`): 서버가 문제지 · 해설지 PDF에서 원문 · [해석]을 뽑고 Claude API가
+  지문 JSON을 쓴다 (2026-10-13 결정 — 해석은 해설지 원본, 주로 글자가 있는 PDF). 원칙:
+  - 영어 원문 · 해석은 글자 그대로 — 뽑은 원문 · [해석]을 대조 원본으로 두고 S201 · S202로 검사, 걸리면 고쳐 쓰게 한다.
+    이 대조를 끄거나 느슨하게 만들지 않는다. [해석]을 못 뽑은 번호는 쓰지 않는다 (해석을 지어내지 않게).
+  - AI가 쓴 지문은 `AI 작성` 표시 — 선생님이 내용 확인 · 미리보기(★) 뒤에 배정한다. 정답은 정답표 그림으로 확인.
+  - Claude API 키(`ANTHROPIC_API_KEY`)는 `tutorkit ai key` 입력 칸 → `tutorkit web secret`으로만. 한 달 상한(`TUTORKIT_AI_MONTHLY_USD`).
+  - 작성 지침은 `src/tutorkit/ai/guide.md`(서버 이미지에 docs/가 없어서 패키지 안). 데이터 규칙 · 형식을 바꾸면 guide.md도 함께 고친다.
+    예시는 `src/tutorkit/ai/examples/` — examples/와 같은 파일이어야 한다 (test_ai가 확인).
 
 ## 명령
 
@@ -115,7 +123,8 @@ tutorkit web assign 지문.json --students 민지 [--due 날짜]                
 tutorkit web assign out/이름_questions.json --students 민지 [--hide-answers]  # 변형 숙제 (서술형은 빠짐)
 tutorkit web status | sync | add-student 별칭                                 # 누가 했는지 · 기록 가져오기 · 학생 등록
 tutorkit web connect [--remove]                                              # 선생님 키: 입력 칸 → 서버 확인 → 사용자 환경 변수
-tutorkit web push 지문들 [--voices] · web secret                              # 지문 · 목소리 설정을 서버로 · 키를 서버 비밀값으로
+tutorkit ai key [--remove]                                                   # Claude API 키(모의고사 가져오기): 입력 칸 → 확인
+tutorkit web push 지문들 [--voices] · web secret                              # 지문 · 목소리 설정을 서버로 · 키들을 서버 비밀값으로
 tutorkit web init | key | serve --data webdata                               # 서버 저장소 · 선생님 키 · 내 PC에서 시험
 python -m tutorkit.web init | key | prepare | remind --data 저장소           # 서버 콘솔 (Fly.io: fly ssh console -C "…")
 tutorkit bank list | stats | rebuild

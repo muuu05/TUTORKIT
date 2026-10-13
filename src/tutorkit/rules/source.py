@@ -63,3 +63,31 @@ def transcription(L, ctx):
         for f in frags:
             if f not in original:
                 yield Finding(f"{si}번 문장 조각이 원문에 없음: '{f[:80]}'")
+
+
+def normalize_ko(t: str) -> str:
+    """해석 대조용 — 마크업 기호 · 띄어쓰기 · 따옴표 · 줄임표 모양 차이를 지운다 (PDF 줄바꿈으로 띄어쓰기가 흔들림)."""
+    for a, b in (*_QUOTES, ("…", "..."), ("∼", "~"), ("〜", "~"), ("·", "·")):
+        t = t.replace(a, b)
+    t = re.sub(r"\[\[\d+\||\]\]|<<|>>|`", "", t)
+    return re.sub(r"\s+", "", t)
+
+
+@rule("S202", "해석이 해설지 [해석]과 글자 그대로 같음 (띄어쓰기 · 따옴표 모양 제외)",
+      severity=Severity.WARN, scope=Scope.SOURCE,
+      principle="해석은 해설지 원본 그대로 — 다듬거나 새로 쓰지 않는다 (CLAUDE.md 4). 해설지를 함께 뽑았을 때만 대조")
+def translation_verbatim(L, ctx):
+    if ctx.sources is None:
+        return
+    p = L.passage
+    raw = ctx.sources.get(f"{p.exam_short}|{p.no}|ko")
+    if not raw:
+        return
+    whole = normalize_ko(raw)
+    pairs = list(p.sents) + ([p.sumline] if p.sumline else [])
+    for si, (_, ko) in enumerate(pairs, 1):
+        k = normalize_ko(ko or "")
+        if k and k not in whole:
+            where = "요약문" if p.sumline and si == len(pairs) else f"{si}번 문장"
+            yield Finding(f"{where} 해석이 해설지 [해석]에 없음: '{(ko or '')[:60]}'",
+                          hint="해설지 [해석]에서 그 문장 부분을 글자 그대로 잘라 쓴다")

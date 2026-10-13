@@ -25,36 +25,43 @@ def clean_name(name: str) -> str:
     return name[:40] or f"지문_{db.today_kst()}"
 
 
-def save_passage(con: sqlite3.Connection, name: str, text: str) -> tuple[sqlite3.Row, bool]:
-    """지문 저장 — 같은 이름이면 바꾼다. 형식이 틀리면 builder.BuildError. → (행, 새로 만들었는지)."""
+def save_passage(con: sqlite3.Connection, name: str, text: str, *, sources: dict[str, str] | None = None,
+                 origin: str | None = None) -> tuple[sqlite3.Row, bool]:
+    """지문 저장 — 같은 이름이면 바꾼다. 형식이 틀리면 builder.BuildError. → (행, 새로 만들었는지).
+
+    sources: PDF에서 뽑은 원문 · [해석] ({"시험|번호": 영어, "시험|번호|ko": 해석}) — 같이 두고, 나중에 고친 JSON을
+    다시 올려도 원문 대조(S201 · S202)를 한다. origin: 'ai:모델:가져오기ID' (None이면 '' = 선생님이 올림)."""
     name = clean_name(name)
     L = builder.read_passage(text, name)
     p = L.passage
-    problems = builder.check(L)
+    old = con.execute("SELECT id, source FROM passages WHERE name = ?", (name,)).fetchone()
+    if sources is None and old is not None and old["source"]:
+        sources = json.loads(old["source"])                  # 고쳐 올려도 원본과 계속 대조
+    problems = builder.check(L, sources=sources)
     body = json.dumps(json.loads(text.lstrip("﻿")), ensure_ascii=False)
     title = f"{p.ref} · {p.title}" if p.title else p.ref
     lic = p.effective_license or ""
+    src = json.dumps(sources, ensure_ascii=False) if sources else ""
     now = db.now()
-    old = con.execute("SELECT id FROM passages WHERE name = ?", (name,)).fetchone()
     with db.Tx(con):
         if old:
             con.execute("UPDATE passages SET title = ?, body = ?, license = ?, has_anim = ?, problems = ?, "
-                        "updated_at = ? WHERE id = ?",
-                        (title, body, lic, int(builder.has_anim(L)), json.dumps(problems, ensure_ascii=False), now,
-                         old["id"]))
+                        "origin = ?, source = ?, updated_at = ? WHERE id = ?",
+                        (title, body, lic, int(builder.has_anim(L)), json.dumps(problems, ensure_ascii=False),
+                         origin or "", src, now, old["id"]))
             pid = old["id"]
         else:
             pid = db.new_id("p_", 8)
-            con.execute("INSERT INTO passages (id, name, title, body, license, has_anim, problems, created_at, "
-                        "updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            con.execute("INSERT INTO passages (id, name, title, body, license, has_anim, problems, origin, source, "
+                        "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (pid, name, title, body, lic, int(builder.has_anim(L)),
-                         json.dumps(problems, ensure_ascii=False), now, now))
+                         json.dumps(problems, ensure_ascii=False), origin or "", src, now, now))
     return passage(con, pid), old is None
 
 
 def passages(con: sqlite3.Connection) -> list[sqlite3.Row]:
-    return con.execute("SELECT id, name, title, license, has_anim, problems, created_at, updated_at FROM passages "
-                       "ORDER BY updated_at DESC").fetchall()
+    return con.execute("SELECT id, name, title, license, has_anim, problems, origin, created_at, updated_at "
+                       "FROM passages ORDER BY updated_at DESC").fetchall()
 
 
 def passage(con: sqlite3.Connection, pid: str) -> sqlite3.Row | None:

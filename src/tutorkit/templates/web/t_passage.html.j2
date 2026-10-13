@@ -3,6 +3,7 @@
 {% block content %}
 {% if anim %}<span class="badge">스토리보드</span>{% endif %}
 {% if row.license == 'restricted' %}<span class="badge">기출 · 해당 학생에게만</span>{% elif row.license == 'original' %}<span class="badge">자작</span>{% endif %}
+{% if ai %}<span class="badge ai">AI 작성 · 확인해 주세요</span>{% endif %}
 <h1>{{ row.title }}</h1>
 <p class="muted small">{{ row.name }} · 문장 {{ p.sents|length }}개 · 출제 포인트 {{ p.points|length }}개 · {{ row.updated_at|kst }}</p>
 {% if saved %}<p class="note">저장했어요.</p>{% endif %}
@@ -23,6 +24,24 @@
   {% if errs %}<p class="small" style="margin:8px 0 0">오류가 있으면 Claude에게 위 문구를 보내고 고친 JSON을 다시 올리세요.</p>{% endif %}
   {% endif %}
 </div>
+
+<details class="card check-view" {{ 'open' if ai }} style="margin-top:12px">
+  <summary><b>내용 확인</b> <span class="muted small">정답 · 요지 · 출제 포인트 · 문장과 해석</span></summary>
+  {% if ai %}<p class="note small" style="margin:10px 0 0">AI가 쓴 부분: 정답 반영 · 출제 포인트 · 근거 · 요지 · 흐름{{ ' · 변형 데이터' if p.variants.model_dump(exclude_defaults=True) }}{{ ' · 스토리보드' if anim }}.
+    영어 원문과 해석은 PDF와 글자 그대로 대조했어요 (S201 · S202){% if ai.iid %} · <a href="{{ url_for('studio.import_page', iid=ai.iid) }}">정답표 그림</a>{% endif %}</p>{% endif %}
+  <dl class="kv" style="margin-top:10px">
+    <dt>정답</dt><dd>{{ p.done|rich if p.done else '—' }}</dd>
+    <dt>요지</dt><dd>{{ p.summary.gist|rich if p.summary else '—' }}</dd>
+  </dl>
+  <div class="small" style="font-weight:700;margin:12px 0 4px">출제 포인트 {{ p.points|length }}개</div>
+  <ol class="pts">{% for pt in p.points %}
+    <li><span class="badge">{{ pt.kind }}</span> <span class="muted small">{{ pt.s }}번 문장</span> <b class="en">{{ pt.target }}</b>
+      <div class="en small">{{ pt.form|form }}</div><div class="hint">{{ pt.why|rich }}</div></li>{% endfor %}</ol>
+  <details style="margin-top:8px"><summary class="small">문장과 해석 {{ p.sents|length }}개</summary>
+    <ol class="sents">{% for en, ko in p.sents %}<li><div class="en">{{ en|en_pair }}</div><div class="muted small">{{ ko|rich }}</div></li>{% endfor %}
+    {% if p.sumline %}<li class="sum"><div class="en">{{ p.sumline[0]|en_pair }}</div><div class="muted small">{{ p.sumline[1]|rich }}</div></li>{% endif %}</ol>
+  </details>
+</details>
 
 <h2>수업 페이지 만들기</h2>
 <form method="post" action="{{ url_for('studio.make_lesson', pid=row.id) }}" class="card"
