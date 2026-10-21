@@ -200,6 +200,9 @@ fly deploy --ha=false
 ```
 
 배포는 Fly의 원격 빌더가 `Dockerfile`로 이미지를 만듭니다 (PC에 Docker가 없어도 됨). 끝나면 `https://tutorkit-bm.fly.dev`.
+부품(의존 패키지) 층은 코드와 따로라, 부품 목록이 그대로면 코드만 바뀐 배포는 몇 MB만 올립니다. `pushing layer …`가 한 층에서
+10분 넘게 그대로면 Ctrl+C(지금 서버는 그대로 — 새 판은 올리기가 끝나야 켜짐) → 다시 `fly deploy --ha=false`, 또 멈추면
+`fly deploy --ha=false --depot=false`(Fly 자체 빌더로).
 
 **④ 선생님 키** — 한 번만 나옵니다 → 비밀번호 관리자에:
 

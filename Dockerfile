@@ -4,11 +4,15 @@
 # pdfplumber · pypdfium2는 모의고사 PDF에서 원문 · 해설 · 정답표 그림 뽑기(Claude API로 지문 쓰기 전에).
 FROM python:3.12-slim
 WORKDIR /app
+# ① 부품(의존 패키지)만 먼저 — 설치하면 약 220MB(압축 약 76MB, 반은 imageio-ffmpeg · numpy). 이 줄이 그대로면
+#    빌더가 지난번 층을 다시 쓰고 레지스트리에도 이미 있어서, 코드만 바뀐 배포는 아래의 작은 층(몇 MB)만 올라간다.
+#    (예전에는 코드와 부품이 한 층이라 배포 때마다 76MB를 다시 올렸음 — 2026-10-21 올리기가 17분 넘게 멈춤)
+RUN pip install --no-cache-dir "flask>=3.0" "pydantic>=2" "jinja2>=3.1" "cryptography>=41" "gunicorn>=22" \
+      "numpy>=1.24" "imageio-ffmpeg>=0.4.9" "tinycss2>=1.2" "pdfplumber>=0.10" "pypdfium2>=4"
+# ② tutorkit 코드 (부품은 위에서 설치 — --no-deps)
 COPY pyproject.toml README.md ./
 COPY src ./src
-RUN pip install --no-cache-dir --no-deps . \
- && pip install --no-cache-dir "flask>=3.0" "pydantic>=2" "jinja2>=3.1" "cryptography>=41" "gunicorn>=22" \
-      "numpy>=1.24" "imageio-ffmpeg>=0.4.9" "tinycss2>=1.2" "pdfplumber>=0.10" "pypdfium2>=4"
+RUN pip install --no-cache-dir --no-deps .
 ENV TUTORKIT_WEB_DATA=/data TUTORKIT_WEB_PROXIES=1 PYTHONUNBUFFERED=1
 EXPOSE 8080
 # 시작할 때 저장소만 준비하고(키는 만들지 않음 · 이전 판 옮기기), 서버를 띄운다. 일꾼은 하나(-w 1) —
