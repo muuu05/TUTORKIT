@@ -21,14 +21,14 @@
   <label>시험 이름 <span class="muted small" style="font-weight:400">(짧게 · 비우면 문제지에서 읽어요)</span>
     <input type="text" name="exam" placeholder="예: 2025.09 고2" value="{{ form.get('exam', '') }}" maxlength="30" autocomplete="off"></label>
   <label>모델<select name="model">{% for k, m in models.items() %}
-    <option value="{{ k }}" {{ 'selected' if k == (form.get('model') or model) }}>{{ m.label|replace(' — ', ' · ') }} · 약 ${{ '%.2f'|format(est[k]) }}</option>{% endfor %}</select></label>
+    <option value="{{ k }}" {{ 'selected' if k == (form.get('model') or model) }}>{{ m.label|replace(' — ', ' · ') }} · 약 {{ est[k]|usd }}</option>{% endfor %}</select></label>
   <p class="muted small" style="margin:-4px 0 0">비용은 한 지문(번호 하나 · 장문은 묶음 하나) 기준 대략값</p>
   <div class="checks">
     <label><input type="checkbox" name="variants" value="1" {{ 'checked' if not form or form.get('variants') }}> 변형 숙제용 데이터</label>
     <label><input type="checkbox" name="anim" value="1" {{ 'checked' if not form or form.get('anim') }}> 스토리보드 (내용 애니메이션)</label>
   </div>
   <div class="row"><button class="btn primary" type="submit" {{ 'disabled' if not key }}>가져오기</button>
-    <span class="muted small">이번 달 약 ${{ '%.2f'|format(used) }} / 상한 ${{ '%.0f'|format(cap) }}</span></div>
+    <span class="muted small">이번 달 약 {{ used|usd }} / 상한 ${{ '%.0f'|format(cap) }}</span></div>
 </form>
 <p class="muted small">비용은 공식 요금표({{ prices_checked }} 확인)로 계산한 대략값이에요. 실제 청구는 Claude Console에서 봐요.
   번호마다 1~3분 — 화면을 닫아도 서버에서 계속 만들어요.</p>
@@ -40,7 +40,7 @@
     <b>{{ r.exam_short }}</b> · {{ r.numbers|replace('[', '')|replace(']', '') }}번
     <span class="chip {{ 'done' if r.status == 'done' else ('late' if r.status in ('error', 'partial') else 'todo') }}" style="margin-left:4px">
       {{ {'done': '끝', 'partial': '일부만', 'error': '멈춤', 'running': '만드는 중', 'queued': '기다리는 중'}.get(r.status, r.status) }}</span>
-    <div class="muted small">{{ r.created_at|kst }} · 약 ${{ '%.2f'|format(r.usd) }}</div></a>
+    <div class="muted small">{{ r.created_at|kst }} · 약 {{ r.usd|usd }}</div></a>
 {% endfor %}</div>
 {% endif %}
 {% endblock %}

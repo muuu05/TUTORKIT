@@ -93,6 +93,11 @@ def test_numbers_exam_and_reply_parsing():
         A.parse_json_reply("JSON 없음")
     usage = {"input_tokens": 20000, "output_tokens": 6000}
     assert C.cost_usd("claude-opus-5-5", usage) == 0.2 and C.cost_usd("claude-sonnet-5-5", usage) == 0.1
+    assert C.cost_usd("claude-haiku-5-5", usage) == 0.005                     # 20000×0.10 + 6000×0.50
+    big = {"input_tokens": 20000, "cache_read_input_tokens": 90000, "output_tokens": 6000}   # 요청 하나 10만 넘음
+    assert C.cost_usd("claude-haiku-5-5", big) == 0.0295                      # 비싼 구간: 0.50 · 0.05 · 2.50
+    assert C.cost_usd("모르는-모델", usage) == C.cost_usd("claude-opus-5-5", usage)
+    assert list(C.MODELS)[0] == C.DEFAULT_MODEL == "claude-haiku-5-5"         # 싼 것부터, 기본은 가장 싼 것
     assert A.example_for(forgetting_unit()) == "02_2211_32.json"                       # 빈칸 → 빈칸 예시
 
 
@@ -161,7 +166,9 @@ def test_import_writes_checked_passage(srv, claude, monkeypatch):
     monkeypatch.setattr("tutorkit.ai.author.extract_units", lambda mun, hsj, nums: [forgetting_unit(n) for n in nums])
     t = srv["t"]
     page = t.get("/t/import").get_data(as_text=True)
-    assert "모의고사 PDF에서 가져오기" in page and "약 $0.25" in page and "이번 달 약 $0.00 / 상한 $20" in page
+    assert "모의고사 PDF에서 가져오기" in page and "이번 달 약 $0.00 / 상한 $20" in page
+    assert re.search(r'value="claude-haiku-5-5" selected>Haiku 5.5 · 가장 쌈 · 약 \$0.01', page), page[:4000]
+    assert "Opus 5.5 · 가장 좋음 · 약 $0.35" in page
     assert "모의고사 PDF에서 가져오기 →" in t.get("/t/passages").get_data(as_text=True)
     r = follow(srv, start(srv))
     body = r.get_data(as_text=True)
@@ -215,6 +222,28 @@ def test_import_fixes_after_check_then_retry(srv, claude, monkeypatch):
     claude.mode = "ok"
     r = follow(srv, srv["t"].post(f"/t/import/{iid}/retry", data={"csrf": srv["csrf"]}))
     assert "검사 통과" in r.get_data(as_text=True) or "경고 있음" in r.get_data(as_text=True)
+
+
+def test_import_cheap_first_then_stronger_retry(srv, claude, monkeypatch):
+    """싼 모델(Haiku)로 먼저 → 안 된 번호만 한 단계 좋은 모델(처음 골라 둠)로 다시 — 된 번호는 다시 사지 않음."""
+    monkeypatch.setattr("tutorkit.ai.author.extract_units", lambda mun, hsj, nums: [forgetting_unit(n) for n in nums])
+    claude.mode = "garbage"
+    body = follow(srv, start(srv, numbers="29", model="claude-haiku-5-5")).get_data(as_text=True)
+    assert "못 만듦" in body and {g["model"] for g in claude.got} == {"claude-haiku-5-5"}
+    assert re.search(r'value="claude-sonnet-5-5" selected>Sonnet 5.5 · 중간', body), body[-3000:]
+    assert "Haiku 5.5 · 3번 써서" in body
+    iid = re.search(r"/t/import/(i_[a-z0-9]+)/retry", body).group(1)
+    claude.mode, n = "ok", len(claude.got)
+    r = follow(srv, srv["t"].post(f"/t/import/{iid}/retry", data={"csrf": srv["csrf"], "model": "claude-sonnet-5-5"}))
+    body = r.get_data(as_text=True)
+    assert "Sonnet 5.5 · 1번 써서" in body and [g["model"] for g in claude.got[n:]] == ["claude-sonnet-5-5"]
+    con = wdb.connect(srv["data"] / wdb.DB_NAME)
+    assert con.execute("SELECT origin FROM passages").fetchone()["origin"].startswith("ai:claude-sonnet-5-5:")
+    assert con.execute("SELECT model FROM imports").fetchone()["model"] == "claude-sonnet-5-5"
+    assert wdb.get_meta(con, "ai_model") == "claude-haiku-5-5"            # 다음 가져오기는 여전히 싼 모델로
+    # 모르는 모델을 보내면 그대로 (Sonnet)
+    srv["t"].post(f"/t/import/{iid}/retry", data={"csrf": srv["csrf"], "model": "gpt-5"})
+    assert con.execute("SELECT model FROM imports").fetchone()["model"] == "claude-sonnet-5-5"
 
 
 def test_import_guards(srv, claude, monkeypatch):

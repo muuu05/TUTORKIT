@@ -2,7 +2,8 @@
 
     create()   PDF를 /data/imports/<ID>/에 두고 기록 하나 (시험 이름은 비우면 문제지 첫 쪽에서 읽음)
     run()      뒤에서(작업 큐) — 원문 · 해설 뽑기 → 정답표 그림 → 번호마다 쓰기 · 검사 · 고쳐 쓰기 → 지문으로 저장
-    retry      잘 안 된 번호만 다시 (이미 된 번호는 다시 사지 않음)
+    retry      잘 안 된 번호만 다시 (이미 된 번호는 다시 사지 않음) — 모델을 바꿀 수 있다
+               (싼 모델로 먼저, 안 된 것만 좋은 모델로)
 
 비용: 시작 전에 대략값, 끝나면 실제값(응답의 토큰 수 × 공식 요금). 한 달 상한(TUTORKIT_AI_MONTHLY_USD, 기본 20달러)을
 넘으면 새로 시작하지 않고, 하던 가져오기도 다음 번호에서 멈춘다. 만든 지문은 선생님 확인(★) 뒤에 수업에 쓴다.
@@ -22,8 +23,10 @@ from . import db, library
 
 DIR = "imports"
 MONTHLY_ENV, DEFAULT_MONTHLY = "TUTORKIT_AI_MONTHLY_USD", 20.0
-# 한 지문 대략 달러 (입력 1.5~3만 · 출력 0.4~0.8만 토큰, 고쳐 쓰기 한 번 포함 — 공식 요금으로 계산)
-EST_PER_UNIT = {"claude-opus-5-5": 0.25, "claude-sonnet-5-5": 0.12}
+# 한 지문 대략 달러 — 입력 약 1.5만 토큰(지침 · 예시 1만은 캐시) · 출력 1~1.5만 토큰
+# (지문 JSON 4~8천 + 생각 — 생각도 출력 요금),
+# 고쳐 쓰기를 셋 중 하나꼴로 넣어 공식 요금(2026-10-21 확인)으로 계산한 어림값. 실제값은 끝난 뒤 응답의 토큰 수로.
+EST_PER_UNIT = {"claude-haiku-5-5": 0.01, "claude-sonnet-5-5": 0.20, "claude-opus-5-5": 0.35}
 MAX_PDF = 20 * 1024 * 1024
 
 
@@ -63,7 +66,7 @@ def add_month(con, usage: dict, usd: float, calls: int = 1) -> None:
 
 
 def estimate(numbers: list[int], model: str) -> float:
-    return round(len(A.units_of(numbers)) * EST_PER_UNIT.get(model, 0.25), 2)
+    return round(len(A.units_of(numbers)) * EST_PER_UNIT.get(model, max(EST_PER_UNIT.values())), 2)
 
 
 def folder(data: str | Path, iid: str) -> Path:
@@ -142,6 +145,21 @@ def set_job(con, iid: str, jid: str) -> None:
     con.execute("UPDATE imports SET job_id = ?, status = 'queued' WHERE id = ?", (jid, iid))
 
 
+def set_model(con, iid: str, model: str) -> str:
+    """다시 하기 전에 모델 바꾸기 (모르는 모델이면 그대로). → 쓸 모델."""
+    row = get(con, iid)
+    model = model if model in C.MODELS else (row["model"] or C.DEFAULT_MODEL)
+    con.execute("UPDATE imports SET model = ? WHERE id = ?", (model, iid))
+    return model
+
+
+def stronger(model: str) -> str:
+    """다시 할 때 처음 골라 둘 모델 — 한 단계 좋은 것 (가장 좋은 것이면 그대로)."""
+    keys = list(C.MODELS)
+    i = keys.index(model) if model in keys else len(keys) - 1
+    return keys[min(i + 1, len(keys) - 1)]
+
+
 def delete(con, data: str | Path, iid: str) -> None:
     """가져오기 기록과 올린 PDF를 지운다 (만든 지문은 그대로)."""
     shutil.rmtree(folder(data, iid), ignore_errors=True)
@@ -187,7 +205,8 @@ def run(con, data: str | Path, iid: str, progress) -> None:
         if u.no in done:
             out.append(done[u.no])
             continue
-        entry = {"no": u.no, "label": u.label, "numbers": list(u.numbers), "status": "failed", "usd": 0.0}
+        entry = {"no": u.no, "label": u.label, "numbers": list(u.numbers), "status": "failed", "usd": 0.0,
+                 "model": model}
         if u.problem:
             entry["message"] = u.problem
             out.append(entry)

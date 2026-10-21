@@ -295,6 +295,7 @@ def author(client: C.ClaudeClient, model: str, u: Unit, *, exam: str, exam_short
             progress("Claude가 쓰는 중" if r == 0 else f"검사에서 나온 것 고쳐 쓰는 중 ({r}번째)")
         reply, usage, stop = client.message(model=model, system=system, messages=messages)
         C.add_usage(res.usage, usage)
+        res.usd = round(res.usd + C.cost_usd(model, usage), 4)          # 요청마다 (요금 구간이 요청 하나 기준)
         try:
             text = parse_json_reply(reply)
         except ValueError as e:
@@ -309,5 +310,4 @@ def author(client: C.ClaudeClient, model: str, u: Unit, *, exam: str, exam_short
             break
         messages += [{"role": "assistant", "content": reply}, {"role": "user", "content": fix_text(fix)}]
     res.fix = [] if res.ok else (best if best is not None else fix)
-    res.usd = C.cost_usd(model, res.usage)
     return res

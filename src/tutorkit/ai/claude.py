@@ -3,7 +3,7 @@
     POST /v1/messages   (x-api-key · anthropic-version 2023-06-01)
     GET  /v1/models     키 확인 (토큰이 들지 않음)
 
-요금표는 공식 요금 페이지(platform.claude.com/docs/en/about-claude/pricing, 2026-10-13 확인)의 값이고,
+요금표는 공식 요금 페이지(platform.claude.com/docs/en/about-claude/pricing, 2026-10-21 확인)의 값이고,
 화면에 '대략 비용'을 보여 주는 데만 쓴다. 실제 청구는 Console에서.
 """
 
@@ -18,13 +18,19 @@ import urllib.request
 KEY_ENV, BASE_ENV = "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"
 API = "https://api.anthropic.com"
 VERSION = "2023-06-01"
-PRICES_CHECKED = "2026-10-13"
-# 달러 / 100만 토큰: 입력 · 출력 · 캐시 쓰기(5분) · 캐시 읽기
+PRICES_CHECKED = "2026-10-21"
+# 달러 / 100만 토큰: 입력 · 출력 · 캐시 쓰기(5분) · 캐시 읽기. 싼 것부터 (폰 화면의 모델 고르기 순서).
+# 생각(thinking) 토큰도 출력 요금 — 응답의 output_tokens에 들어 있다
+# (Opus 5.5는 늘 생각, Sonnet 5.5 · Haiku 5.5는 기본으로 생각).
+# Haiku 5.5는 요청 하나의 입력(캐시 포함)이 10만 토큰을 넘으면 long 값 — 지문 하나는 2만 토큰 안팎이라 거의 해당 없음.
 MODELS = {
+    "claude-haiku-5-5": {"label": "Haiku 5.5 — 가장 쌈", "in": 0.10, "out": 0.50, "cw": 0.125, "cr": 0.01,
+                         "long_at": 100_000, "long": {"in": 0.50, "out": 2.50, "cw": 0.625, "cr": 0.05}},
+    "claude-sonnet-5-5": {"label": "Sonnet 5.5 — 중간", "in": 2.0, "out": 10.0, "cw": 2.5, "cr": 0.10},
     "claude-opus-5-5": {"label": "Opus 5.5 — 가장 좋음", "in": 4.0, "out": 20.0, "cw": 5.0, "cr": 0.20},
-    "claude-sonnet-5-5": {"label": "Sonnet 5.5 — 절반 값", "in": 2.0, "out": 10.0, "cw": 2.5, "cr": 0.10},
 }
-DEFAULT_MODEL = "claude-opus-5-5"
+# 기본은 가장 싼 것 (2026-10-21, 선생님: 비용이 너무 비싸다) — 안 된 번호만 좋은 모델로 다시
+DEFAULT_MODEL = "claude-haiku-5-5"
 # 등급(usage tier)의 한 달 최대 사용액에 닿으면 429 + 이 error_code, retry-after 없음 — 다음 달까지 다시 하지 않는다
 # (공식 문서 platform.claude.com/docs/en/api/rate-limits, 2026-10-13 확인)
 TIER_CAP = "enforced_spend_limit_reached"
@@ -53,10 +59,16 @@ def _base() -> str:
 
 
 def cost_usd(model: str, usage: dict) -> float:
-    """응답의 usage → 대략 달러 (모르는 모델은 Opus 값으로 넉넉히)."""
-    p = MODELS.get(model) or MODELS[DEFAULT_MODEL]
-    tok = (usage.get("input_tokens", 0) * p["in"] + usage.get("output_tokens", 0) * p["out"]
-           + usage.get("cache_creation_input_tokens", 0) * p["cw"] + usage.get("cache_read_input_tokens", 0) * p["cr"])
+    """응답 하나의 usage → 대략 달러 (모르는 모델은 가장 비싼 값으로 넉넉히). 요청마다 따로 계산해서 더한다
+    (Haiku의 10만 토큰 넘는 값이 요청 하나 기준이라)."""
+    p = MODELS.get(model) or max(MODELS.values(), key=lambda m: m["out"])
+    n = {k: int(usage.get(k) or 0) for k in ("input_tokens", "output_tokens", "cache_creation_input_tokens",
+                                             "cache_read_input_tokens")}
+    prompt = n["input_tokens"] + n["cache_creation_input_tokens"] + n["cache_read_input_tokens"]
+    if p.get("long_at") and prompt > p["long_at"]:
+        p = {**p, **p["long"]}
+    tok = (n["input_tokens"] * p["in"] + n["output_tokens"] * p["out"]
+           + n["cache_creation_input_tokens"] * p["cw"] + n["cache_read_input_tokens"] * p["cr"])
     return round(tok / 1_000_000, 4)
 
 
@@ -105,7 +117,7 @@ def _message(code: int, body: bytes, model: str = "") -> str:
 
 
 class ClaudeClient:
-    def __init__(self, key: str | None = None, base: str | None = None, timeout: float = 600.0, retries: int = 3,
+    def __init__(self, key: str | None = None, base: str | None = None, timeout: float = 900.0, retries: int = 3,
                  sleep=time.sleep):
         self.key = key if key is not None else api_key()
         if not self.key:
@@ -150,8 +162,9 @@ class ClaudeClient:
         return [m.get("id", "") for m in data.get("data") or [] if isinstance(m, dict)]
 
     def message(self, *, model: str, system: list[dict], messages: list[dict],
-                max_tokens: int = 16000) -> tuple[str, dict, str]:
-        """→ (글, usage, stop_reason). system은 글 조각 목록 (마지막 조각에 cache_control을 붙이면 캐시)."""
+                max_tokens: int = 32000) -> tuple[str, dict, str]:
+        """→ (글, usage, stop_reason). system은 글 조각 목록 (마지막 조각에 cache_control을 붙이면 캐시).
+        max_tokens는 생각 + 답 전체의 상한 — 지문 JSON(4~8천 토큰)이 생각 때문에 잘리지 않게 넉넉히 (쓴 만큼만 청구)."""
         data = self._call("POST", "/v1/messages", {"model": model, "max_tokens": max_tokens, "system": system,
                                                   "messages": messages}, model=model)
         text = "".join(c.get("text", "") for c in data.get("content") or [] if c.get("type") == "text")

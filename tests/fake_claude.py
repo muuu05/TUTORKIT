@@ -66,7 +66,8 @@ class FakeClaude:
                 if not self._auth():
                     return
                 if self.path.startswith("/v1/models"):
-                    self._send(200, {"data": [{"id": "claude-opus-5-5"}, {"id": "claude-sonnet-5-5"}]})
+                    self._send(200, {"data": [{"id": "claude-opus-5-5"}, {"id": "claude-sonnet-5-5"},
+                                              {"id": "claude-haiku-5-5"}]})
                 else:
                     self._send(404, {"type": "error", "error": {"type": "not_found_error", "message": "no"}})
 

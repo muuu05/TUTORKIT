@@ -4,7 +4,7 @@
 <p class="small"><a href="{{ url_for('studio.import_form') }}">← 가져오기</a></p>
 <span class="badge">모의고사 가져오기</span>
 <h1>{{ imp.exam_short }} · {{ numbers|join(', ') }}번</h1>
-<p class="muted small">{{ imp.exam }} · {{ imp.model }} · {{ imp.created_at|kst }} · 비용 약 ${{ '%.2f'|format(imp.usd) }}</p>
+<p class="muted small">{{ imp.exam }} · {{ imp.model }} · {{ imp.created_at|kst }} · 비용 약 {{ imp.usd|usd }}</p>
 {% if job and job.status == 'error' and job.error %}<p class="alert small" role="alert" style="white-space:pre-wrap">{{ job.error }}</p>{% endif %}
 
 {% set units = res.get('units', []) %}
@@ -18,7 +18,7 @@
       {% set st = {'ok': ('done', '검사 통과'), 'warn': ('', '경고 있음'), 'error': ('late', '오류 남음'), 'failed': ('late', '못 만듦')}[u.status] %}
       <span class="chip {{ st[0] }}">{{ st[1] }}</span></div>
     {% if u.title %}<div style="margin-top:4px">{{ u.title }}</div>{% endif %}
-    <div class="muted small">{% if u.rounds %}{{ u.rounds }}번 써서{% if u.rounds > 1 %} (검사 뒤 고쳐 씀){% endif %} · {% endif %}약 ${{ '%.2f'|format(u.usd or 0) }}
+    <div class="muted small">{% if u.model and u.model in models %}{{ models[u.model].label.split(' — ')[0] }} · {% endif %}{% if u.rounds %}{{ u.rounds }}번 써서{% if u.rounds > 1 %} (검사 뒤 고쳐 씀){% endif %} · {% endif %}약 {{ u.usd|usd }}
       {% if u.errors or u.warnings %} · 오류 {{ u.errors }} · 경고 {{ u.warnings }}{% endif %}</div>
     {% if u.message %}<p class="small" style="margin:6px 0 0;{{ 'color:var(--warn)' if u.status in ('error', 'failed') }}">{{ u.message }}</p>{% endif %}
     {% if u.pid %}<div class="row" style="margin-top:8px"><a class="btn small" href="{{ url_for('studio.passage_page', pid=u.pid) }}">내용 확인 ★</a></div>{% endif %}
@@ -35,11 +35,17 @@
 {% if res.get('answers') %}<p class="muted small">글자로 읽힌 정답: {% for k, v in res.answers.items() %}{{ k }}번 {{ v }}{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
 
 <h2>다음</h2>
+{% if left %}
+<form method="post" action="{{ url_for('studio.import_retry', iid=imp.id) }}" class="card form-grid" style="margin-bottom:12px"
+      data-confirm="안 된 {{ left|length }}개만 다시 써요 (된 번호는 다시 사지 않아요). 할까요?">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label>다시 쓸 모델<select name="model">{% for k, m in models.items() %}
+    <option value="{{ k }}" {{ 'selected' if k == retry_model }}>{{ m.label|replace(' — ', ' · ') }} · 약 {{ est[k]|usd }}</option>{% endfor %}</select></label>
+  <p class="muted small" style="margin:-4px 0 0">안 된 {{ left|length }}개만 다시 써요 — 된 번호는 다시 사지 않아요. 검사를 통과하지 못했으면 한 단계 좋은 모델로.</p>
+  <div class="row"><button class="btn" type="submit">안 된 번호만 다시</button></div>
+</form>
+{% endif %}
 <div class="row">
-  {% if left %}
-  <form method="post" action="{{ url_for('studio.import_retry', iid=imp.id) }}" data-confirm="안 된 {{ left|length }}개만 다시 써요 (된 번호는 다시 사지 않아요). 할까요?">
-    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn" type="submit">안 된 번호만 다시</button></form>
-  {% endif %}
   <a class="btn ghost" href="{{ url_for('studio.passages_page') }}">만들기로</a>
   <form method="post" action="{{ url_for('studio.import_delete', iid=imp.id) }}" data-confirm="가져오기 기록과 올린 PDF를 지울까요? (만든 지문은 그대로예요)">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn small ghost" type="submit">기록 · PDF 지우기</button></form>

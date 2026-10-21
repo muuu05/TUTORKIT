@@ -91,6 +91,8 @@ tutorkit은 김병무 선생님의 수능·내신 영어 과외 자료를 만드
     이 대조를 끄거나 느슨하게 만들지 않는다. [해석]을 못 뽑은 번호는 쓰지 않는다 (해석을 지어내지 않게).
   - AI가 쓴 지문은 `AI 작성` 표시 — 선생님이 내용 확인 · 미리보기(★) 뒤에 배정한다. 정답은 정답표 그림으로 확인.
   - Claude API 키(`ANTHROPIC_API_KEY`)는 `tutorkit ai key` 입력 칸 → `tutorkit web secret`으로만. 한 달 상한(`TUTORKIT_AI_MONTHLY_USD`).
+  - 기본 모델은 가장 싼 Haiku 5.5 (2026-10-21, 선생님: 비용이 너무 비싸다) — 기본을 비싼 모델로 바꾸지 않는다.
+    검사를 통과하지 못한 번호만 결과 화면의 [안 된 번호만 다시]에서 좋은 모델로 (선생님이 고름).
   - 작성 지침은 `src/tutorkit/ai/guide.md`(서버 이미지에 docs/가 없어서 패키지 안). 데이터 규칙 · 형식을 바꾸면 guide.md도 함께 고친다.
     예시는 `src/tutorkit/ai/examples/` — examples/와 같은 파일이어야 한다 (test_ai가 확인).
 

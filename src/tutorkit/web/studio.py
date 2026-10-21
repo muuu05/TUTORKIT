@@ -301,13 +301,16 @@ def _import_or_404(iid: str):
 @bp.get("/import/<iid>")
 @teacher_required
 def import_page(iid: str):
+    from ..ai import claude as C
+
     con = get_db()
     row = _import_or_404(iid)
     job = jobs.get(con, row["job_id"]) if row["job_id"] else None
     if job is not None and job["status"] in ("queued", "running"):
         return redirect(url_for("studio.job_page", jid=job["id"]))
     return render_template("web/t_import_result.html.j2", nav="passages", imp=row, res=imports.result(row),
-                           numbers=json.loads(row["numbers"]), job=job)
+                           numbers=json.loads(row["numbers"]), job=job, models=C.MODELS, est=imports.EST_PER_UNIT,
+                           retry_model=imports.stronger(row["model"] or C.DEFAULT_MODEL))
 
 
 @bp.get("/import/<iid>/answers.png")
@@ -342,6 +345,8 @@ def import_retry(iid: str):
                                message=f"Claude API 상한 ${imports.monthly_cap():.0f} — 다음 달에 다시 하거나 "
                                        f"fly.toml의 {imports.MONTHLY_ENV}를 바꿔 주세요",
                                back=url_for("studio.import_page", iid=row["id"])), 400
+    if request.form.get("model"):
+        imports.set_model(con, iid, request.form["model"])
     return _start_import(con, iid)
 
 
