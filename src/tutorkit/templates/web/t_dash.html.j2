@@ -41,4 +41,20 @@
   <a class="btn small ghost" href="{{ url_for('teacher.backup') }}">운영 DB 백업</a>
 </div>
 <p class="muted small">PC에서 <span class="mono">tutorkit web sync</span>를 하면 학생별 기록 파일(리포트 · 다음 수업 제안)과 학습 분석 DB 사본이 내 PC에 쌓여요.</p>
+
+{# 선생님 앱으로 쓰기 — 홈 화면에 추가하지 않은 브라우저에서만 보인다 (app.js) #}
+<section class="card app-card" id="app-card" hidden>
+  <div class="app-head">
+    <img src="{{ url_for('static', filename='teacher-icon-192.png') }}" alt="" width="44" height="44">
+    <b>선생님 앱으로 쓰기</b>
+  </div>
+  <div class="app-ins" hidden>
+    <p class="small">홈 화면에 추가하면 먹색 아이콘을 눌러 바로 이 화면이 열려요. 학생 앱(노랑)과 따로 설치되고,
+      로그인은 {{ teacher_days }}일 동안 유지돼요. 앱으로 처음 열 때 선생님 키를 한 번 더 물어볼 수 있어요.</p>
+    <button class="btn small ins-btn" type="button" hidden>홈 화면에 추가</button>
+    <p class="small ins-ios" hidden>Safari에서 <b>공유</b> 버튼(네모에 위쪽 화살표)을 누르고 <b>홈 화면에 추가</b>를 골라 주세요.</p>
+    <p class="small ins-other" hidden>브라우저 메뉴(⋮)에서 <b>홈 화면에 추가</b> 또는 <b>앱 설치</b>를 골라 주세요.
+      설치한 뒤 아이콘을 길게 누르면 가져오기 · 만들기 · 학생으로 바로 갈 수 있어요.</p>
+  </div>
+</section>
 {% endblock %}

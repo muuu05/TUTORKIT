@@ -1,13 +1,18 @@
 {% extends "web/base.html.j2" %}
 {% block title %}선생님 로그인{% endblock %}
+{% block manifest %}{{ url_for('pwa.teacher_manifest') }}{% endblock %}
+{% block apptitle %}{{ app_name }} 선생님{% endblock %}
+{% block touchicon %}{{ url_for('static', filename='teacher-apple-touch-icon.png') }}{% endblock %}
 {% block content %}
 <div class="enter">
   <div class="brand"><b>tutorkit</b> 선생님</div>
   <h1>선생님 키를 넣어 주세요</h1>
   {% if error %}<p class="alert small" role="alert">{{ error }}</p>{% endif %}
-  <form method="post" action="{{ url_for('teacher.login') }}" class="form-grid" autocomplete="off">
+  <form method="post" action="{{ url_for('teacher.login') }}" class="form-grid">
     <input type="hidden" name="next" value="{{ next }}">
-    <label for="key">선생님 키<input id="key" type="password" name="key" required autofocus></label>
+    {# 비밀번호 관리자가 키를 저장하고 다음엔 채워 주게 (앱으로 처음 열 때 키를 다시 물을 수 있어서) #}
+    <input type="text" name="username" value="{{ app_name }} 선생님" autocomplete="username" readonly hidden>
+    <label for="key">선생님 키<input id="key" type="password" name="key" required autofocus autocomplete="current-password"></label>
     <button class="btn primary" type="submit">들어가기</button>
   </form>
   <p class="muted small" style="margin-top:18px">키를 잃어버렸으면 서버 콘솔에서 새로 만드세요 (docs/WEB.md 4절).</p>

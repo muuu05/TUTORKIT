@@ -136,7 +136,7 @@ def dashboard():
         cards.append({"a": a, "rows": rows, "sum": service.summary(rows)})
     closed = [a for a in service.assignments(con, active_only=False) if not a["active"]]
     return render_template("web/t_dash.html.j2", cards=cards, closed=closed, students=service.students(con),
-                           today=db.today_kst())
+                           today=db.today_kst(), teacher_days=TEACHER_DAYS)
 
 
 @bp.get("/a/<aid>")

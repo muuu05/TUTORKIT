@@ -1,4 +1,8 @@
 {% extends "web/base.html.j2" %}
+{# 선생님 화면은 선생님 앱(먹색 아이콘, /t/에서 시작) — 학생 앱과 따로 홈 화면에 추가된다 #}
+{% block manifest %}{{ url_for('pwa.teacher_manifest') }}{% endblock %}
+{% block apptitle %}{{ app_name }} 선생님{% endblock %}
+{% block touchicon %}{{ url_for('static', filename='teacher-apple-touch-icon.png') }}{% endblock %}
 {% block wrapclass %} wide{% endblock %}
 {% block top %}
 <div class="top">

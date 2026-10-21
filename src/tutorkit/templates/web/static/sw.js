@@ -1,7 +1,7 @@
 /* tutorkit 서비스 워커 — 알림 보여 주기 · 알림을 누르면 과제 열기 · 인터넷이 끊겼을 때 안내 화면.
  * 과제 · 답 · 학생 정보는 저장하지 않는다 (안내 화면과 그 모양에 필요한 파일만). 판을 바꾸면 CACHE 이름을 올린다. */
 'use strict';
-var CACHE = 'tutorkit-v1';
+var CACHE = 'tutorkit-v2';      /* v2: 끊김 안내의 [다시 열기]가 보던 주소로 (선생님 앱) */
 var PRECACHE = ['/offline', '/static/web.css', '/static/icon-192.png'];
 
 self.addEventListener('install', function (e) {

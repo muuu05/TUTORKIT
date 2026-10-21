@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>{% block title %}{{ app_name }}{% endblock %}</title>
-<link rel="manifest" href="/manifest.webmanifest">
+<link rel="manifest" href="{% block manifest %}/manifest.webmanifest{% endblock %}">
 <meta name="theme-color" content="#fafaf7">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="{{ app_name }}">
+<meta name="apple-mobile-web-app-title" content="{% block apptitle %}{{ app_name }}{% endblock %}">
 <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icon-32.png') }}">
-<link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
+<link rel="apple-touch-icon" href="{% block touchicon %}{{ url_for('static', filename='apple-touch-icon.png') }}{% endblock %}">
 <link rel="stylesheet" href="{{ url_for('static', filename='web.css') }}">
 <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </head>

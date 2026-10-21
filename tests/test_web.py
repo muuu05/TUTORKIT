@@ -725,6 +725,82 @@ def test_pwa_manifest_worker_and_icons(server):
     assert "worker-src 'self'" in c.get("/").headers["Content-Security-Policy"]
 
 
+def test_teacher_app_manifest_and_pages(server):
+    """선생님 앱: 학생 앱과 따로 설치(id · scope /t/), 먹색 아이콘, 바로 가기,
+    선생님 화면 · 로그인 화면이 이 manifest를 씀."""
+    anon = server["app"].test_client()
+    r = anon.get("/t/manifest.webmanifest")                     # 로그인 없이 (브라우저가 쿠키 없이 가져감)
+    assert r.status_code == 200 and r.headers["Content-Type"].startswith("application/manifest+json")
+    m = json.loads(r.data)
+    assert (m["id"], m["scope"], m["start_url"], m["display"]) == ("/t/", "/t/", "/t/", "standalone")
+    assert m["name"] == m["short_name"] == "tutorkit 선생님"
+    assert [i["src"] for i in m["icons"]] == ["/static/teacher-icon-192.png", "/static/teacher-icon-512.png",
+                                              "/static/teacher-icon-maskable-512.png"]
+    for icon in [i["src"] for i in m["icons"]] + ["/static/teacher-apple-touch-icon.png"]:
+        got = anon.get(icon)
+        assert got.status_code == 200 and got.data[:8] == b"\x89PNG\r\n\x1a\n", icon
+    urls = [x["url"] for x in m["shortcuts"]]
+    assert urls == ["/t/import", "/t/passages", "/t/students"]
+    login = anon.get("/t/login").get_data(as_text=True)
+    assert 'rel="manifest" href="/t/manifest.webmanifest"' in login
+    assert 'name="apple-mobile-web-app-title" content="tutorkit 선생님"' in login
+    assert "teacher-apple-touch-icon" in login
+    assert 'autocomplete="current-password"' in login and 'autocomplete="off"' not in login   # 비밀번호 관리자
+    t, _ = teacher_client(server)
+    for u in urls:
+        assert t.get(u).status_code == 200, u
+    dash = t.get("/t/").get_data(as_text=True)
+    assert 'href="/t/manifest.webmanifest"' in dash and 'id="app-card"' in dash and "선생님 앱으로 쓰기" in dash
+    assert "로그인은 30일 동안" in dash and 'class="app-push"' not in dash
+    home = anon.get("/").get_data(as_text=True)                  # 학생 화면은 그대로 학생 앱
+    assert 'rel="manifest" href="/manifest.webmanifest"' in home and "teacher-" not in home
+    assert 'href=""' in anon.get("/offline").get_data(as_text=True)             # 다시 열기 = 보던 주소
+    assert "tutorkit-v2" in anon.get("/sw.js").get_data(as_text=True)
+
+
+@pytest.mark.slow
+def test_teacher_app_card_in_browser(server):
+    """실제 브라우저: 아이폰 · 안드로이드 크기로 과제 현황의 '선생님 앱으로 쓰기' 안내 — 알림 칸이 없어도 오류 없이."""
+    from werkzeug.serving import make_server
+
+    from .test_video import _chromium_ok
+
+    if not _chromium_ok():
+        pytest.skip("Chromium 없음")
+    from playwright.sync_api import sync_playwright
+
+    httpd = make_server("127.0.0.1", 0, server["app"])
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_port}"
+    uas = {"ios": ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+                   "Version/18.0 Mobile/15E148 Safari/604.1", ".ins-ios"),
+           "android": ("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) "
+                       "Chrome/126.0 Mobile Safari/537.36", ".ins-other")}
+    try:
+        with sync_playwright() as pw:
+            b = pw.chromium.launch()
+            for name, (ua, sel) in uas.items():
+                ctx = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
+                                    user_agent=ua)
+                p = ctx.new_page()
+                errors: list[str] = []
+                p.on("pageerror", lambda e, errs=errors: errs.append(str(e)))
+                p.goto(base + "/t/login")
+                p.fill("#key", server["key"])
+                with p.expect_navigation():
+                    p.tap("button[type=submit]")
+                p.wait_for_selector("#app-card:not([hidden])")
+                assert p.is_visible(sel), name
+                assert p.evaluate("document.querySelector('link[rel=manifest]').getAttribute('href')") == \
+                    "/t/manifest.webmanifest"
+                assert p.evaluate("document.documentElement.scrollWidth") <= 390
+                assert errors == [], (name, errors)
+                ctx.close()
+            b.close()
+    finally:
+        httpd.shutdown()
+
+
 @pytest.mark.slow
 def test_pwa_in_browser(server):
     """실제 브라우저(안드로이드 휴대폰 크기): 서비스 워커 등록 · '앱처럼 쓰기' 카드 · 인터넷이 끊기면 안내 화면."""
