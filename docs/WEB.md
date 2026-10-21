@@ -134,13 +134,18 @@ tutorkit web push examples\original --voices   # (선택) PC의 지문 · data/v
 - **비용**: 시작 전에 대략값(한 지문 Opus 5.5 약 $0.25 · Sonnet 5.5 약 $0.12 — 입력 1.5~3만 · 출력 0.4~0.8만 토큰으로 공식 요금표에서 계산),
   끝나면 응답의 토큰 수로 실제값. 공식 요금(2026-10-13): Opus 5.5 입력 $4 · 출력 $20, Sonnet 5.5 $2 · $10 (100만 토큰당), 캐시 읽기 1/20.
 - **한 달 상한**: `TUTORKIT_AI_MONTHLY_USD`(기본 20달러, `fly.toml`의 `[env]`) — 넘으면 새로 시작하지 않고 하던 것도 다음 번호에서 멈춤.
-  Console의 결제 화면에서도 월 지출 한도를 걸어 두면 이중 안전장치.
+  이것은 대략값으로 세는 tutorkit 쪽 상한이고, 진짜 상한은 **Console → Settings → Billing → Spend limits**([Set limit])에 거는 한도
+  (닿으면 API가 400 `usage limits` 오류 → 결과 화면에 한국어 안내, 다음 달 또는 한도를 올리면 다시 됨). 등급(usage tier)의 월 최대
+  사용액(429 `enforced_spend_limit_reached`)은 다음 달 1일 00:00 UTC까지 안 되니 다시 시도하지 않음.
 - **API 키**: Claude 구독과 별도인 Claude Console(platform.claude.com) 키. Max 요금제는 매달 API 크레딧(Max 5x 100달러 · 20x 200달러)을
-  claude.ai 설정 → 결제에서 Console 조직에 연결해 쓸 수 있음 (Pro는 없음). 넣기는 `tutorkit ai key`(입력 칸) → `tutorkit web secret` → `fly deploy --ha=false`.
+  claude.ai 설정 → Billing의 API credits → [Link organization]으로 Console 조직에 연결해 쓸 수 있음 (Pro는 없음, Max로 7일이 지나야
+  연결 가능, 이월 없음, 다 쓰고 다른 크레딧이 없으면 다음 달까지 멈춤 — 구독 요금에 더 청구되지 않음).
+  넣기는 `tutorkit ai key`(입력 칸) → `tutorkit web secret` → `fly deploy --ha=false`.
 - **잘 안 맞는 것**: 글자가 없는 스캔본 · 사진(지금은 안 받음), 도표(25) · 인물 일치(26) · 안내문(27~28), 교육청 2단/3단과 많이 다른 배치의 PDF.
   번호를 찾지 못하거나 [해석]이 없으면 그 번호는 쓰지 않음 (해석을 지어내지 않게) — 결과 화면에 까닭.
 - 올린 PDF는 `/data/imports/<ID>/`(정답표 그림 포함, [안 된 번호만 다시]에 씀) — 결과 화면의 [기록 · PDF 지우기]로 지움 (만든 지문은 남음).
-- 보내는 것: 문항 원문 · 해설지 블록 · 정답표 그림 (학생 정보는 보내지 않음). Anthropic API는 기본적으로 받은 내용을 학습에 쓰지 않음.
+- 보내는 것: 문항 원문 · 해설지 블록 · 정답표 그림 (학생 정보는 보내지 않음). Anthropic API는 기본적으로 받은 내용을 학습에 쓰지 않고,
+  입력 · 출력은 기본 30일 안에 지움 (정책 위반 검토 등 예외는 privacy.claude.com, 2026-10-13 확인).
 
 ## 3. 학생 화면
 

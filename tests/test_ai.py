@@ -139,6 +139,21 @@ def test_client_errors_and_retry(claude):
         C.ClaudeClient(key="wrong-key-000000000000000000").models()
 
 
+def test_client_spend_limits(claude):
+    """Console에서 정한 사용 한도(400) · 등급의 한 달 최대 사용액(429, 다시 해 봐야 안 됨 → 바로 멈춤)."""
+    sleeps = []
+    c = C.ClaudeClient(sleep=sleeps.append)
+    msg = [{"role": "user", "content": "x"}]
+    claude.mode = "spend_limit"
+    with pytest.raises(C.ClaudeError, match="Spend limits에서") as e:
+        c.message(model="claude-opus-5-5", system=[], messages=msg)
+    assert e.value.code == 400 and "크레딧" not in str(e.value)
+    claude.mode, claude.calls = "tier_cap", 0
+    with pytest.raises(C.ClaudeError, match="한국 오전 9시") as e:
+        c.message(model="claude-opus-5-5", system=[], messages=msg)
+    assert e.value.code == 429 and claude.calls == 1 and sleeps == []
+
+
 # ---------------------------------------------------------------------------
 # 폰 화면 · 서버에서 끝까지
 # ---------------------------------------------------------------------------

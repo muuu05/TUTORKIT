@@ -15,7 +15,9 @@
 - **S202** (경고): 해석이 해설지 [해석]과 글자 그대로 (띄어쓰기 · 따옴표 · 백틱 제외) — `tutorkit check --source`로도 (extract 결과의 translations)
 - PC: `tutorkit ai key`(Claude API 키 — 입력 칸 → 확인 → 사용자 환경 변수), `web secret`이 있는 키를 모두(ElevenLabs · Claude) 한 번에
 - 배포: Dockerfile에 pdfplumber · pypdfium2. 선생님 화면 아래에 판 번호(베타 중 어느 판인지)
-- 테스트 214개 (가져오기 9개 — 가짜 Claude 서버 · 합성 모의고사 PDF)
+- Claude API 한도: Console에서 정한 사용 한도(Spend limit, 400 `usage limits`) · 등급의 월 최대 사용액(429
+  `enforced_spend_limit_reached` — 다음 달까지 안 되니 다시 시도하지 않음)에 닿으면 무엇을 하면 되는지 한국어로
+- 테스트 215개 (가져오기 10개 — 가짜 Claude 서버 · 합성 모의고사 PDF)
 
 ## 2.0.0.dev12 — 2026-10-12
 

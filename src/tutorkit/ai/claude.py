@@ -25,6 +25,9 @@ MODELS = {
     "claude-sonnet-5-5": {"label": "Sonnet 5.5 — 절반 값", "in": 2.0, "out": 10.0, "cw": 2.5, "cr": 0.10},
 }
 DEFAULT_MODEL = "claude-opus-5-5"
+# 등급(usage tier)의 한 달 최대 사용액에 닿으면 429 + 이 error_code, retry-after 없음 — 다음 달까지 다시 하지 않는다
+# (공식 문서 platform.claude.com/docs/en/api/rate-limits, 2026-10-13 확인)
+TIER_CAP = "enforced_spend_limit_reached"
 
 
 class ClaudeError(RuntimeError):
@@ -63,17 +66,25 @@ def add_usage(total: dict, usage: dict) -> dict:
     return total
 
 
-def _detail(body: bytes) -> tuple[str, str]:
+def _detail(body: bytes) -> tuple[str, str, str]:
+    """오류 응답 → (type, message, details.error_code)."""
     try:
         err = json.loads(body.decode("utf-8", "replace")).get("error") or {}
-        return str(err.get("type") or ""), str(err.get("message") or "")[:240]
+        det = err.get("details") if isinstance(err.get("details"), dict) else {}
+        return str(err.get("type") or ""), str(err.get("message") or "")[:240], str(det.get("error_code") or "")
     except (ValueError, AttributeError):
-        return "", body.decode("utf-8", "replace")[:240]
+        return "", body.decode("utf-8", "replace")[:240], ""
 
 
 def _message(code: int, body: bytes, model: str = "") -> str:
-    kind, why = _detail(body)
+    kind, why, ecode = _detail(body)
     low = why.lower()
+    if ecode == TIER_CAP:            # 등급의 한 달 최대 사용액 — 다시 해 봐야 다음 달까지 안 됨
+        return ("Claude API 등급(usage tier)의 한 달 최대 사용액에 닿았어요 — 다음 달 1일 00:00 UTC(한국 오전 9시)에 "
+                f"풀려요. 더 써야 하면 Console에서 등급을 올려 주세요 ({why})")
+    if "usage limits" in low:        # 선생님이 Console에서 정한 사용 한도 (Settings → Billing → Spend limits)
+        return ("Console에서 정한 사용 한도(Spend limit)에 닿았어요 — Console → Settings → Billing → Spend limits에서 "
+                f"한도를 올리거나 다음 달에 다시 해 주세요 ({why})")
     if "credit balance" in low or "billing" in low:
         return ("Claude API 크레딧이 부족해요 — Console(platform.claude.com) → 결제에서 충전하거나, Max 요금제라면 "
                 f"claude.ai 설정 → 결제에서 월 API 크레딧을 연결해 주세요 ({why})")
@@ -115,7 +126,8 @@ class ClaudeClient:
                     return json.loads(r.read().decode("utf-8"))
             except urllib.error.HTTPError as e:
                 payload = e.read()
-                if e.code in (429, 500, 502, 503, 504, 529) and attempt < self.retries:
+                if (e.code in (429, 500, 502, 503, 504, 529) and attempt < self.retries
+                        and TIER_CAP.encode() not in payload):
                     try:
                         wait = float(e.headers.get("retry-after") or 0)
                     except ValueError:
