@@ -85,6 +85,9 @@ tutorkit은 김병무 선생님의 수능·내신 영어 과외 자료를 만드
 - **선생님 앱**(2026-10-21): 학생 앱(`/manifest.webmanifest`, id · scope `/`)과 따로 설치되는 `/t/manifest.webmanifest`
   (id · scope `/t/`, 먹색 아이콘 `teacher-*.png`). 선생님 화면 템플릿은 `t_base`를 쓰거나 `t_login`처럼 manifest · apptitle · touchicon
   블록을 선생님 것으로 — 학생 manifest로 두면 홈 화면에 추가했을 때 학생 첫 화면이 열린다.
+- 선생님 로그인은 쓸 때마다 다시 180일 · 로그인한 날부터 1년이면 키를 다시 (2026-10-21). 키를 새로 만들면 모든 기기 로그아웃.
+- **카카오톡 안의 브라우저**(사용자 에이전트 `KAKAOTALK`, 휴대폰): 선생님 화면은 열지 않는다(`inapp.teacher_blocked`) — 카톡 안에서
+  선생님 키를 받는 화면을 만들지 않는다. 학생 화면은 열되 맨 위에 [인터넷 앱으로 열기] (`web/inapp.py`, 2026-10-21 결정).
 - **폰에서 만들기**(`/t/passages` · `web/studio.py` · `builder.py`): 선생님은 폰으로 다 관리한다 (2026-10-12 결정). 지문 JSON은 Claude가
   만들어 선생님이 폰으로 올린다 — 서버의 지문에는 기출 원문이 있으니 선생님 화면에서만. 서버에서 만든 수업 페이지는 브라우저
   넘침 검사 없이 만들므로 **폰 미리보기(★)** 뒤에 배정한다. ElevenLabs 키는 서버 비밀값(`tutorkit web secret`)으로만.

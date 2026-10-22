@@ -38,6 +38,7 @@
 <p class="muted small">끝낸 과제도 다시 열어 볼 수 있어요. 첫 번째 답이 선생님께 전달돼요.</p>
 {% endif %}
 
+{% if not in_kakao() %}{# 카톡 안에서는 홈 화면에 추가 · 알림이 안 돼서 이 카드 대신 맨 위 안내 #}
 <section class="card app-card" id="app-card" data-vapid="{{ config['VAPID_PUBLIC'] }}" hidden>
   <div class="app-head">
     <img src="{{ url_for('static', filename='icon-192.png') }}" alt="" width="44" height="44">
@@ -57,4 +58,5 @@
     </div>
   </div>
 </section>
+{% endif %}
 {% endblock %}

@@ -131,7 +131,7 @@ def create_app(data: str | Path | None = None, dev: bool = False, testing: bool 
 
     from ..render import TEMPLATES, en_pair, form, rich
     from ..render.variants import stem
-    from . import pwa, student, studio, teacher
+    from . import inapp, pwa, student, studio, teacher
 
     d = data_dir(data)
     if not store_exists(d):
@@ -161,7 +161,8 @@ def create_app(data: str | Path | None = None, dev: bool = False, testing: bool 
     env.filters.update(rich=rich, stem=stem, kst=db.kst_short, en_pair=en_pair, form=form, usd=usd)
     from .. import __version__
 
-    env.globals.update(circled=("①", "②", "③", "④", "⑤"), app_name=app.config["APP_NAME"], version=__version__)
+    env.globals.update(circled=("①", "②", "③", "④", "⑤"), app_name=app.config["APP_NAME"], version=__version__,
+                       **inapp.context())
     env.tests["hangul"] = lambda s: any("가" <= ch <= "힣" for ch in (s or ""))
 
     @app.teardown_appcontext

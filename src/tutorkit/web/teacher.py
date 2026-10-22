@@ -34,13 +34,25 @@ from flask import (
 )
 
 from ..variants.model import QuestionSet
-from . import analytics, db, get_db, limiter, notify, public_url, service
+from . import analytics, db, get_db, inapp, limiter, notify, public_url, service
 from .security import check_key, client_ip
 from .service import ServiceError
 
 bp = Blueprint("teacher", __name__, url_prefix="/t")
 api = Blueprint("teacher_api", __name__, url_prefix="/api/t")
-TEACHER_DAYS = 30
+# 로그인 유지 (선생님 결정 2026-10-21: 쓸 때마다 연장) — 마지막으로 쓴 날부터 TEACHER_DAYS, 그래도 로그인한 날부터
+# TEACHER_MAX_DAYS가 지나면 키를 다시. 폰을 잃어버리면 서버 콘솔에서 키를 새로 만들어 모든 기기를 로그아웃(kmark).
+TEACHER_DAYS = 180                # 쿠키도 180일(PERMANENT_SESSION_LIFETIME, 쓸 때마다 다시)
+TEACHER_MAX_DAYS = 365
+DAY = 86400
+
+
+@bp.before_request
+def _not_in_kakao():
+    """선생님 화면은 카카오톡 안의 브라우저에서 열지 않는다 — 로그인 칸도 (inapp.py)."""
+    if inapp.in_kakao():
+        return inapp.teacher_blocked()
+    return None
 
 
 def _key_ok(key: str) -> bool:
@@ -55,10 +67,24 @@ def _key_mark() -> str:
 
 
 def is_teacher() -> bool:
-    if not session.get("teacher") or session.get("teacher_until", 0) <= time.time():
+    now = time.time()
+    if not session.get("teacher") or session.get("teacher_until", 0) <= now:
+        return False
+    since = float(session.get("teacher_since") or now)        # 이 판 전에 들어온 기기는 지금부터 센다
+    if now - since > TEACHER_MAX_DAYS * DAY:
         return False
     mark = _key_mark()
-    return bool(mark) and hmac.compare_digest(str(session.get("kmark", "")), mark)
+    if not (mark and hmac.compare_digest(str(session.get("kmark", "")), mark)):
+        return False
+    _slide(now, since)
+    return True
+
+
+def _slide(now: float, since: float) -> None:
+    """쓸 때마다 다시 TEACHER_DAYS (로그인한 날부터 TEACHER_MAX_DAYS까지만) — 세션은 하루에 한 번만 고친다."""
+    until = min(now + TEACHER_DAYS * DAY, since + TEACHER_MAX_DAYS * DAY)
+    if "teacher_since" not in session or until - float(session.get("teacher_until", 0)) > DAY:
+        session["teacher_since"], session["teacher_until"] = since, until
 
 
 def teacher_required(f):
@@ -109,7 +135,8 @@ def login():
     session.update(keep)
     session.permanent = True
     session["teacher"] = True
-    session["teacher_until"] = time.time() + TEACHER_DAYS * 86400
+    now = time.time()
+    session["teacher_since"], session["teacher_until"] = now, now + TEACHER_DAYS * DAY
     session["kmark"] = _key_mark()                       # 키를 새로 만들면 이 로그인은 끝난다
     return redirect(nxt if nxt.startswith("/t") else url_for("teacher.dashboard"))
 
@@ -118,7 +145,7 @@ def login():
 @teacher_required
 def logout():
     check_csrf()
-    for k in ("teacher", "teacher_until", "kmark"):
+    for k in ("teacher", "teacher_until", "teacher_since", "kmark"):
         session.pop(k, None)
     return redirect(url_for("teacher.login"))
 

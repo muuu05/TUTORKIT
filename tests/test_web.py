@@ -751,11 +751,78 @@ def test_teacher_app_manifest_and_pages(server):
         assert t.get(u).status_code == 200, u
     dash = t.get("/t/").get_data(as_text=True)
     assert 'href="/t/manifest.webmanifest"' in dash and 'id="app-card"' in dash and "선생님 앱으로 쓰기" in dash
-    assert "로그인은 30일 동안" in dash and 'class="app-push"' not in dash
+    assert "쓸 때마다 로그인이 180일씩" in dash and 'class="app-push"' not in dash
     home = anon.get("/").get_data(as_text=True)                  # 학생 화면은 그대로 학생 앱
     assert 'rel="manifest" href="/manifest.webmanifest"' in home and "teacher-" not in home
     assert 'href=""' in anon.get("/offline").get_data(as_text=True)             # 다시 열기 = 보던 주소
     assert "tutorkit-v2" in anon.get("/sw.js").get_data(as_text=True)
+
+
+def test_teacher_login_slides_with_use(server, monkeypatch):
+    """선생님 로그인: 쓸 때마다 다시 180일 — 180일 넘게 안 쓰면 끝, 계속 써도 로그인한 날부터 1년이면 키를 다시."""
+    from types import SimpleNamespace
+
+    from tutorkit.web import teacher as T
+
+    now = [1_800_000_000.0]
+    monkeypatch.setattr(T, "time", SimpleNamespace(time=lambda: now[0]))
+    t, _ = teacher_client(server)
+    with t.session_transaction() as sess:
+        assert sess["teacher_until"] - sess["teacher_since"] == 180 * T.DAY
+    for _ in range(6):                                   # 두 달마다 한 번씩 쓰면 계속 로그인 (1년 안)
+        now[0] += 59 * T.DAY
+        assert t.get("/t/").status_code == 200
+    now[0] += 12 * T.DAY                                 # 로그인한 날부터 366일 — 계속 썼어도 키를 다시
+    r = t.get("/t/")
+    assert r.status_code == 302 and "/t/login" in r.headers["Location"]
+    t2, _ = teacher_client(server)                        # 새로 로그인 → 181일 동안 안 쓰면 끝
+    now[0] += 181 * T.DAY
+    assert t2.get("/t/").status_code == 302
+    t3, _ = teacher_client(server)                        # 이 판 전에 들어온 기기(teacher_since 없음)는 지금부터
+    with t3.session_transaction() as sess:
+        del sess["teacher_since"]
+    assert t3.get("/t/").status_code == 200
+    with t3.session_transaction() as sess:
+        assert sess["teacher_since"] == now[0]
+
+
+KAKAO_ANDROID = ("Mozilla/5.0 (Linux; Android 14; SM-S921N Build/UP1A.231005.007; wv) AppleWebKit/537.36 "
+                 "(KHTML, like Gecko) Version/4.0 Chrome/126.0.6478.71 Mobile Safari/537.36;KAKAOTALK 2510850")
+KAKAO_IOS = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+             "Mobile/15E148 KAKAOTALK 25.8.5")
+
+
+def test_kakao_inapp_teacher_blocked_student_banner(server):
+    """카카오톡 안의 브라우저: 선생님 화면은 열지 않고(로그인 칸 없음), 학생 화면은 맨 위에 [인터넷 앱으로 열기]."""
+    from urllib.parse import quote
+
+    from tutorkit.web.inapp import in_kakao
+
+    assert in_kakao(KAKAO_ANDROID) and in_kakao(KAKAO_IOS)
+    assert not in_kakao("Mozilla/5.0 (Windows NT 10.0; Win64; x64) KAKAOTALK 4.2")      # PC 카톡은 그대로
+    assert not in_kakao("Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/126.0 Mobile Safari/537.36")
+    t, _ = teacher_client(server)                                   # 로그인한 기기라도 카톡 안이면 막음
+    for path in ("/t/", "/t/login", "/t/passages", "/t/import"):
+        r = t.get(path, headers={"User-Agent": KAKAO_ANDROID})
+        body = r.get_data(as_text=True)
+        assert r.status_code == 200 and "카카오톡 안에서 열지 않아요" in body, path
+        assert 'id="key"' not in body and "다른 브라우저로 열기" in body
+        assert "kakaotalk://web/openExternal?url=" + quote("http://localhost" + path, safe="") in body
+        assert r.headers["Cache-Control"] == "no-store"
+    ios = t.get("/t/", headers={"User-Agent": KAKAO_IOS}).get_data(as_text=True)
+    assert "<b>Safari</b>" in ios and "다른 브라우저로 열기" not in ios
+    assert t.get("/t/").status_code == 200                           # 카톡 밖에서는 그대로
+    anon = server["app"].test_client()
+    assert anon.get("/t/manifest.webmanifest", headers={"User-Agent": KAKAO_IOS}).status_code == 200
+    page = anon.get("/", headers={"User-Agent": KAKAO_ANDROID}).get_data(as_text=True)     # 학생: 코드 입력 + 안내
+    assert "카카오톡 안에서 열렸어요" in page and 'id="code"' in page
+    assert "kakaotalk://web/openExternal?url=" + quote("http://localhost/", safe="") in page
+    s = server["app"].test_client()
+    s.post("/login", data={"code": server["codes"]["민지"]}, headers={"User-Agent": KAKAO_IOS})
+    home = s.get("/", headers={"User-Agent": KAKAO_IOS}).get_data(as_text=True)
+    assert "카카오톡 안에서 열렸어요" in home and 'id="app-card"' not in home        # 카톡 안: 앱 카드 대신 안내
+    plain = s.get("/").get_data(as_text=True)
+    assert "카카오톡 안에서" not in plain and 'id="app-card"' in plain
 
 
 @pytest.mark.slow

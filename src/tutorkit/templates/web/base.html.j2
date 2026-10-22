@@ -17,6 +17,15 @@
 </head>
 <body class="{% block bodyclass %}{% endblock %}">
 <div class="wrap{% block wrapclass %}{% endblock %}">
+{% block kakao %}{% if in_kakao() %}
+{# 카카오톡 안의 브라우저 — 학생 화면만 여기까지 온다 (선생님 화면은 inapp.teacher_blocked) #}
+<div class="note small kakao-out" role="note">
+  <b>카카오톡 안에서 열렸어요.</b> 폰의 tutorkit 앱이나 인터넷 앱에서 열면 코드를 다시 넣지 않아도 되고 알림도 받을 수 있어요.
+  <div class="row" style="margin-top:8px"><a class="btn small primary" href="{{ kakao_out(request.url) }}">인터넷 앱으로 열기</a></div>
+  <p class="muted small" style="margin:6px 0 0">안 열리면 {% if kakao_ios() %}<b>공유</b> → <b>Safari</b>{% else %}오른쪽 아래 <b>⋮</b> → <b>다른 브라우저로 열기</b>{% endif %}
+    · 여기서 풀어도 기록은 그대로 선생님께 가요.</p>
+</div>
+{% endif %}{% endblock %}
 {% block top %}{% endblock %}
 {% block content %}{% endblock %}
 {% block foot %}{% endblock %}

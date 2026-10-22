@@ -1,0 +1,19 @@
+{% extends "web/base.html.j2" %}
+{% block title %}카카오톡 안에서는 열지 않아요{% endblock %}
+{% block manifest %}{{ url_for('pwa.teacher_manifest') }}{% endblock %}
+{% block apptitle %}{{ app_name }} 선생님{% endblock %}
+{% block touchicon %}{{ url_for('static', filename='teacher-apple-touch-icon.png') }}{% endblock %}
+{% block kakao %}{% endblock %}
+{% block content %}
+<div class="enter">
+  <div class="brand"><b>tutorkit</b> 선생님</div>
+  <h1>선생님 화면은 카카오톡 안에서 열지 않아요</h1>
+  <p class="muted">카카오톡 안의 브라우저에는 선생님 키를 넣지 않게 했어요. 폰의 인터넷 앱이나 홈 화면의
+    <b>tutorkit 선생님</b> 앱에서 열어 주세요.</p>
+  <a class="btn primary" href="{{ out }}">인터넷 앱으로 열기</a>
+  <p class="muted small" style="margin-top:18px">안 열리면 —
+    {% if ios %}아래쪽 <b>공유</b> 버튼을 누르고 <b>Safari</b>(또는 Chrome)를 골라 주세요.
+    {% else %}오른쪽 아래 <b>⋮</b>를 누르고 <b>다른 브라우저로 열기</b>를 골라 주세요.{% endif %}</p>
+  <p class="muted small">학생에게 보내는 과제 링크 · 코드는 카카오톡에서 그대로 열려요.</p>
+</div>
+{% endblock %}

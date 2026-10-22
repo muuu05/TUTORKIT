@@ -27,12 +27,20 @@ from flask import (
     url_for,
 )
 
-from . import builder, db, get_db, imports, jobs, library, notify, public_url, reports, service, voicectl
+from . import builder, db, get_db, imports, inapp, jobs, library, notify, public_url, reports, service, voicectl
 from .builder import BuildError
 from .service import ServiceError
 from .teacher import api, check_csrf, teacher_required
 
 bp = Blueprint("studio", __name__, url_prefix="/t")
+
+
+@bp.before_request
+def _not_in_kakao():
+    """선생님 화면은 카카오톡 안의 브라우저에서 열지 않는다 (inapp.py)."""
+    if inapp.in_kakao():
+        return inapp.teacher_blocked()
+    return None
 MAX_PASSAGE = 512 * 1024
 
 

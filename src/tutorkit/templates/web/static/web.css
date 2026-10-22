@@ -87,6 +87,7 @@ h2 { font-size: 18px; margin: 28px 0 10px; }
 
 /* 학생: 앱처럼 쓰기 (홈 화면에 추가 · 알림) */
 .app-card { margin-top: 28px; }
+.kakao-out { margin: 0 0 14px; }
 .app-head { display: flex; align-items: center; gap: 10px; }
 .app-head img { border-radius: 10px; border: 1.5px solid var(--ink); }
 .app-card p { margin: 8px 0; }
