@@ -140,6 +140,32 @@ def test_lesson_with_elevenlabs_on_server(srv, fake, monkeypatch):
     assert r.status_code == 302
 
 
+def test_lesson_pause_setting_reaches_server_build(srv, fake, monkeypatch):
+    """폰에서 정한 쉬는 시간이 서버의 수업 페이지 만들기에 쓰이고, 이미 받은 목소리는 다시 사지 않는다."""
+    from tutorkit.io import load_passage
+    from tutorkit.web import builder, voicectl
+
+    from .fake_eleven import settings
+
+    monkeypatch.delenv("TUTORKIT_VOICE")
+    L = load_passage(STORY)
+
+    def build(pause):
+        voicectl.save(srv["data"], settings(pause=pause))
+        return builder.build_lesson(L, srv["data"], "story")
+
+    long = build(0.55)
+    bought = len(fake.got)
+    assert bought > 0 and long["info"]["voice"] == "elevenlabs"
+    short = build(0.10)
+    assert len(fake.got) == bought                                  # 받아 둔 소리 그대로 — 새로 사지 않음
+    n = short["info"]["voiced"]
+    assert n == long["info"]["voiced"] > 5
+    saved = long["info"]["seconds"] - short["info"]["seconds"]
+    assert 0 < saved <= 0.45 * n + 0.1                              # 목소리 있는 비트마다 최대 0.45초씩 짧아진다
+    assert "data:audio" in short["page"]
+
+
 def test_lesson_job_error_is_shown(srv, monkeypatch):
     t = srv["t"]
     pid = pid_of(upload(srv, STORY))
@@ -206,6 +232,29 @@ def test_voices_page_popular_pick_sample(srv, fake):
     assert "data:audio" in smp and "새로 보낸 글" in smp and fake.got[-1]["voice"] == "kor00000000000000001"
     assert t.post("/t/voices/engine", data={"csrf": srv["csrf"], "engine": "supertonic"}).status_code == 302
     assert voicectl.settings(srv["data"]).engine == "supertonic"
+
+
+def test_voices_page_pause(srv):
+    """문장 사이 쉬는 시간 — 폰에서 짧게 · 보통 · 길게 고른다 (바꾸면 서버 설정에 저장)."""
+    from tutorkit.web import voicectl
+
+    t = srv["t"]
+    page = t.get("/t/voices").get_data(as_text=True)
+    assert "문장 사이 쉬는 시간" in page and "다시 만들어야" in page
+    assert re.search(r'<option value="0\.25" selected>보통 \(0\.25초\) — 기본</option>', page)
+    assert "짧게 (0.1초)" in page and "길게 (0.55초)" in page
+    r = t.post("/t/voices/pause", data={"csrf": srv["csrf"], "pause": "0.1"})
+    assert r.status_code == 302 and r.headers["Location"].endswith("/t/voices#pause")
+    assert voicectl.settings(srv["data"]).pause == 0.1
+    assert re.search(r'<option value="0\.1" selected>짧게', t.get("/t/voices").get_data(as_text=True))
+    assert t.post("/t/voices/pause", data={"csrf": srv["csrf"], "pause": "길게"}).status_code == 302
+    assert voicectl.settings(srv["data"]).pause == 0.55
+    bad = t.post("/t/voices/pause", data={"csrf": srv["csrf"], "pause": "9"})
+    assert bad.status_code == 400 and "0~1.5초 사이" in bad.get_data(as_text=True)
+    assert voicectl.settings(srv["data"]).pause == 0.55                         # 틀린 값은 저장하지 않는다
+    assert t.post("/t/voices/pause", data={"pause": "0.1"}).status_code in (400, 403)      # CSRF 없이는 안 됨
+    voicectl.save(srv["data"], voicectl.settings(srv["data"]).model_copy(update={"pause": 0.3}))
+    assert "직접 정한 값 (0.3초)" in t.get("/t/voices").get_data(as_text=True)     # 손으로 적은 값도 보인다
 
 
 def test_report_and_boost(srv, examples):

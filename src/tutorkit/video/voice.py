@@ -27,6 +27,7 @@ class Voice:
 
     name = "silent"
     note = ""                 # auto가 다른 방식으로 바꾼 까닭 (명령이 알려 줌)
+    pause: float | None = None    # 문장 사이 쉬는 시간(초, voices.json의 pause) — None이면 timeline의 기본값
 
     def prepare(self, script: Script) -> None:
         """비트를 읽기 전에 한 번 — 대본 전체를 보고 정할 것 (인물 목소리 배정 등)."""
@@ -87,6 +88,8 @@ def make_voice(spec: str, folder: str | Path | None = None, voices=None) -> Voic
     spec, note = resolve(spec, voices)
     v = _make(spec, folder, voices)
     v.note = note
+    if voices is not None:
+        v.pause = voices.pause
     return v
 
 

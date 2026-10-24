@@ -12,17 +12,42 @@ from typing import TYPE_CHECKING
 from .. import markup
 from .model import Script
 from .voice import Voice
+from .voices import PAUSE_LONG
 
 if TYPE_CHECKING:                  # numpy는 소리를 다룰 때만 (대본·규칙 검사는 numpy 없이)
     import numpy as np
 
 INTRO = 0.6        # 장면이 들어오는 시간 (첫 비트 전)
-OUTRO = 0.6        # 마지막 비트 뒤 머무는 시간
+OUTRO = 0.6        # 마지막 비트 뒤 머무는 시간 (목소리가 있는 장면은 쉬는 시간에 맞춰 줄인다 — outro())
+OUTRO_MIN = 0.28   # 장면이 사라지는 효과(video.js의 0.28초)는 끝까지 보여 준다
 PAD = 0.35         # 자막만 있을 때 비트 끝 숨 고르기
-LEAD = 0.15        # 목소리가 있을 때: 비트 시작 → 목소리 시작 (MAJOR 정리 문서의 타이밍)
-VPAD = 0.40        # 목소리가 있을 때: 목소리 끝 → 다음 비트
+LEAD = 0.10        # 목소리가 있을 때: 비트 시작 → 목소리 시작 (화면이 먼저 바뀌고 목소리가 따라온다)
+VPAD = 0.15        # 목소리가 있을 때: 목소리 끝 → 다음 비트
+# LEAD + VPAD = 문장 사이에 더하는 쉬는 시간 (목소리 설정 pause의 기본값 0.25).
+# 소리 조각 양 끝에 남은 무음(앞 0.03 · 뒤 0.08초)이 더해져 실제 문장 사이는 0.36초쯤 —
+# 2.0.0.dev17까지는 0.15 + 0.40이라 0.66초나 비어서 문장마다 끊겨 들렸다.
 CPS = 7.0          # 목소리가 없을 때 자막 읽는 속도 (글자/초)
 SR = 44100         # audio.SR과 같다
+
+
+def gaps(pause: float | None = None) -> tuple[float, float]:
+    """(LEAD, VPAD) — 문장 사이 쉬는 시간 pause(초)를 목소리 앞 · 뒤로 나눈다. None이면 기본값.
+
+    앞(화면이 바뀐 뒤 목소리가 시작하기까지)은 최대 LEAD, 나머지는 뒤. pause가 작으면 앞도 비례해서 줄인다."""
+    if pause is None:
+        return LEAD, VPAD
+    pause = max(0.0, float(pause))
+    lead = min(LEAD, 0.4 * pause)
+    return lead, pause - lead
+
+
+def outro(pause: float | None = None) -> float:
+    """목소리가 있는 장면 끝에 머무는 시간 — 쉬는 시간 pause(초)에 맞춰 OUTRO_MIN~OUTRO 사이.
+
+    길게(0.55초) 이상이면 예전과 같은 OUTRO, 0이면 OUTRO_MIN. None이면 기본값(LEAD + VPAD).
+    지문 해설은 문장 하나가 장면 하나라서, 장면 사이가 길면 문장마다 끊겨 들린다."""
+    p = LEAD + VPAD if pause is None else max(0.0, float(pause))
+    return OUTRO_MIN + (OUTRO - OUTRO_MIN) * min(1.0, p / PAUSE_LONG)
 
 
 def plain(say: str) -> str:
@@ -65,8 +90,11 @@ class Timeline:
     voiced: int = 0          # 음성이 붙은 비트 수
 
 
-def build(script: Script, voice: Voice) -> Timeline:
+def build(script: Script, voice: Voice, pause: float | None = None) -> Timeline:
+    """pause = 문장 사이 쉬는 시간(초). 비우면 목소리의 pause(목소리 설정), 그것도 없으면 기본값."""
     t, scenes, voiced = 0.0, [], 0
+    pause = pause if pause is not None else getattr(voice, "pause", None)
+    lead_s, vpad = gaps(pause)
     voice.prepare(script)
     for si, sc in enumerate(script.scenes):
         ts = TScene(si, t, t)
@@ -78,15 +106,15 @@ def build(script: Script, voice: Voice) -> Timeline:
                 if path is not None:
                     from . import audio as A
 
-                    clip = A.decode(path)
+                    clip = A.fade_edges(A.decode(path), SR)       # 가장자리를 부드럽게 — 문장이 '딱' 끊기지 않게
                     voiced += 1
             if clip is not None:
-                lead, dur = LEAD, max(b.min_seconds, LEAD + len(clip) / SR + VPAD)
+                lead, dur = lead_s, max(b.min_seconds, lead_s + len(clip) / SR + vpad)
             else:
                 lead, dur = 0.0, max(b.min_seconds, (len(plain(b.say)) / CPS if b.say else 0.0) + PAD)
             ts.beats.append(TBeat(si, bi, t, t + dur, b.say, list(b.do), clip, lead, b.speaker))
             t += dur
-        t += OUTRO
+        t += outro(pause) if any(b.clip is not None for b in ts.beats) else OUTRO
         ts.end = t
         scenes.append(ts)
     return Timeline(scenes, t, voiced)

@@ -5,6 +5,7 @@
     {
       "engine": "supertonic",                     # supertonic (무료, PC 안) | elevenlabs (유료, ElevenLabs v4)
       "en_speed": 1.0,
+      "pause": 0.25,
       "lexicon": [{"from": "Mr.", "to": "Mister"}],
       "supertonic": {"narrator": {"voice": "M4", "speed": 1.0},
                      "looks": {"girl": {"voices": ["F2", "F3"], "speed": 1.0}, ...}},
@@ -19,6 +20,8 @@
 - 목소리 이름은 엔진마다 다르다: Supertonic은 M1~M5 · F1~F5, ElevenLabs는 내 계정의 목소리 ID
   (`tutorkit voice list`로 보고 `tutorkit voice set`이 이름을 ID로 바꿔 적는다 — names는 보여 주기용).
 - en_speed: 영어 부분만 빠르기 배수 (0.9 = 10% 느리게 — 학생이 영어를 알아듣기 쉽게).
+- pause: 문장(비트) 사이에 더하는 쉬는 시간(초) — 0.10 짧게 · 0.25 보통(기본) · 0.55 길게 (2.0.0.dev17까지의 간격).
+  이미 만든 소리는 그대로 두고 이어 붙이는 간격만 바뀌므로 다시 만들어도 목소리 요금이 들지 않는다.
 - lexicon(발음 사전): 모든 대본 · 모든 엔진에 적용 — 어색하게 읽는 말을 한 번만 고치면 된다.
   비트 하나만 고칠 때는 대본 JSON의 그 비트에 spoken (speech.py).
 - Supertonic 기본 목소리는 서로 다르게 나눠 둔 것일 뿐, 들어 보고 고른 것이 아니다
@@ -42,6 +45,9 @@ ENGINE_KO = {"supertonic": "Supertonic (무료 · PC 안)", "elevenlabs": "Eleve
 SUPERTONIC_VOICES = ("M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5")
 ELEVENLABS_MODELS = ("eleven_v4", "eleven_v4_turbo", "eleven_v3", "eleven_multilingual_v2", "eleven_flash_v2_5")
 SPEED_MIN, SPEED_MAX = 0.7, 1.5
+PAUSE_MIN, PAUSE_MAX = 0.0, 1.5
+PAUSE_SHORT, PAUSE_DEFAULT, PAUSE_LONG = 0.10, 0.25, 0.55         # 길게 = 2.0.0.dev17까지의 간격
+PAUSE_CHOICES = ((PAUSE_SHORT, "짧게"), (PAUSE_DEFAULT, "보통"), (PAUSE_LONG, "길게"))   # 화면 · 명령의 고르기
 FILE = "voices.json"
 
 
@@ -96,6 +102,7 @@ def _elevenlabs() -> EngineVoices:
 class VoiceSettings(_M):
     engine: Literal["supertonic", "elevenlabs"] = "supertonic"
     en_speed: float = Field(default=1.0, ge=0.7, le=1.3)
+    pause: float = Field(default=PAUSE_DEFAULT, ge=PAUSE_MIN, le=PAUSE_MAX)
     lexicon: list[LexEntry] = Field(default_factory=list)
     supertonic: EngineVoices = Field(default_factory=_supertonic)
     elevenlabs: EngineVoices = Field(default_factory=_elevenlabs)
@@ -214,6 +221,26 @@ def cast_plan(script, vs: VoiceSettings, engine: str | None = None) -> dict[str,
     return plan
 
 
+def parse_pause(value) -> float:
+    """'짧게' · '보통' · '길게' 또는 초 단위 숫자(0~1.5) → 쉬는 시간(초). 모르는 값이면 ValueError."""
+    names = {n: v for v, n in PAUSE_CHOICES}
+    if isinstance(value, str) and value.strip() in names:
+        return names[value.strip()]
+    try:
+        x = float(value)
+    except (TypeError, ValueError) as e:
+        raise ValueError("쉬는 시간은 짧게 · 보통 · 길게 중에서 골라 주세요") from e
+    if not PAUSE_MIN <= x <= PAUSE_MAX:
+        raise ValueError(f"쉬는 시간은 {PAUSE_MIN:g}~{PAUSE_MAX:g}초 사이로 해 주세요")
+    return round(x, 3)
+
+
+def pause_label(pause: float) -> str:
+    """'보통 (0.25초)' — 고르는 값이면 이름과 함께, 아니면 숫자만."""
+    name = next((n for v, n in PAUSE_CHOICES if abs(v - pause) < 1e-6), "")
+    return f"{name} ({pause:g}초)" if name else f"{pause:g}초"
+
+
 def describe(vs: VoiceSettings) -> list[str]:
     """`tutorkit voice show`의 줄들 — 쓰는 엔진의 배정 + 공통 설정."""
     ev = vs.of()
@@ -229,6 +256,7 @@ def describe(vs: VoiceSettings) -> list[str]:
         else:
             out.append(f"{LOOK_KO[look]}({look}): (아직 안 정함 — 해설 목소리로 읽음)")
     out.append(f"영어 부분 빠르기: × {vs.en_speed:g}")
+    out.append(f"문장 사이 쉬는 시간: {pause_label(vs.pause)}")
     if vs.lexicon:
         out.append("발음 사전: " + " · ".join(f"{e.from_} → {e.to}" for e in vs.lexicon))
     else:

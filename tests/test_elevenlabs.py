@@ -18,6 +18,18 @@ np = pytest.importorskip("numpy")
 STORY = EXAMPLES / "original" / "02_first_speech.json"
 
 
+def test_cache_key_is_stable_and_ignores_pacing(tmp_path):
+    """이미 산 목소리를 다시 사지 않는 약속 — 받아 둔 소리의 키는 글 · 목소리 · 빠르기 · 받은 소리 설정에서만 정해진다.
+    쉬는 시간(pause)은 이어 붙일 때만 쓰니 키에 들어가면 안 된다.
+    아래 값은 2.0.0.dev17의 값 — 바뀌면 이미 산 소리를 다시 사게 되니, 일부러 바꿀 때만 고칠 것."""
+    from tutorkit.video.elevenlabs import ElevenLabsVoice
+
+    args = ("안녕하세요 `hello`", "ko", 12345, "nar0000000000000000a", 1.0)
+    keys = {ElevenLabsVoice(tmp_path / str(i), voices=settings(**kw))._key(*args)
+            for i, kw in enumerate(({}, {"pause": 0.1}, {"pause": 0.55}, {"pause": 0.0}))}
+    assert keys == {"1023a74674e5d367"}
+
+
 def test_story_page_voices_tags_and_cache(fake, tmp_path):
     from tutorkit.video.elevenlabs import ElevenLabsVoice
 

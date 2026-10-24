@@ -9,7 +9,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..video.voices import LOOK_KO, LOOKS, LookVoices, Role, VoiceSettings, load_settings, save_settings
+from ..video.voices import (
+    LOOK_KO,
+    LOOKS,
+    PAUSE_CHOICES,
+    PAUSE_DEFAULT,
+    LookVoices,
+    Role,
+    VoiceSettings,
+    load_settings,
+    parse_pause,
+    save_settings,
+)
 
 ROLES = ("narrator", *LOOKS)
 ROLE_KO = {"narrator": "해설", **LOOK_KO}
@@ -99,6 +110,20 @@ def set_engine(vs: VoiceSettings, engine: str, model: str = "") -> VoiceSettings
             raise ValueError(f"모르는 모델 {model}")
         vs = vs.with_engine("elevenlabs", vs.elevenlabs.model_copy(update={"model": model}))
     return vs
+
+
+def pause_options(vs: VoiceSettings) -> list[dict]:
+    """문장 사이 쉬는 시간 고르기 줄 — 짧게 · 보통 · 길게 (손으로 다른 값을 적어 둔 경우 그 값도 하나 더)."""
+    rows = [{"value": v, "label": f"{n} ({v:g}초)" + (" — 기본" if v == PAUSE_DEFAULT else ""),
+             "selected": abs(v - vs.pause) < 1e-6} for v, n in PAUSE_CHOICES]
+    if not any(r["selected"] for r in rows):
+        rows.append({"value": vs.pause, "label": f"직접 정한 값 ({vs.pause:g}초)", "selected": True})
+    return rows
+
+
+def set_pause(vs: VoiceSettings, value: str | float) -> VoiceSettings:
+    """'짧게' · '보통' · '길게' 또는 초 단위 숫자(0~1.5)로 문장 사이 쉬는 시간을 바꾼다."""
+    return vs.model_copy(update={"pause": parse_pause(value)})
 
 
 def sample(data: str | Path, vs: VoiceSettings, role: str) -> dict:

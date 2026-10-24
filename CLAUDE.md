@@ -122,7 +122,7 @@ tutorkit video render out/이름_script.json -o out [--voice auto|silent|superto
 tutorkit voice key [--remove]                     # ElevenLabs 키: 입력 칸에 붙여 넣기 → 확인 → 사용자 환경 변수
 tutorkit voice show | engine supertonic|elevenlabs [--model eleven_v4_turbo] | list [--lang ko]
 tutorkit voice popular [--apply] · voice library --lang ko   # ElevenLabs: 많은 사람이 추가한 목소리로 역할별
-tutorkit voice audition [--speeds 0.9,1.0] | set girl F2,F3 [--speed 1.0] | set en-speed 0.9  # ElevenLabs는 이름으로
+tutorkit voice audition [--speeds 0.9,1.0] | set girl F2,F3 [--speed 1.0] | set en-speed 0.9 | set pause 짧게|보통|길게  # ElevenLabs는 이름으로
 tutorkit voice say "읽을 글" [--as girl|M3] [--tone whispers] · voice fix "Mr. Kim" "Mister Kim"   # 한 줄 듣기 · 발음 사전
 tutorkit record 별칭 "세트ID ②①③"                 # 수업 페이지의 결과 줄 그대로
 tutorkit web assign out/이름_수업.html --students 민지,현우 [--due 날짜] [--no-notify]   # 과제 올리기 → 링크 + 알림

@@ -13,13 +13,18 @@ from tutorkit.video.anim import anim_script
 from tutorkit.video.speech import segments
 from tutorkit.video.timeline import build
 from tutorkit.video.voices import (
+    PAUSE_CHOICES,
+    PAUSE_DEFAULT,
     EngineVoices,
     LexEntry,
     LookVoices,
     Role,
     VoiceSettings,
     cast_plan,
+    describe,
     load_settings,
+    parse_pause,
+    pause_label,
     save_settings,
 )
 
@@ -188,9 +193,48 @@ def test_settings_file_roundtrip(tmp_path):
         load_settings(tmp_path)
 
 
+def test_pause_setting(tmp_path):
+    """문장 사이 쉬는 시간 — 기본 0.25초, 짧게 · 보통 · 길게 이름으로도, 범위는 0~1.5초."""
+    assert VoiceSettings().pause == PAUSE_DEFAULT == 0.25
+    assert [(v, n) for v, n in PAUSE_CHOICES] == [(0.10, "짧게"), (0.25, "보통"), (0.55, "길게")]
+    assert parse_pause("짧게") == 0.10 and parse_pause(" 보통 ") == 0.25 and parse_pause("길게") == 0.55
+    assert parse_pause("0.3") == 0.3 and parse_pause(0) == 0.0 and parse_pause("1.5") == 1.5
+    for bad in ("-0.1", "1.6", "abc", "", None):
+        with pytest.raises(ValueError, match="쉬는 시간"):
+            parse_pause(bad)
+    with pytest.raises(ValueError):
+        VoiceSettings(pause=2)
+    # 파일에 없으면 기본값 (예전 voices.json), 저장하면 적힌다
+    assert load_settings(tmp_path).pause == 0.25
+    (tmp_path / "voices.json").write_text(json.dumps({"engine": "elevenlabs"}), encoding="utf-8")
+    assert load_settings(tmp_path).pause == 0.25
+    save_settings(tmp_path, VoiceSettings(pause=0.1))
+    assert json.loads((tmp_path / "voices.json").read_text(encoding="utf-8"))["pause"] == 0.1
+    assert load_settings(tmp_path).pause == 0.1
+    assert "문장 사이 쉬는 시간: 짧게 (0.1초)" in describe(VoiceSettings(pause=0.1))
+    assert "문장 사이 쉬는 시간: 보통 (0.25초)" in describe(VoiceSettings())
+    assert pause_label(0.3) == "0.3초" and pause_label(0.55) == "길게 (0.55초)"
+
+
 # ---------------------------------------------------------------------------
 # 명령: tutorkit voice …
 # ---------------------------------------------------------------------------
+def test_cli_voice_set_pause(tmp_path):
+    r = CliRunner().invoke
+    d = ["--data", str(tmp_path)]
+    res = r(app, ["voice", "show", *d])
+    assert res.exit_code == 0 and "문장 사이 쉬는 시간: 보통 (0.25초)" in res.output
+    res = r(app, ["voice", "set", "pause", "짧게", *d])
+    assert res.exit_code == 0, res.output
+    assert load_settings(tmp_path).pause == 0.10 and "짧게 (0.1초)" in res.output
+    assert r(app, ["voice", "set", "쉬기", "0.4", *d]).exit_code == 0 and load_settings(tmp_path).pause == 0.4
+    assert r(app, ["voice", "set", "pause", "길게", *d]).exit_code == 0 and load_settings(tmp_path).pause == 0.55
+    for bad in ("3", "빨리", ""):
+        res = r(app, ["voice", "set", "pause", bad, *d])
+        assert res.exit_code == 2 and "쉬는 시간" in res.output
+    assert load_settings(tmp_path).pause == 0.55                                  # 잘못된 값은 저장하지 않는다
+
+
 def test_cli_voice_set_show_fix(tmp_path):
     r = CliRunner().invoke
     d = ["--data", str(tmp_path)]

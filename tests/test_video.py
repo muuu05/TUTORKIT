@@ -15,7 +15,7 @@ from tutorkit.rules import Context, Scope, run
 from tutorkit.rules.video import VideoCheck
 from tutorkit.video.model import Beat, Quiz, Scene, Script
 from tutorkit.video.script import chunks, passage_script, review_script
-from tutorkit.video.timeline import CPS, INTRO, OUTRO, build, plain, srt
+from tutorkit.video.timeline import CPS, INTRO, LEAD, OUTRO, OUTRO_MIN, VPAD, build, gaps, outro, plain, srt
 from tutorkit.video.voice import RecordedVoice, Voice, make_voice, recording_guide
 
 np = pytest.importorskip("numpy")
@@ -140,13 +140,144 @@ def test_recorded_voice(tmp_path):
     s = tiny_script()
     tl = build(s, v)
     b0 = tl.scenes[0].beats[0]
-    assert tl.voiced == 1 and b0.end - b0.start == pytest.approx(0.15 + 2.5 + 0.40, abs=0.01)   # 앞 0.15 · 뒤 0.40
-    assert b0.lead == pytest.approx(0.15)
+    assert tl.voiced == 1 and b0.end - b0.start == pytest.approx(LEAD + 2.5 + VPAD, abs=0.01)   # 앞 LEAD · 뒤 VPAD
+    assert b0.lead == pytest.approx(LEAD)
     assert "M706" in rules_of(s, tl, voice="recorded")          # 02-01 녹음이 없음
     guide = recording_guide(s)
     assert "01-01" in guide and "02-01" in guide and "`" not in guide
     with pytest.raises(ValueError):
         make_voice("tts:없음")
+
+
+def _two_sentence_script() -> Script:
+    return Script(title="t", mode="passage", scenes=[
+        Scene(kind="title", title="제목", beats=[Beat(say="첫째 문장.", do=["show:title"], min_seconds=1.0),
+                                                 Beat(say="둘째 문장.", do=["ko"], min_seconds=1.0)])])
+
+
+def _voice_with_two_clips(tmp_path, pause=None):
+    from tutorkit.video import audio as A
+
+    for stem, sec in (("01-01", 2.0), ("01-02", 1.5)):
+        A.write_wav(tmp_path / f"{stem}.wav", np.full(int(A.SR * sec), 0.2, dtype=np.float32))
+    v = make_voice(f"recorded:{tmp_path}")
+    v.pause = pause
+    return v
+
+
+def _gap_between(tl) -> float:
+    """첫째 소리가 끝난 때 → 둘째 소리가 시작하는 때 (초) = 문장 사이에 더한 쉬는 시간."""
+    a, b = tl.scenes[0].beats
+    return (b.start + b.lead) - (a.start + a.lead + len(a.clip) / 44100)
+
+
+def test_pause_between_sentences_defaults(tmp_path):
+    """문장 사이에 더하는 쉬는 시간의 기본값 = LEAD + VPAD (0.25초 — 예전 0.55초는 문장마다 끊겨 들렸다)."""
+    tl = build(_two_sentence_script(), _voice_with_two_clips(tmp_path))
+    assert _gap_between(tl) == pytest.approx(LEAD + VPAD) == pytest.approx(0.25)
+    assert tl.scenes[0].beats[0].lead == pytest.approx(LEAD)
+    assert LEAD + VPAD < 0.55 - 0.2                                      # 예전(0.15 + 0.40)보다 확실히 짧게
+
+
+def test_pause_setting_changes_gap(tmp_path):
+    """목소리의 pause(목소리 설정) · build(pause=)로 문장 사이를 줄이고 늘린다 — 소리 길이는 그대로."""
+    s = _two_sentence_script()
+    for pause in (0.10, 0.25, 0.55, 1.0):
+        tl = build(s, _voice_with_two_clips(tmp_path, pause=pause))
+        assert _gap_between(tl) == pytest.approx(pause)
+        a = tl.scenes[0].beats[0]
+        assert a.end - a.start == pytest.approx(a.lead + len(a.clip) / 44100 + (pause - a.lead))
+    v = _voice_with_two_clips(tmp_path, pause=0.55)
+    assert _gap_between(build(s, v, pause=0.10)) == pytest.approx(0.10)      # 인자가 목소리 설정보다 앞
+    assert _gap_between(build(s, v)) == pytest.approx(0.55)
+    assert _gap_between(build(s, _voice_with_two_clips(tmp_path, pause=0.0))) == pytest.approx(0.0)
+
+
+def test_gaps_split():
+    assert gaps(None) == (LEAD, VPAD)
+    lead, vpad = gaps(0.25)
+    assert (lead, vpad) == (pytest.approx(LEAD), pytest.approx(VPAD))
+    lead, vpad = gaps(0.10)
+    assert lead == pytest.approx(0.04) and lead + vpad == pytest.approx(0.10)       # 짧으면 앞도 비례해서
+    lead, vpad = gaps(0.55)
+    assert lead == pytest.approx(LEAD) and lead + vpad == pytest.approx(0.55)
+    assert gaps(-1) == (0.0, 0.0)
+
+
+def test_pause_does_not_shorten_below_min_seconds(tmp_path):
+    """쉬는 시간을 줄여도 비트의 최소 길이(영어 읽는 시간 등)는 지킨다."""
+    s = Script(title="t", mode="passage", scenes=[
+        Scene(kind="title", title="제목", beats=[Beat(say="짧아요.", do=["show:title"], min_seconds=5.0)])])
+    from tutorkit.video import audio as A
+
+    A.write_wav(tmp_path / "01-01.wav", np.full(A.SR, 0.2, dtype=np.float32))
+    v = make_voice(f"recorded:{tmp_path}")
+    v.pause = 0.0
+    b = build(s, v).scenes[0].beats[0]
+    assert b.end - b.start == pytest.approx(5.0)
+
+
+def test_outro_follows_pause(tmp_path):
+    """장면 끝에 머무는 시간도 쉬는 시간에 맞춘다 — 지문 해설은 문장 하나가 장면 하나라 이게 길면 문장마다 끊긴다."""
+    assert outro(0.55) == pytest.approx(OUTRO) and outro(1.0) == pytest.approx(OUTRO)      # 길게 = 예전 그대로
+    assert outro(0.0) == pytest.approx(OUTRO_MIN) == pytest.approx(0.28)         # 사라지는 효과는 지킨다
+    assert OUTRO_MIN < outro(0.10) < outro(None) < OUTRO and outro(None) == pytest.approx(outro(LEAD + VPAD))
+    s = Script(title="t", mode="passage", scenes=[
+        Scene(kind="title", title="가", beats=[Beat(say="첫째.", do=["show:title"], min_seconds=1.0)]),
+        Scene(kind="title", title="나", beats=[Beat(say="둘째.", do=["show:title"], min_seconds=1.0)]),
+        Scene(kind="title", title="다", beats=[Beat(say="", do=["show:title"], min_seconds=1.0)])])
+    from tutorkit.video import audio as A
+
+    for stem in ("01-01", "02-01"):                                       # 3번째 장면은 목소리 없음
+        A.write_wav(tmp_path / f"{stem}.wav", np.full(A.SR, 0.2, dtype=np.float32))
+    v = make_voice(f"recorded:{tmp_path}")
+    for pause in (0.10, 0.25, 0.55):
+        tl = build(s, v, pause=pause)
+        for sc in tl.scenes[:2]:
+            assert sc.end == pytest.approx(sc.beats[-1].end + outro(pause))
+        assert tl.scenes[2].end == pytest.approx(tl.scenes[2].beats[-1].end + OUTRO)   # 목소리 없는 장면은 그대로
+
+
+def test_long_pause_matches_old_timing(tmp_path):
+    """'길게'(0.55초)는 2.0.0.dev17까지의 길이와 같다 — 앞 0.15 + 소리 + 뒤 0.40, 장면 끝 0.6."""
+    s = _two_sentence_script()
+    tl = build(s, _voice_with_two_clips(tmp_path, pause=0.55))
+    a, b = tl.scenes[0].beats
+    assert a.end - a.start == pytest.approx(0.15 + 2.0 + 0.40) and b.end - b.start == pytest.approx(0.15 + 1.5 + 0.40)
+    assert tl.scenes[0].end == pytest.approx(b.end + 0.6)
+
+
+def test_make_voice_carries_pause(tmp_path):
+    from tutorkit.video.voices import VoiceSettings
+
+    assert make_voice("silent").pause is None
+    assert make_voice("silent", voices=VoiceSettings()).pause == pytest.approx(0.25)
+    assert make_voice("silent", voices=VoiceSettings(pause=0.1)).pause == pytest.approx(0.1)
+    assert make_voice(f"recorded:{tmp_path}", voices=VoiceSettings(pause=0.4)).pause == pytest.approx(0.4)
+
+
+def test_fade_edges_soft_but_same_length():
+    from tutorkit.video import audio as A
+
+    x = np.full(A.SR, 0.5, dtype=np.float32)
+    y = A.fade_edges(x)
+    assert len(y) == len(x) and y.dtype == np.float32
+    assert y[0] == 0.0 and y[-1] == pytest.approx(0.0, abs=1e-6)             # 가장자리는 0에서 시작해 0으로 끝
+    assert np.all(np.diff(y[: int(0.006 * A.SR)]) >= 0)                      # 앞은 서서히 커지고
+    assert np.all(np.diff(y[-int(0.03 * A.SR):]) <= 0)                       # 뒤는 서서히 줄어든다
+    mid = y[int(0.01 * A.SR): -int(0.04 * A.SR)]
+    assert np.all(mid == 0.5)                                                # 말소리 안쪽은 그대로
+    assert np.all(x == 0.5)                                                  # 원본은 건드리지 않는다
+    tiny = A.fade_edges(np.ones(10, dtype=np.float32))                       # 아주 짧은 조각도 길이 그대로
+    assert len(tiny) == 10 and tiny[0] == 0.0 and tiny[-1] == pytest.approx(0.0, abs=1e-6)
+    assert len(A.fade_edges(np.zeros(0, dtype=np.float32))) == 0
+
+
+def test_timeline_clips_have_soft_edges(tmp_path):
+    """타임라인에 놓이는 목소리 조각은 앞뒤가 부드럽다 (녹음 파일이 갑자기 시작해도 '딱' 소리가 안 나게)."""
+    tl = build(_two_sentence_script(), _voice_with_two_clips(tmp_path))
+    for b in tl.scenes[0].beats:
+        assert b.clip[0] == 0.0 and abs(b.clip[-1]) < 1e-3 and b.clip[len(b.clip) // 2] == pytest.approx(0.2, abs=1e-3)
 
 
 def test_audio_tones_and_mix(tmp_path):

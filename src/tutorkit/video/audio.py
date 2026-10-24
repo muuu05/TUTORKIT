@@ -113,6 +113,24 @@ def trim_silence(x: np.ndarray, sr: int, db: float = -45.0, head: float = 0.03, 
     return x[s:e]
 
 
+def fade_edges(x: np.ndarray, sr: int = SR, fade_in: float = 0.006, fade_out: float = 0.03) -> np.ndarray:
+    """조각의 앞 · 뒤를 짧게 서서히 키우고 줄인다 — 길이는 그대로.
+
+    문장마다 따로 만든 소리를 이어 붙일 때 가장자리가 갑자기 시작하고 끝나서 '딱' 끊기는 느낌이 나지 않게.
+    말소리 안쪽은 그대로다 (앞 6ms · 뒤 30ms만). 조각이 그보다 짧으면 반반씩."""
+    n = len(x)
+    if n == 0:
+        return x
+    a = min(int(fade_in * sr), n // 2)
+    b = min(int(fade_out * sr), n - a)
+    y = x.astype(np.float32, copy=True)
+    if a > 0:
+        y[:a] *= np.linspace(0.0, 1.0, a, endpoint=False, dtype=np.float32)
+    if b > 0:
+        y[n - b:] *= np.linspace(1.0, 0.0, b, endpoint=True, dtype=np.float32)
+    return y
+
+
 def normalize_rms(x: np.ndarray, db: float = -20.0, peak: float = 0.98) -> np.ndarray:
     """음량 맞추기 — 클립 전체 RMS를 db(dBFS)로. 봉우리가 peak를 넘으면 그만큼 덜 키운다."""
     if len(x) == 0:

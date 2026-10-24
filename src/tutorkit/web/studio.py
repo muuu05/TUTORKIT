@@ -453,7 +453,7 @@ def _voices_page(status: int = 200, **extra):
     acct = voicectl.account() if key and check_plan else None
     resp = current_app.make_response((render_template(
         "web/t_voices.html.j2", nav="voices", vs=vs, roles=voicectl.roles(vs), key=key, acct=acct,
-        engines=voicectl.ENGINE_KO, role_ko=voicectl.ROLE_KO, **extra), status))
+        engines=voicectl.ENGINE_KO, role_ko=voicectl.ROLE_KO, pauses=voicectl.pause_options(vs), **extra), status))
     if extra.get("results") or extra.get("plan"):                     # Voice Library 미리 듣기(ElevenLabs 주소)
         resp.headers["Content-Security-Policy"] = (
             "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
@@ -479,6 +479,19 @@ def voices_engine():
         return _voices_page(400, error=str(e))
     voicectl.save(_data(), vs)
     return redirect(url_for("studio.voices_page"))
+
+
+@bp.post("/voices/pause")
+@teacher_required
+def voices_pause():
+    """문장 사이 쉬는 시간 — 바꾼 뒤 수업 페이지를 다시 만들어야 적용된다 (받아 둔 소리는 그대로 써서 요금 없음)."""
+    check_csrf()
+    try:
+        vs = voicectl.set_pause(voicectl.settings(_data()), request.form.get("pause", ""))
+    except ValueError as e:
+        return _voices_page(400, error=str(e), check_plan=False)
+    voicectl.save(_data(), vs)
+    return redirect(url_for("studio.voices_page") + "#pause")
 
 
 @bp.get("/voices/popular")

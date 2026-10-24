@@ -759,7 +759,8 @@ voice_app = typer.Typer(no_args_is_help=True, rich_markup_mode=None,
                         help="목소리 설정 — 엔진(Supertonic · ElevenLabs) · 해설 · 인물별 목소리, 말 빠르기, 발음 사전 "
                              "(data/voices.json · docs/VIDEO.md)")
 app.add_typer(voice_app, name="voice")
-VOICE_ROLES = "narrator(해설) · boy · girl · man · woman · grandpa · grandma · en-speed(영어 부분 빠르기)"
+VOICE_ROLES = ("narrator(해설) · boy · girl · man · woman · grandpa · grandma · en-speed(영어 부분 빠르기) · "
+               "pause(문장 사이 쉬는 시간)")
 V_ENGINE = typer.Option("", "--engine", help="supertonic · elevenlabs (기본: 지금 쓰는 엔진)")
 
 
@@ -1119,17 +1120,28 @@ def voice_popular(apply: bool = typer.Option(False, "--apply", help="내 목소�
 
 @voice_app.command("set")
 def voice_set(role: str = typer.Argument(..., help=VOICE_ROLES),
-              value: str = typer.Argument("", help="목소리 이름 (look은 여럿이면 쉼표: F2,F3) · en-speed는 숫자"),
+              value: str = typer.Argument("", help="목소리 이름 (look은 여럿이면 쉼표: F2,F3) · en-speed는 숫자 · "
+                                                   "pause는 짧게 · 보통 · 길게 (또는 0~1.5초)"),
               speed: float | None = typer.Option(None, "--speed", min=0.7, max=1.5,
                                                  help="말 빠르기 (1.0 보통 · 0.9 = 10% 느리게 · 1.1 = 10% 빠르게)"),
               engine: str = V_ENGINE, data_dir: Path = V_DATA):
-    """목소리 바꾸기 — 예: voice set narrator M3 · voice set girl "Jiyoung,Seoyeon" · voice set en-speed 0.9"""
+    """목소리 바꾸기 — 예: voice set narrator M3 · voice set girl "Jiyoung,Seoyeon" · voice set en-speed 0.9
+    · voice set pause 짧게 (문장 사이 쉬는 시간)"""
     from .video.voices import LOOKS, SUPERTONIC_VOICES, LookVoices, Role, describe, save_settings
 
     vs = _load_vs(data_dir)
     engine = _pick_engine(vs, engine)
-    role = {"해설": "narrator", "en_speed": "en-speed", "영어": "en-speed"}.get(role, role)
-    if role == "en-speed":
+    role = {"해설": "narrator", "en_speed": "en-speed", "영어": "en-speed",
+            "쉬기": "pause", "쉬는시간": "pause"}.get(role, role)
+    if role == "pause":
+        from .video.voices import parse_pause
+
+        try:
+            vs = vs.model_copy(update={"pause": parse_pause(value)})
+        except ValueError as e:
+            _echo(f"✗ {e} (짧게 0.10 · 보통 0.25 · 길게 0.55 — 또는 0~1.5 사이 숫자)")
+            raise typer.Exit(2) from e
+    elif role == "en-speed":
         try:
             x = float(value)
         except ValueError:
