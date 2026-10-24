@@ -58,10 +58,10 @@
     const s = Math.min(viewport.clientWidth / 1920, viewport.clientHeight / 1080);
     scaler.style.transform = `translate(-50%, -50%) scale(${s})`;
   };
-  addEventListener("resize", () => { fitView(); markTiny(); });
+  addEventListener("resize", fitView);
   // 휴대폰을 돌려 가로·세로가 바뀌면 질문 카드 크기가 달라진다 → 다시 맞춤
   const short = matchMedia("(orientation: landscape) and (max-height: 520px)");
-  const refit = () => { window.fitAll(); window.seek(t); markTiny(); };
+  const refit = () => { window.fitAll(); window.seek(t); };
   if (short.addEventListener) short.addEventListener("change", refit);
 
   // ---- 효과음 (Web Audio 합성) -------------------------------------------------
@@ -125,17 +125,6 @@
     if (o) { const b = document.createElement("span"); b.className = "blank"; b.textContent = "?"; o.replaceWith(b); }
     return `<div class="pctx">${c.innerHTML}</div>`;
   };
-  // 화면 속 선택지가 손가락으로 누르기에 작거나(40px 미만) 카드가 화면을 넘치면 → 선택지를 화면 위에 실제 크기로 (CSS .tiny)
-  const markTiny = () => {
-    if (!hold) { player.classList.remove("tiny"); return; }
-    const vp = viewport.getBoundingClientRect();
-    const rs = optionEls(hold.q).map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
-    const card = (optionEls(hold.q)[0] || viewport).closest(".ask-card");
-    const cr = card ? card.getBoundingClientRect() : null;
-    const small = rs.length > 0 && Math.min(...rs.map((r) => r.height)) < 40;
-    const over = !!cr && (cr.top < vp.top - 1 || cr.bottom > vp.bottom + 1);
-    player.classList.toggle("tiny", small || over);
-  };
   const startHold = (h) => {
     hold = h;
     report("hold", { q: h.q });
@@ -149,7 +138,6 @@
       return `<button type="button" data-i="${i}">${CIRCLED[i]} ${tx}</button>`;
     }).join("");
     panelAsk.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => answer(+b.dataset.i)));
-    markTiny();
     syncVoice();
   };
   const answer = (i) => {
@@ -159,7 +147,7 @@
     TK.chosen[q] = i;
     if (first[q] === undefined) first[q] = i;
     done.add(q);
-    player.classList.remove("waiting", "tiny");
+    player.classList.remove("waiting");
     panelAsk.innerHTML = "";
     t = hold.resume;
     hold = null;
@@ -200,7 +188,7 @@
   const pause = () => { playing = false; player.classList.remove("playing"); syncVoice(); };
   const jump = (x) => {
     t = Math.max(0, Math.min(x, C.total - 0.01));
-    if (hold && Math.abs(t - hold.t) > 0.01) { hold = null; player.classList.remove("waiting", "tiny"); panelAsk.innerHTML = ""; }
+    if (hold && Math.abs(t - hold.t) > 0.01) { hold = null; player.classList.remove("waiting"); panelAsk.innerHTML = ""; }
     clearFb();
     window.seek(t);
     syncPanel();

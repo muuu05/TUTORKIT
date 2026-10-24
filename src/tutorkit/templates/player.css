@@ -41,23 +41,46 @@ html.pm .count { display: none; }
 /* 손가락으로 빨리 눌러도 화면이 확대되지 않게 */
 .player button, .player a, .ask-opt, .opt { touch-action: manipulation; }
 
-/* 휴대폰 가로 — 화면이 낮으니 질문 카드를 크게 (누르기 쉽게) */
-@media (orientation: landscape) and (max-height: 520px) {
-  html.pm .ask-card { --kb: 1.7; }
+/* 가로 — 영상은 왼쪽, 설명 칸은 오른쪽(위에서 아래로 스크롤). 조작 막대는 맨 아래 전체 폭.
+   질문도 오른쪽 칸의 큰 선택지로 답한다 (화면 속 질문 카드는 그림의 일부로 그대로 둔다).
+   세로 화면 규칙(아래 @media (orientation: portrait))은 건드리지 않는다. */
+@media (orientation: landscape) {
+  .player { display: grid; grid-template-columns: minmax(0, 1fr) clamp(240px, 35vw, 400px);
+            grid-template-rows: minmax(0, 1fr) 52px; }
+  .viewport { grid-column: 1; grid-row: 1; }
+  .controls { grid-column: 1 / -1; grid-row: 2; }
+  .panel { display: flex; flex-direction: column; gap: 10px; grid-column: 2; grid-row: 1; min-width: 0; min-height: 0;
+           overflow-y: auto; overscroll-behavior: contain; padding: 12px 14px 18px; background: var(--paper);
+           border-left: 3px solid var(--ink); }
+  html.pm .frame .subtitle { display: none; }   /* 설명은 오른쪽 칸에서 크게 (화면 속 말풍선은 가로에서 너무 작아 가려졌다) */
+  .panel-fb { align-self: flex-start; font-size: 15px; font-weight: 800; border: 2px solid var(--ink); border-radius: 20px;
+              padding: 3px 12px; }
+  .panel-fb.ok { background: var(--accent); }
+  .panel-fb.no { background: #fff; }
+  .panel-en { font-family: var(--en); font-size: 17px; line-height: 1.55; color: var(--ink); background: #fff;
+              border: 2px solid var(--ink); border-radius: 14px; padding: 10px 12px; }
+  .panel-en:empty, .player.waiting .panel-en { display: none; }
+  .panel-sub { font-size: 16px; line-height: 1.6; background: #fff; border: 2px solid var(--ink); border-radius: 14px;
+               padding: 10px 12px; min-height: 3.4em; word-break: keep-all; }
+  .panel-sub:empty { visibility: hidden; }
+  .player.waiting .panel-sub { display: none; }
+  .panel-sub .en { font-family: var(--en); font-weight: 700; }
+  .panel-ask { margin: auto 0; gap: 7px; }                /* 짧으면 가운데, 길면 위에서부터 스크롤 */
+  .panel-ask .pq { font-size: 15px; font-weight: 800; line-height: 1.45; word-break: keep-all; }
+  .panel-ask .pctx { font-size: 15px; line-height: 1.5; padding: 7px 10px; }
+  .panel-ask button { font-size: 15px; padding: 8px 12px; min-height: 44px; line-height: 1.35; }
 }
 
-/* 가로 화면인데도 화면 속 선택지가 손가락에 작을 때 (휴대폰 가로의 5지선다 등 — player.js가 .tiny를 붙인다)
-   → 화면 위에 덮개를 띄워 선택지를 실제 크기 버튼으로. 조작 막대는 그대로 보인다 */
-@media (orientation: landscape) {
-  .player.waiting.tiny .panel { display: flex; flex-direction: column; position: absolute; z-index: 25;
-                                left: env(safe-area-inset-left, 0px); right: env(safe-area-inset-right, 0px);
-                                top: env(safe-area-inset-top, 0px); bottom: calc(52px + env(safe-area-inset-bottom, 0px));
-                                overflow-y: auto; padding: 10px max(16px, calc((100% - 760px) / 2));
-                                background: var(--paper); }
-  .player.waiting.tiny .panel-fb, .player.waiting.tiny .panel-en, .player.waiting.tiny .panel-sub { display: none; }
-  .player.waiting.tiny .panel-ask { margin: auto 0; gap: 7px; }        /* 넘치면 위에서부터 스크롤 */
-  .player.waiting.tiny .panel-ask .pctx { padding: 8px 12px; }
-  .player.waiting.tiny .panel-ask button { padding: 9px 14px; }
+/* 가로 · 화면이 높은 아이패드 — 칸이 넓으니 글씨와 선택지를 조금 더 크게 */
+@media (orientation: landscape) and (min-height: 600px) {
+  .panel { gap: 14px; padding: 18px 20px 24px; }
+  .panel-fb { font-size: 18px; }
+  .panel-en { font-size: 22px; padding: 14px 16px; }
+  .panel-sub { font-size: 20px; padding: 14px 16px; }
+  .panel-ask { gap: 12px; }
+  .panel-ask .pq { font-size: 20px; }
+  .panel-ask .pctx { font-size: 20px; padding: 12px 16px; }
+  .panel-ask button { font-size: 19px; padding: 12px 16px; min-height: 54px; }
 }
 
 /* 태블릿(아이패드) — 시작 · 결과 카드와 글씨를 화면에 맞게 크게 */

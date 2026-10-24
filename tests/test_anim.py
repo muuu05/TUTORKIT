@@ -335,7 +335,7 @@ def test_play_page_in_browser(tmp_path):
 
 @pytest.mark.slow
 def test_play_page_phone_layouts(tmp_path):
-    """휴대폰 — 세로: 아래 칸에 지금 읽는 영어 문장 / 가로: 화면 속 선택지가 작으면 실제 크기 버튼 덮개(.tiny)."""
+    """휴대폰 — 세로: 아래 칸에 지금 읽는 영어 문장 / 가로: 오른쪽 칸에 같은 설명과 큰 선택지 (영상을 가리지 않는다)."""
     from .test_video import _chromium_ok
 
     if not _chromium_ok():
@@ -366,31 +366,34 @@ def test_play_page_phone_layouts(tmp_path):
                 seen = en
                 break
         assert seen.startswith("Mina stood backstage")
-        # 가로
+        # 가로 — 영상은 왼쪽, 설명 칸은 오른쪽(영상을 가리지 않는다). 질문은 그 칸의 큰 선택지로 답한다
         p = b.new_page(viewport={"width": 852, "height": 393}, is_mobile=True, has_touch=True)
         p.goto(url)
         p.wait_for_function("window.tkPlayer !== undefined")
         p.tap(".start-btn")
-        kinds = []
-        while True:
-            p.evaluate("window.tkPlayer.advance(900)")
+        answered, explained = 0, False
+        for _ in range(900):
+            p.evaluate("window.tkPlayer.advance(0.9)")
             st = p.evaluate("window.tkPlayer.state()")
             if st["finished"]:
                 break
-            q = st["hold"]
-            tiny = p.evaluate("document.querySelector('.player').classList.contains('tiny')")
-            if tiny:                                                    # 5지선다 — 덮개의 버튼으로
-                hs = p.evaluate("[...document.querySelectorAll('.panel-ask button')]"
-                                ".map(e => e.getBoundingClientRect().height)")
-                assert len(hs) == 5 and min(hs) >= 44
-                p.locator(".panel-ask button").nth(1).tap()
-            else:                                                       # 2지선다 — 화면 속 카드가 충분히 크다
-                hs = p.evaluate(f"[...document.querySelectorAll('.ask-opt[data-q=\"{q}\"]')]"
-                                ".map(e => e.getBoundingClientRect().height)")
-                assert min(hs) >= 40
-                p.locator(f'.ask-opt[data-q="{q}"]').first.tap()
-            kinds.append(tiny)
+            if st["hold"] is None:
+                if p.evaluate("TK.en") and p.is_visible(".panel-en"):
+                    if not explained:                                   # 설명 칸은 영상 오른쪽, 조작 막대 위
+                        side = p.evaluate("""() => {
+                            const v = document.querySelector('.viewport').getBoundingClientRect();
+                            const pn = document.querySelector('.panel').getBoundingClientRect();
+                            const c = document.querySelector('.controls').getBoundingClientRect();
+                            return [pn.left >= v.right - 1, pn.bottom <= c.top + 1, pn.width > 200];
+                        }""")
+                        assert side == [True, True, True]
+                    explained = True
+                continue
+            hs = p.evaluate("[...document.querySelectorAll('.panel-ask button')]"
+                            ".map(e => e.getBoundingClientRect().height)")
+            assert len(hs) >= 2 and min(hs) >= 44
+            p.locator(".panel-ask button").nth(1).tap()
+            answered += 1
             assert p.evaluate("window.tkPlayer.state()")["hold"] is None
-            assert not p.evaluate("document.querySelector('.player').classList.contains('tiny')")
-        assert kinds == [False, False, True]
+        assert st["finished"] and answered == 3 and explained
         b.close()
