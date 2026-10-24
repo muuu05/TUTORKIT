@@ -69,6 +69,7 @@ class TBeat:
     clip: np.ndarray | None = None
     lead: float = 0.0        # 비트 시작에서 목소리가 시작하기까지 (초)
     speaker: str = ""        # 대사 비트: 말하는 인물 ID (자막 대신 말풍선)
+    mute: bool = False       # 소리 없이 자막만 (목소리를 입히지 않은 비트)
 
 
 @dataclass
@@ -101,7 +102,7 @@ def build(script: Script, voice: Voice, pause: float | None = None) -> Timeline:
         t += INTRO
         for bi, b in enumerate(sc.beats):
             clip = None
-            if b.say:
+            if b.say and not b.mute:                  # mute = 이미 읽어 준 말 — 목소리를 사지 않고 자막만
                 path = voice.audio_for(si, bi, b.spoken or b.say, speaker=b.speaker, tone=b.tone)
                 if path is not None:
                     from . import audio as A
@@ -110,9 +111,11 @@ def build(script: Script, voice: Voice, pause: float | None = None) -> Timeline:
                     voiced += 1
             if clip is not None:
                 lead, dur = lead_s, max(b.min_seconds, lead_s + len(clip) / SR + vpad)
+            elif b.mute:                              # 자막을 훑어볼 시간은 대본(min_seconds)이 정해 둔다
+                lead, dur = 0.0, max(b.min_seconds, PAD)
             else:
                 lead, dur = 0.0, max(b.min_seconds, (len(plain(b.say)) / CPS if b.say else 0.0) + PAD)
-            ts.beats.append(TBeat(si, bi, t, t + dur, b.say, list(b.do), clip, lead, b.speaker))
+            ts.beats.append(TBeat(si, bi, t, t + dur, b.say, list(b.do), clip, lead, b.speaker, b.mute))
             t += dur
         t += outro(pause) if any(b.clip is not None for b in ts.beats) else OUTRO
         ts.end = t

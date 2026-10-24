@@ -566,9 +566,15 @@ def _render(script, name: str, o: VOpts, v, ctx) -> int:
 
 def _play_page(script, name: str, o: VOpts, tl, qset, v=None) -> int:
     """누르는 수업 페이지 (HTML 한 장) — 질문에서 학생의 답을 기다리고, 끝에 결과 줄을 보여 준다."""
+    from .video.buildinfo import build_params
     from .video.render import build_html, voice_data_uri
 
     meta: dict = {"lesson": name}
+    try:
+        vs = _voice_settings(o.data)
+    except ValueError:
+        vs = None
+    meta["build"] = build_params(script, tl, v, vs)     # 만든 설정 (숫자와 이름뿐 — 과제로 올리면 학습 분석 DB에 기록)
     if tl.voiced and getattr(v, "name", "") == "elevenlabs" and v.license() in ("free", "unknown"):
         meta[VOICE_LICENSE] = v.license()      # web assign이 보고 막는다 (무료 요금제 소리는 상업적 이용 불가)
     set_id = ""

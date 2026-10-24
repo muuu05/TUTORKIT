@@ -36,7 +36,7 @@ def test_story_page_voices_tags_and_cache(fake, tmp_path):
     s = anim_script(load_passage(STORY).passage)
     v = ElevenLabsVoice(tmp_path / "v", voices=settings(en_speed=0.9))
     tl = build(s, v)
-    voiced = [b for sc in s.scenes for b in sc.beats if b.say]
+    voiced = [b for sc in s.scenes for b in sc.beats if b.say and not b.mute]
     assert tl.voiced == len(voiced) == v.made == v.requests == len(fake.got)
     assert all(g["key"] == KEY and g["query"]["output_format"] == ["mp3_44100_128"] for g in fake.got)
     assert all(g["body"]["model_id"] == "eleven_v4" for g in fake.got)

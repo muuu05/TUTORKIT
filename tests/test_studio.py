@@ -166,6 +166,29 @@ def test_lesson_pause_setting_reaches_server_build(srv, fake, monkeypatch):
     assert "data:audio" in short["page"]
 
 
+def test_server_lesson_records_settings_and_buys_only_spoken_lines(srv, fake, monkeypatch):
+    """서버가 만든 수업 페이지에 만든 설정이 들어 있고, 소리 없는 줄(이미 읽은 설명 · 정리 줄)은 사지 않는다."""
+    from tutorkit.io import load_passage
+    from tutorkit.video.buildinfo import from_page
+    from tutorkit.web import builder, voicectl
+
+    from .fake_eleven import settings
+
+    monkeypatch.delenv("TUTORKIT_VOICE")
+    L = load_passage(EXAMPLES / "naesin" / "04_2209_23.json")         # 스토리보드가 없어 지문 해설 (퀴즈 · 정리가 있다)
+    voicectl.save(srv["data"], settings(pause=0.25))
+    script = builder.script_of(L)
+    spoken = [b for sc in script.scenes for b in sc.beats if b.say and not b.mute]
+    muted = [b for sc in script.scenes for b in sc.beats if b.say and b.mute]
+    assert muted and builder.estimate_chars(script, voicectl.settings(srv["data"])) > 0
+    made = builder.build_lesson(L, srv["data"], "forget")
+    assert made["info"]["voiced"] == len(spoken) and len(fake.got) <= len(spoken)     # 같은 글은 한 번만 사기도 한다
+    got = from_page(made["page"])
+    assert got["script"] == "passage" and got["engine"] == "elevenlabs" and got["pause"] == 0.25
+    assert got["muted"] == len(muted) and got["voiced"] == len(spoken) and got["model"]
+    assert not re.search(r"[가-힣]", json.dumps(got, ensure_ascii=False))     # 글이 없다
+
+
 def test_lesson_job_error_is_shown(srv, monkeypatch):
     t = srv["t"]
     pid = pid_of(upload(srv, STORY))

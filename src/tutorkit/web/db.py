@@ -28,7 +28,7 @@ from pathlib import Path
 
 SCHEMA_VERSION = "4"           # 1: events가 운영 DB 안에 있던 판 (2.0.0.dev4) · 3: 지문 · 초안 · 작업 (2.0.0.dev12)
 #                                4: 모의고사 가져오기 · AI 사용량, 지문의 출처(origin) · 대조 원본(source) (2.0.0.dev13)
-ANALYTICS_VERSION = "1"
+ANALYTICS_VERSION = "2"           # 2: contents.params — 만든 설정 기록 (2.0.0.dev19)
 KST = dt.timezone(dt.timedelta(hours=9))
 DB_NAME = "tutorkit.db"
 ANALYTICS_NAME = "analytics.db"
@@ -167,7 +167,8 @@ CREATE TABLE IF NOT EXISTS contents (
   sources TEXT NOT NULL DEFAULT '[]',
   set_key TEXT NOT NULL DEFAULT '',
   due TEXT,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  params TEXT NOT NULL DEFAULT '{}'
 );
 CREATE TABLE IF NOT EXISTS assigned (
   content TEXT NOT NULL,
@@ -267,11 +268,21 @@ def init(con: sqlite3.Connection) -> None:
         set_meta(con, "schema", SCHEMA_VERSION)
 
 
+# 학습 분석 DB의 이미 있는 표에 더하는 칸 (서버를 켤 때 init_analytics가 한 번 더한다)
+ANALYTICS_COLUMNS = (("contents", "params", "TEXT NOT NULL DEFAULT '{}'"),)     # 만든 설정 (video/buildinfo.py)
+
+
 def init_analytics(path: str | Path) -> None:
     con = connect(path)
     try:
         con.executescript(ANALYTICS_SCHEMA)
+        for table, col, decl in ANALYTICS_COLUMNS:
+            have = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+            if col not in have:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
         con.execute("INSERT OR IGNORE INTO meta (k, v) VALUES ('schema', ?)", (ANALYTICS_VERSION,))
+        if int(get_meta(con, "schema") or 0) < int(ANALYTICS_VERSION):
+            set_meta(con, "schema", ANALYTICS_VERSION)
         con.execute("INSERT OR IGNORE INTO meta (k, v) VALUES ('about', ?)",
                     ("tutorkit 학습 분석 DB — 별칭 없이 학생 ID로 모은 행동 기록 (docs/WEB.md)",))
     finally:

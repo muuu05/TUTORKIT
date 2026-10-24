@@ -206,7 +206,7 @@ def missing_recordings(vc: VideoCheck, ctx):
     if vc.timeline is None or vc.voice == "silent":
         return
     missing = [f"{b.scene + 1:02d}-{b.beat + 1:02d}" for ts in vc.timeline.scenes for b in ts.beats
-               if b.say and b.clip is None]
+               if b.say and b.clip is None and not b.mute]
     if missing:
         more = f" 외 {len(missing) - 8}개" if len(missing) > 8 else ""
         yield Finding(f"{len(missing)}개: {', '.join(missing[:8])}{more}",
@@ -231,6 +231,17 @@ def dialogue_beats(vc: VideoCheck, ctx):
             if not line or said.rstrip(".,!?;: ") != line.rstrip(".,!?;: "):
                 yield Finding(f"'{b.speaker}'의 대사(say)와 비트 글이 다름: {said[:40]}", where=f"{w} 비트 {bi + 1}",
                               hint="대사 비트의 say는 그 인물의 말풍선 글 그대로 (발음만 고칠 때는 spoken)")
+
+
+@rule("M716", "같은 설명은 소리로 한 번만 — 이미 읽은 문장은 자막으로만", severity=Severity.WARN, scope=V,
+      principle="같은 말이 자꾸 들리면 지루하고 끊겨 들린다 — 한 번 읽어 준 설명은 소리 없이 자막으로만 보여 준다")
+def repeated_narration(vc: VideoCheck, ctx):
+    from ..video.variety import repeated
+
+    for si, bi, text in repeated(vc.script):
+        yield Finding(f"앞에서 이미 소리로 읽은 문장을 또 읽음: {_plain(text)[:40]}",
+                      where=f"{_where(si, vc.script.scenes[si])} 비트 {bi + 1}",
+                      hint='그 비트에 "mute": true (자막만) — 대본을 만드는 명령은 알아서 해 줌')
 
 
 # ---------------------------------------------------------------------------

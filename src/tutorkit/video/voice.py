@@ -124,7 +124,7 @@ def recording_guide(script: Script) -> str:
             names[cid] = c.get("name") or cid
     for si, sc in enumerate(script.scenes):
         for bi, b in enumerate(sc.beats):
-            if b.say:
+            if b.say and not b.mute:               # mute 비트는 녹음하지 않는다 (자막만)
                 who = f"({names.get(b.speaker, b.speaker)}) " if b.speaker else ""
                 lines.append(f"{si + 1:02d}-{bi + 1:02d}  [{sc.title or sc.kind}]  {who}{plain(b.spoken or b.say)}")
     return "\n".join(lines) + "\n"

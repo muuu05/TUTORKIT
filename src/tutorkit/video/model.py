@@ -25,6 +25,9 @@ do에 쓰는 동작
 
 대본 JSON은 사람이 고칠 수 있다 (★ 내레이션 확인 후 `tutorkit video render`).
 목소리(supertonic)가 숫자·기호를 어색하게 읽으면 그 비트에 "spoken"(읽을 글)을 적는다 — 화면 글(say)은 그대로.
+
+소리 없는 비트: mute가 true면 목소리를 입히지 않고 자막(say)만 보여 준다 (효과음 · 화면 동작은 그대로).
+이미 한 번 읽어 준 설명을 다시 소리로 읽지 않게 할 때 쓴다 (video/variety.py의 trim_repeats가 정함).
 """
 
 from __future__ import annotations
@@ -43,6 +46,7 @@ class Beat(BaseModel):
     spoken: str = ""             # 목소리가 읽을 글 (비우면 say를 다듬어 읽음 — 숫자·기호 읽기가 어색할 때만 적는다)
     speaker: str = ""            # 대사 비트: 말하는 인물 ID (그 인물 목소리로 읽음, 자막 대신 말풍선). 비우면 해설
     tone: str = ""               # 대사 말투 (예: whispers) — ElevenLabs v3·v4가 오디오 태그 [whispers]로 읽음
+    mute: bool = False           # 소리 없이 자막만 (이미 읽어 준 말 · 화면에 목록으로 뜨는 줄) — 목소리를 사지 않는다
 
 
 class Card(BaseModel):

@@ -222,7 +222,7 @@ def test_supertonic_voice_with_fake_engine(original, tmp_path):
     eng = FakeEngine()
     v = SupertonicVoice(tmp_path / "v", engine=eng)
     tl = build(s, v)
-    voiced = [b for sc in s.scenes for b in sc.beats if b.say]
+    voiced = [b for sc in s.scenes for b in sc.beats if b.say and not b.mute]
     assert tl.voiced == len(voiced) == v.made
     assert eng.calls[0] == ("오늘은 그림으로 볼게요", "ko", 1000, "M4", 1.0)   # spoken · 모르는 글자 뺌 · 시드 1000부터
     assert {c[2] for c in eng.calls} == set(range(1000, 1000 + len(voiced)))

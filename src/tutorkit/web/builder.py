@@ -87,7 +87,7 @@ def estimate_chars(script, voices) -> int:
     n = 0
     for sc in script.scenes:
         for b in sc.beats:
-            if b.say:
+            if b.say and not b.mute:                  # 소리 없는 줄은 사지 않는다
                 n += len(" ".join(t for _, t in segments(b.spoken or b.say, lex)))
                 n += len(b.tone) + 3 if b.tone else 0
     return n
@@ -103,6 +103,7 @@ def build_lesson(L: Loaded, data: str | Path, name: str, *, voice: str = "auto",
     → {"title", "qset": QuestionSet(set_id 포함), "page": HTML, "info": {...}}
     """
     from ..rules.video import VideoCheck
+    from ..video.buildinfo import build_params
     from ..video.lesson import script_questions
     from ..video.render import build_html, voice_data_uri
     from ..video.timeline import build
@@ -121,7 +122,7 @@ def build_lesson(L: Loaded, data: str | Path, name: str, *, voice: str = "auto",
     v = make_voice(voice, folder=cache_dir(data, name), voices=vs)
     if getattr(v, "note", ""):
         notes.append(v.note)
-    total = sum(1 for sc in script.scenes for b in sc.beats if b.say)
+    total = sum(1 for sc in script.scenes for b in sc.beats if b.say and not b.mute)
     if v.name != "silent":
         orig, done = v.audio_for, [0]
 
@@ -149,7 +150,7 @@ def build_lesson(L: Loaded, data: str | Path, name: str, *, voice: str = "auto",
     if qset.questions:
         set_id, _, _ = B.save_set(qset, bank_dir(data), date)
         qset = B.load_set(bank_dir(data), set_id)
-    meta: dict = {"lesson": name}
+    meta: dict = {"lesson": name, "build": build_params(script, tl, v, vs)}   # 만든 설정 (학습 분석 DB에 기록)
     if set_id:
         meta["set_id"] = set_id
     lic = ""

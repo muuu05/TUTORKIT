@@ -17,6 +17,7 @@ from ..variants.generators import MC_STEMS
 from ..variants.model import CIRCLED
 from .model import Ask, Beat, Scene, Script
 from .script import _end, _reading, _said, _title
+from .variety import ANSWER_HEAD, FLOW_HEAD, FLOW_LEAD, pick
 
 STEPS = {"contrast": 3, "process": 3, "compare": 3, "claim": 3, "example": 2}
 ASK_LABEL = {"예측": "예측 질문", "확인": "확인 질문", "추론": "생각해 볼 질문"}
@@ -39,14 +40,15 @@ def _opt(text: str) -> str:
     return f"`{text}`" if _ASCII.match(text) else text
 
 
-def ask_beats(ask: AnimAsk | Ask) -> list[Beat]:
-    """질문 → (기다림 · 3·2·1) → 정답과 근거."""
+def ask_beats(ask: AnimAsk | Ask, no: int = 1, heard: set[str] | None = None) -> list[Beat]:
+    """질문 → (기다림 · 3·2·1) → 정답과 근거. no = 대본의 몇 번째 질문인지 (말머리 돌려 쓰기),
+    heard = 앞에서 이미 소리로 읽은 문장 (근거를 이미 읽었으면 자막으로만)."""
     label = ASK_LABEL.get(ask.kind, "질문")
     right = f"{CIRCLED[ask.answer]} {_opt(ask.options[ask.answer])}"
     return [
         Beat(say=f"{label}! {ask.q}", do=["ask", "mascot:think", "sfx:pop"], min_seconds=2.4),
         Beat(say="", do=["count", "sfx:tick"], min_seconds=3.2),
-        *_said(f"정답은 {right}!", ask.why, ["answer", "mascot:answer", "sfx:ding"]),
+        *_said(pick(ANSWER_HEAD, no, a=right), ask.why, ["answer", "mascot:answer", "sfx:ding"], heard),
     ]
 
 
@@ -82,7 +84,8 @@ def say_in(say: str, text: str) -> bool:
     return bool(core) and core in text
 
 
-def _scene_beats(p: Passage, rng: list[int], ask: AnimAsk | None, per_sentence) -> list[Beat]:
+def _scene_beats(p: Passage, rng: list[int], ask: AnimAsk | None, per_sentence, ask_no: int = 1,
+                 heard: set[str] | None = None) -> list[Beat]:
     """문장마다 비트(해석 내레이션 + 영어 띠 + 그림 동작), 질문은 ask.after 자리에.
 
     per_sentence(i, s) → (동작, 최소 초, 앞 비트들) — 앞 비트 = 그 문장의 인물 대사 (내레이션 전에 인물 목소리로).
@@ -91,17 +94,18 @@ def _scene_beats(p: Passage, rng: list[int], ask: AnimAsk | None, per_sentence) 
     beats: list[Beat] = []
     for i, s in enumerate(rng):
         if ask is not None and at == i:
-            beats += ask_beats(ask)
+            beats += ask_beats(ask, ask_no, heard)
         en, ko = p.sents[s - 1]
         do, extra, pre = per_sentence(i, s)
         beats += pre
         beats.append(Beat(say=ko, do=[f"en:{i + 1}", *do], min_seconds=max(_reading(_plain(en)), extra)))
     if ask is not None and at == len(rng):
-        beats += ask_beats(ask)
+        beats += ask_beats(ask, ask_no, heard)
     return beats
 
 
-def concept_scene(p: Passage, panel, flow: str = "") -> Scene:
+def concept_scene(p: Passage, panel, flow: str = "", ask_no: int = 1, flow_no: int = 1,
+                  heard: set[str] | None = None) -> Scene:
     data = panel.model_dump(by_alias=True, mode="json")
     rng = sentence_range(panel.s)
     per = distribute(panel_steps(data), len(rng), panel.steps)
@@ -113,15 +117,16 @@ def concept_scene(p: Passage, panel, flow: str = "") -> Scene:
             do.append("mascot:point")
         return do, 1.2 + 0.8 * per[i], []
 
-    beats = _scene_beats(p, rng, panel.ask, actions)
+    beats = _scene_beats(p, rng, panel.ask, actions, ask_no, heard)
     if flow:
-        beats += _said("정리하면,", flow, ["mascot:point"])
+        beats += _said(pick(FLOW_LEAD, flow_no), flow, ["mascot:point"], heard)
     return Scene(kind="concept", title=panel.title or f"{panel.s}번 문장", sub=f"{p.ref} · {panel.s}번 문장",
                  sents=[(_plain(p.sents[s - 1][0]), p.sents[s - 1][1]) for s in rng], panel=data,
                  ask=_to_ask(panel.ask) if panel.ask else None, beats=beats)
 
 
-def shot_scene(p: Passage, cast: dict, shot, flow: str = "") -> Scene:
+def shot_scene(p: Passage, cast: dict, shot, flow: str = "", ask_no: int = 1, flow_no: int = 1,
+               heard: set[str] | None = None) -> Scene:
     data = shot.model_dump(by_alias=True, mode="json")
     data["cast"] = {a.id: cast[a.id].model_dump(mode="json") for a in shot.actors if a.id in cast}
     rng = sentence_range(shot.s)
@@ -141,9 +146,9 @@ def shot_scene(p: Passage, cast: dict, shot, flow: str = "") -> Scene:
             do.append("mascot:point")
         return do, 1.6, pre
 
-    beats = _scene_beats(p, rng, shot.ask, actions)
+    beats = _scene_beats(p, rng, shot.ask, actions, ask_no, heard)
     if flow:
-        beats += _said("정리하면,", flow, ["mascot:point"])
+        beats += _said(pick(FLOW_LEAD, flow_no), flow, ["mascot:point"], heard)
     return Scene(kind="shot", title=shot.title or f"{shot.s}번 문장", sub=f"{p.ref} · {shot.s}번 문장",
                  sents=[(_plain(p.sents[s - 1][0]), p.sents[s - 1][1]) for s in rng], shot=data,
                  ask=_to_ask(shot.ask) if shot.ask else None, beats=beats)
@@ -169,19 +174,25 @@ def anim_script(p: Passage) -> Script:
     items = a.panels if a.kind == "concept" else a.shots
     flows = _flow_for(p, [x.s for x in items])
     cast = {c.id: c for c in a.cast}
+    heard: set[str] = set()           # 앞에서 소리로 읽은 설명 — 같은 설명을 두 번 읽지 않는다 (variety.py)
+    asks = flows_n = 0                # 지금까지 나온 질문 · 흐름 설명 수 (말머리 돌려 쓰기)
     for i, item in enumerate(items):
+        flow = flows.get(i, "")
+        asks += item.ask is not None
+        flows_n += bool(flow)
         if a.kind == "concept":
-            scenes.append(concept_scene(p, item, flows.get(i, "")))
+            scenes.append(concept_scene(p, item, flow, asks, flows_n, heard))
         else:
-            scenes.append(shot_scene(p, cast, item, flows.get(i, "")))
+            scenes.append(shot_scene(p, cast, item, flow, asks, flows_n, heard))
     if p.summary:
-        beats = _said("한눈에 다시 볼게요. 이 글의 요지는,", p.summary.gist, ["show:gist", "mascot:point"])
+        beats = _said("한눈에 다시 볼게요. 이 글의 요지는,", p.summary.gist, ["show:gist", "mascot:point"], heard)
         for i, (r, desc) in enumerate(p.summary.flow):
-            beats += _said(f"{r}번 문장,", desc, [f"bullet:{i}"])
+            beats += _said(pick(FLOW_HEAD, i + 1, r=r), desc, [f"bullet:{i}"], heard, silent_head=True)
         scenes.append(Scene(kind="summary", title="한눈에 다시 보기", sub=p.ref, gist=p.summary.gist,
                             bullets=[f"{r} | {d}" for r, d in p.summary.flow], beats=beats))
     final = _final_ask(p)
     if final:
-        scenes.append(Scene(kind="ask", title="마지막 질문", sub=p.ref, ask=final, beats=ask_beats(final)))
+        scenes.append(Scene(kind="ask", title="마지막 질문", sub=p.ref, ask=final,
+                            beats=ask_beats(final, asks + 1, heard)))
     scenes.append(_end("끝까지 함께 했어요! 그림으로 본 흐름을 떠올리며 지문을 한 번 더 읽어 보세요."))
     return Script(title=f"{p.title} — 내용 애니메이션", mode="anim", sources=[p.ref], scenes=scenes)

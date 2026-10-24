@@ -497,6 +497,54 @@ def test_analytics_db_is_separate_and_alias_free(server, original):
     assert con.execute("SELECT due FROM an.contents WHERE id = ?", (aid,)).fetchone()[0] == "2026-10-25"
 
 
+def test_analytics_records_how_a_lesson_was_built(server, original):
+    """수업 페이지에 든 만든 설정(버전 · 목소리 · 쉬는 시간 …)이 콘텐츠 줄에 기록된다 — 글은 없이."""
+    from tutorkit.video.buildinfo import build_params
+    from tutorkit.video.voices import VoiceSettings
+
+    p = load_passage(STORY).passage
+    s = anim_script(p)
+    tl = build(s, Voice())
+    meta = {"lesson": "첫 발표", "build": build_params(s, tl, Voice(), VoiceSettings())}
+    qs = script_questions(s, "첫 발표").model_copy(update={"set_id": "2026-10-06_첫-발표_s1"})
+    aid = assign(server, "lesson", qs, build_html(s, tl, interactive=True, meta=meta), title="민지 보충 — 첫 발표")
+    plain_page = build_html(s, tl, interactive=True)                       # 설정이 없는 옛 페이지
+    old = assign(server, "lesson", qs, plain_page, title="옛 수업 페이지")
+    hq, _ = homework_set(original)
+    hid = assign(server, "homework", hq, students=("현우",))
+    con = both(server)
+    params = {r["id"]: json.loads(r["params"]) for r in con.execute("SELECT id, params FROM an.contents")}
+    assert params[aid] == meta["build"] and params[aid]["script"] == "anim" and params[aid]["v"]
+    assert params[old] == {} and params[hid] == {}
+    t, _ = teacher_client(server)
+    snap = {c["id"]: c["params"] for c in t.get("/t/export/contents.json").get_json()["contents"]}
+    assert snap[aid] == meta["build"] and snap[hid] == {}
+    raw = (server["data"] / wdb.ANALYTICS_NAME).read_bytes()
+    for text in (p.title, p.sents[0][1], "민지", "첫 발표", p.summary.gist if p.summary else p.sents[1][1]):
+        assert text.encode() not in raw, text                           # 글 · 제목 · 별칭은 분석 DB에 없다
+
+
+def test_old_analytics_db_gets_the_params_column(tmp_path):
+    """학습 분석 DB 1판(contents에 params가 없음) → 켜면 칸을 더하고 기존 줄은 그대로, 두 번 켜도 안전."""
+    data = tmp_path / "old"
+    data.mkdir()
+    old_schema = wdb.ANALYTICS_SCHEMA.replace(",\n  params TEXT NOT NULL DEFAULT '{}'", "")
+    assert "params" not in old_schema.split("CREATE TABLE IF NOT EXISTS assigned")[0]
+    con = wdb.connect(data / wdb.ANALYTICS_NAME)
+    con.executescript(old_schema)
+    con.execute("INSERT INTO meta VALUES ('schema', '1')")
+    con.execute("INSERT INTO contents (id, kind, items, created_at) "
+                "VALUES ('c1', 'lesson', 3, '2026-10-01T00:00:00.000Z')")
+    con.close()
+    prepare(data)
+    prepare(data)
+    con = wdb.connect(data / wdb.ANALYTICS_NAME)
+    assert wdb.get_meta(con, "schema") == wdb.ANALYTICS_VERSION == "2"
+    assert "params" in {r[1] for r in con.execute("PRAGMA table_info(contents)")}
+    row = con.execute("SELECT * FROM contents WHERE id = 'c1'").fetchone()
+    assert row["items"] == 3 and row["params"] == "{}"
+
+
 def test_old_store_moves_events_to_analytics(tmp_path):
     """2.0.0.dev4 저장소(운영 DB 안의 events) → 켜면 학습 분석 DB로 옮기고 운영 DB에서는 없앤다."""
     data = tmp_path / "old"

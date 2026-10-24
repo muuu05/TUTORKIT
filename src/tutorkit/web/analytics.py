@@ -5,7 +5,8 @@
 문항 글과 지문 문장도 넣지 않는다 (기출 원문 — 문항 내용은 PC의 문항 은행에서 qid로 찾는다).
 
     learners   학습자 ID · 처음 등록한 때
-    contents   콘텐츠(과제) — 종류(lesson · homework) · 문항 수 · 원 지문 목록 · 세트 열쇠 · 마감 · 만든 때
+    contents   콘텐츠(과제) — 종류(lesson · homework) · 문항 수 · 원 지문 목록 · 세트 열쇠 · 마감 · 만든 때 ·
+               만든 설정(params: 버전 · 대본 종류 · 목소리 · 쉬는 시간 · 길이 — 숫자와 이름뿐. video/buildinfo.py)
     assigned   누가 어떤 콘텐츠를 받았는지 — 완료율의 분모
     items      문항 — 내용 해시(qid) · 유형 · 원 지문 · 정답 번호 · 선지 수 · 출제 포인트(문장 번호 · 종류 · 어법 영역)
     events     행동 — 열기 · 결과 보기 · 다시 열기 · 시작 · 장면 · 질문 · 답 · 장면 이동 · 멈춤 · 재생 · 처음부터 다시 ·
@@ -23,6 +24,7 @@ import sqlite3
 from collections.abc import Iterator
 
 from ..variants.model import QuestionSet
+from ..video.buildinfo import from_page
 from . import db
 
 EVENT_TYPES = ("open", "result", "review", "start", "scene", "hold", "answer", "seek", "pause", "play", "again",
@@ -54,11 +56,13 @@ def register_content(con: sqlite3.Connection, a: sqlite3.Row) -> None:
     """과제 한 개를 콘텐츠로 (문항 메타데이터 포함). 다시 불러도 같은 결과."""
     qs = QuestionSet.model_validate_json(a["qset"]).questions
     sources = list(dict.fromkeys(q.source for q in qs if q.source))
-    con.execute("INSERT INTO an.contents (id, kind, items, sources, set_key, due, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, "
-                "items = excluded.items, sources = excluded.sources, set_key = excluded.set_key, due = excluded.due",
+    params = json.dumps(from_page(a["page"]), sort_keys=True)     # 만든 설정 (수업 페이지에서 · 숙제와 옛 페이지는 {})
+    con.execute("INSERT INTO an.contents (id, kind, items, sources, set_key, due, created_at, params) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, "
+                "items = excluded.items, sources = excluded.sources, set_key = excluded.set_key, due = excluded.due, "
+                "params = excluded.params",
                 (a["id"], a["kind"], len(qs), json.dumps(sources, ensure_ascii=False), set_key(a["set_id"]),
-                 a["due"], a["created_at"]))
+                 a["due"], a["created_at"], params))
     con.execute("DELETE FROM an.items WHERE content = ?", (a["id"],))
     for n, q in enumerate(qs):
         con.execute("INSERT INTO an.items (content, n, qid, vtype, type_label, source, answer, options, points) "
@@ -145,7 +149,7 @@ def snapshot(con: sqlite3.Connection) -> dict:
         assigned.setdefault(r["content"], []).append(r["learner"])
     contents = [{"id": r["id"], "kind": r["kind"], "items": items.get(r["id"], []), "sources": json.loads(r["sources"]),
                  "set_key": r["set_key"], "due": r["due"], "created_at": r["created_at"],
-                 "assigned": assigned.get(r["id"], [])}
+                 "params": json.loads(r["params"]), "assigned": assigned.get(r["id"], [])}
                 for r in con.execute("SELECT * FROM an.contents ORDER BY created_at")]
     learners = [{"id": r["id"], "since": r["since"]} for r in con.execute("SELECT * FROM an.learners ORDER BY since")]
     return {"contents": contents, "learners": learners}
