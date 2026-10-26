@@ -131,6 +131,12 @@ def _quiz_for(passage: Passage, point: Point, rng: random.Random, tag_no: int | 
     return quiz, loc.right
 
 
+# 목소리가 있는 수업에서 "N번 문장." 뒤에 머무는 최소 시간. 예전에는 영어를 훑어볼 시간(_reading, 2~4초)을
+# 소리 없이 기다려서 문장마다 끊겨 들렸다 (2.0.0.dev20) — 영어 문장은 해석 · 포인트 설명 동안에도 화면에 그대로 있고,
+# 타이핑도 이어진다.
+OPEN_HOLD = 0.9
+
+
 def _reading(en: str) -> float:
     """영어 문장이 타이핑되고 한 번 훑어볼 시간 (단어 수 기준)."""
     return round(max(2.0, 0.8 + 0.13 * len(en.split())), 2)
@@ -184,7 +190,8 @@ def passage_script(p: Passage, quizzes: int = 2, seed: int = 1) -> Script:
     for s, (en, ko) in enumerate(p.sents, 1):
         sp = markup.spans(en)
         nums = [n for n in sorted(sp.tags, key=lambda n: sp.tags[n][0]) if 1 <= n <= len(p.points)]
-        cards, beats = [], [Beat(say=pick(SENTENCE_OPEN, s, n=str(s)), do=["type:en"], min_seconds=_reading(sp.text)),
+        cards, beats = [], [Beat(say=pick(SENTENCE_OPEN, s, n=str(s)), do=["type:en"], min_seconds=_reading(sp.text),
+                                 hold=OPEN_HOLD),
                             Beat(say=ko, do=["ko"])]
         for k, n in enumerate(nums, 1):
             pt = p.points[n - 1]
@@ -277,7 +284,7 @@ def review_script(student: str, misses: list, pool: dict[str, Passage], max_poin
         spans = [(a, b)] if a >= 0 else []
         cards = [Card(label=" · ".join(m.tags), form=point.form)] if point else []
         opener = intro if fresh and not got else pick(WHOLE_SENTENCE, no)
-        beats = [Beat(say=opener, do=["type:en", "mascot:point"], min_seconds=max(2.2, _reading(text))),
+        beats = [Beat(say=opener, do=["type:en", "mascot:point"], min_seconds=max(2.2, _reading(text)), hold=OPEN_HOLD),
                  Beat(say=ko, do=["ko"])]
         if spans and got:
             beats.append(Beat(say=pick(REMEMBER, no, t=m.right), do=["mark:1", "sfx:swish"]))

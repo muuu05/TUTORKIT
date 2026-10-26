@@ -47,6 +47,8 @@ class Beat(BaseModel):
     speaker: str = ""            # 대사 비트: 말하는 인물 ID (그 인물 목소리로 읽음, 자막 대신 말풍선). 비우면 해설
     tone: str = ""               # 대사 말투 (예: whispers) — ElevenLabs v3·v4가 오디오 태그 [whispers]로 읽음
     mute: bool = False           # 소리 없이 자막만 (이미 읽어 준 말 · 화면에 목록으로 뜨는 줄) — 목소리를 사지 않는다
+    hold: float | None = None    # 목소리가 있을 때의 최소 초 (비우면 min_seconds) — min_seconds는 자막만 수업에서
+                                 # 글을 읽을 시간. 목소리가 있으면 그만큼 기다리지 않고 다음 말로 (영어는 화면에 남는다)
 
 
 class Card(BaseModel):

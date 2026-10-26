@@ -413,3 +413,67 @@ def test_render_stills_and_video(tmp_path):
     h, m, sec = re.search(r"Duration: (\d+):(\d+):([\d.]+)", info).groups()
     assert abs(int(h) * 3600 + int(m) * 60 + float(sec) - res.seconds) < 0.3
     assert "Video: h264" in info and "Audio: aac" in info
+
+
+# ---------------------------------------------------------------------------
+# 2.0.0.dev20 — 목소리 있는 수업이 문장마다 끊기지 않게 (장면 들어올 때 · "N번 문장." 뒤 · 자막만 줄)
+# ---------------------------------------------------------------------------
+def _one_sec(tmp_path, stems):
+    from tutorkit.video import audio as A
+
+    for stem in stems:
+        A.write_wav(tmp_path / f"{stem}.wav", np.full(A.SR, 0.2, dtype=np.float32))
+    return make_voice(f"recorded:{tmp_path}")
+
+
+def test_voiced_scene_starts_without_waiting_for_entrance(tmp_path):
+    from tutorkit.video.timeline import INTRO_VOICED, intro
+
+    assert intro(None) == pytest.approx(INTRO_VOICED) == intro(0.10)
+    assert intro(0.55) == pytest.approx(INTRO) == intro(1.0)                  # 길게 = 예전(dev17) 그대로
+    assert INTRO_VOICED < intro(0.40) < INTRO
+    s = Script(title="t", mode="passage", scenes=[
+        Scene(kind="title", title="가", beats=[Beat(say="첫째.", do=["show:title"], min_seconds=0.5)]),
+        Scene(kind="title", title="나", beats=[Beat(say="", do=["show:title"], min_seconds=0.5)])])
+    tl = build(s, _one_sec(tmp_path, ["01-01"]))
+    assert tl.scenes[0].beats[0].start - tl.scenes[0].start == pytest.approx(INTRO_VOICED)
+    assert tl.scenes[1].beats[0].start - tl.scenes[1].start == pytest.approx(INTRO)   # 목소리 없는 장면은 그대로
+
+
+def test_hold_replaces_reading_time_only_when_voiced(tmp_path):
+    """"N번 문장."처럼 hold가 있는 비트: 목소리가 있으면 영어 읽는 시간(min_seconds)을 소리 없이 기다리지 않는다.
+    자막만 수업은 예전처럼 min_seconds."""
+    s = Script(title="t", mode="passage", scenes=[
+        Scene(kind="sentence", title="1번 문장",
+              beats=[Beat(say="1번 문장.", do=["type:en"], min_seconds=3.5, hold=0.9),
+                     Beat(say="해석이에요.", do=["ko"])])])
+    tl = build(s, _one_sec(tmp_path, ["01-01", "01-02"]), pause=0.25)
+    b = tl.scenes[0].beats[0]
+    assert b.end - b.start == pytest.approx(LEAD + 1.0 + VPAD)                 # 목소리 + 쉬는 시간뿐
+    silent = build(s, Voice()).scenes[0].beats[0]
+    assert silent.end - silent.start == pytest.approx(3.5)
+
+
+def test_passage_openers_have_short_hold():
+    from tutorkit.io import load_passage
+    from tutorkit.video.script import OPEN_HOLD
+
+    p = load_passage("examples/naesin/01_2211_21.json").passage
+    opens = [sc.beats[0] for sc in passage_script(p).scenes if sc.kind == "sentence"]
+    assert opens and all(b.hold == OPEN_HOLD and "type:en" in b.do for b in opens)
+    assert all(b.min_seconds >= 2.0 for b in opens)                           # 자막만 수업의 읽는 시간은 그대로
+
+
+def test_muted_run_is_capped_in_voiced_scene(tmp_path):
+    from tutorkit.video.timeline import MUTE_FLOOR, MUTE_RUN
+
+    beats = [Beat(say="정답은 1번!", do=["answer"], min_seconds=0.5),
+             Beat(say="이미 들은 근거 하나.", mute=True, min_seconds=3.2),
+             Beat(say="이미 들은 근거 둘.", mute=True, min_seconds=1.6)]
+    s = Script(title="t", mode="passage", scenes=[Scene(kind="quiz", title="q", beats=beats)])
+    tl = build(s, _one_sec(tmp_path, ["01-01"]))
+    m1, m2 = tl.scenes[0].beats[1:]
+    assert (m1.end - m1.start) + (m2.end - m2.start) == pytest.approx(MUTE_RUN, abs=0.01)
+    assert (m1.end - m1.start) > (m2.end - m2.start) >= MUTE_FLOOR
+    silent = build(s, Voice()).scenes[0].beats                                # 자막만 수업은 대본 그대로
+    assert silent[1].end - silent[1].start == pytest.approx(3.2)

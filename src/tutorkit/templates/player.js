@@ -176,9 +176,26 @@
   };
   let lastSub = null, lastEn = null;
   const clearFb = () => { fbScene = -1; panelFb.className = "panel-fb"; panelFb.textContent = ""; };
+  // 설명 칸(가로: 오른쪽 · 세로: 아래)에 영어 문장과 설명이 다 들어가지 않으면 글씨를 조금씩 줄이고(최소 88%),
+  // 그래도 넘치면 지금 읽는 설명이 보이게 칸을 내린다 — 설명이 칸 밖으로 삐져나오거나 가려지지 않게 (2.0.0.dev20)
+  const panelBox = $(".panel");
+  const fitPanel = () => {
+    if (!panelBox || player.classList.contains("waiting") || getComputedStyle(panelBox).display === "none") return;
+    let k = 1;
+    panelBox.style.setProperty("--pf", "1");
+    while (panelBox.scrollHeight > panelBox.clientHeight + 1 && k > 0.9) {
+      k = Math.round((k - 0.04) * 100) / 100;
+      panelBox.style.setProperty("--pf", String(k));
+    }
+    if (panelBox.scrollHeight > panelBox.clientHeight + 1 && panelSub.textContent) panelSub.scrollIntoView({ block: "nearest" });
+    else panelBox.scrollTop = 0;
+  };
+  addEventListener("resize", () => fitPanel());
   const syncPanel = () => {
-    if (TK.sub !== lastSub) { lastSub = TK.sub; panelSub.innerHTML = hold ? "" : TK.sub || ""; }
-    if (panelEn && TK.en !== lastEn) { lastEn = TK.en; panelEn.textContent = TK.en || ""; }
+    let changed = false;
+    if (TK.sub !== lastSub) { lastSub = TK.sub; panelSub.innerHTML = hold ? "" : TK.sub || ""; changed = true; }
+    if (panelEn && TK.en !== lastEn) { lastEn = TK.en; panelEn.textContent = TK.en || ""; changed = true; }
+    if (changed) fitPanel();
     if (fbScene !== -1 && sceneAt(t) !== fbScene) clearFb();
     const k = sceneAt(t);
     if (k !== lastScene && (playing || lastScene !== -1)) { lastScene = k; report("scene", { k }); }

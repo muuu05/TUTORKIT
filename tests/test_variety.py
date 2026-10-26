@@ -16,7 +16,7 @@ from tutorkit.video.buildinfo import KEYS, build_params, clean, from_page
 from tutorkit.video.model import Beat, Scene, Script
 from tutorkit.video.render import build_html
 from tutorkit.video.script import _said, chunks, passage_script, review_script
-from tutorkit.video.timeline import PAD, build
+from tutorkit.video.timeline import build
 from tutorkit.video.voice import Voice, recording_guide
 from tutorkit.video.voices import VoiceSettings
 
@@ -328,8 +328,13 @@ def test_timeline_does_not_voice_muted_beats(tmp_path):
     b0, b1, b2 = tl.scenes[0].beats
     assert b0.clip is not None and not b0.mute
     assert b1.clip is None and b1.mute
-    assert b1.end - b1.start == pytest.approx(2.0)                    # 자막을 훑어볼 시간 = 대본의 min_seconds
-    assert b2.end - b2.start == pytest.approx(max(0.5, PAD))
+    # 자막을 훑어볼 시간 = 대본의 min_seconds — 목소리가 있는 장면에서 이어진 자막만 줄은 합이 MUTE_RUN 안으로 (dev20)
+    from tutorkit.video.timeline import MUTE_RUN
+
+    assert b1.end - b1.start == pytest.approx(2.0 * MUTE_RUN / 2.5)     # 비율대로 줄이고
+    assert b2.end - b2.start == pytest.approx(0.5)                     # 짧은 줄은 MUTE_FLOOR보다 줄이지 않는다
+    sb = build(small_script(), Voice()).scenes[0].beats[1]
+    assert sb.end - sb.start == pytest.approx(2.0)                     # 자막만 수업은 대본 그대로
     assert rules_of(small_script(), tl, voice="tone").get("M706") is None      # 소리 없는 줄은 '녹음 빠짐'이 아니다
     s = small_script()
     s.scenes[0].beats[1].mute = False                                       # 소리여야 하는 줄에 소리가 없으면 M706

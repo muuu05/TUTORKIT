@@ -397,3 +397,43 @@ def test_play_page_phone_layouts(tmp_path):
             assert p.evaluate("window.tkPlayer.state()")["hold"] is None
         assert st["finished"] and answered == 3 and explained
         b.close()
+
+
+@pytest.mark.slow
+def test_play_page_long_sentence_stays_in_box(tmp_path):
+    """가로 휴대폰 — 긴 영어 문장 + 긴 해석이어도 설명이 상자 밖으로 삐져나오지 않고(상자가 줄어들지 않음),
+    지금 읽는 설명이 칸 안에 보인다. 글씨는 최소 88%까지만 줄인다 (2.0.0.dev20)."""
+    from .test_video import _chromium_ok
+
+    if not _chromium_ok():
+        pytest.skip("Chromium 없음")
+    from playwright.sync_api import sync_playwright
+
+    res = CliRunner().invoke(app, ["video", "anim", str(STORY), "-o", str(tmp_path)])
+    assert res.exit_code == 0, res.output
+    url = (tmp_path / "02_first_speech_수업.html").as_uri()
+    en = ("Researchers who study daily habits suggest that the way we plan our mornings is not simply a matter of "
+          "personal taste, like choosing a favorite color, nor is it only a reflection of how much sleep we got.")
+    ko = ("일상 습관을 연구하는 연구자들은 우리가 아침을 계획하는 방식이 좋아하는 색을 고르는 것처럼 "
+          "단순히 개인 취향의 "
+          "문제도 아니고, 전날 밤 잠을 얼마나 잤는지를 반영할 뿐인 것도 아니라고 말한다.")
+    with sync_playwright() as pw:
+        b = pw.chromium.launch()
+        for w, h in [(932, 430), (667, 375)]:
+            p = b.new_page(viewport={"width": w, "height": h}, is_mobile=True, has_touch=True)
+            p.goto(url)
+            p.wait_for_function("window.tkPlayer !== undefined")
+            p.tap(".start-btn")
+            p.evaluate("""([en, ko]) => { document.querySelector('.panel-en').textContent = en;
+                document.querySelector('.panel-sub').textContent = ko;
+                dispatchEvent(new Event('resize')); }""", [en, ko])
+            got = p.evaluate("""() => {
+                const sub = document.querySelector('.panel-sub'), pn = document.querySelector('.panel');
+                const s = sub.getBoundingClientRect(), r = pn.getBoundingClientRect();
+                return [sub.textContent.length, sub.scrollHeight - sub.clientHeight, s.top >= r.top - 1,
+                        s.bottom <= r.bottom + 1, parseFloat(getComputedStyle(sub).fontSize)];
+            }""")
+            assert got[0] > 0, (w, got)
+            assert got[1] <= 1 and got[2] and got[3], (w, got)       # 상자 안 · 칸 안에 보인다
+            assert got[4] >= 16 * 0.88 - 0.01, (w, got)              # 너무 작게 줄이지 않는다
+        b.close()
