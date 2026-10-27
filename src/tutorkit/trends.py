@@ -242,22 +242,35 @@ def plan(st: Stats, passages: list, n: int, seed: int = 1, can=None) -> tuple[li
 
     유형마다 배정된 문항 수만큼 서로 다른 지문에서 하나씩. 지문이 모자란 유형의 몫은 다른 유형에 비율대로 넘기고
     안내에 적는다 (fill)."""
+    picks, notes = plan_shares(practicable(st), {r.name: r.share for r in st.grammar}, passages, n, seed, can)
+    rest = [r.name for r in st.types if not TYPES.get(r.name) and r.share >= 0.05]
+    if rest:
+        notes.append("온라인 연습으로 못 내는 유형: " + " · ".join(rest) + " — 수업 · PDF 자료로")
+    return picks, notes
+
+
+def plan_shares(shares: dict[str, float], gshare: dict[str, float], passages: list, n: int, seed: int = 1,
+                can=None, *, types: dict[str, tuple[str, ...]] | None = None,
+                avoid: set[str] | None = None) -> tuple[list[Pick], list[str]]:
+    """plan의 본체 — shares(유형 → 무게)대로. types: 유형 → 생성기 (기본 TYPES, PDF는 PRINT_TYPES),
+    avoid: 이미 푼 지문 ref — 다른 지문이 모자랄 때만 쓴다."""
+    types = types or TYPES
+    avoid = avoid or set()
     rng = random.Random(f"trends:{seed}")
     notes: list[str] = []
-    shares = practicable(st)
-    gshare = {r.name: r.share for r in st.grammar}
-    cands: dict[str, list[tuple[float, float, object, str]]] = {}
+    shares = {k: v for k, v in shares.items() if types.get(k) and v > 0}
+    cands: dict[str, list[tuple[int, float, float, object, str]]] = {}
     for qtype in shares:
         cs = []
         for p in passages:
-            for gen in TYPES[qtype]:
+            for gen in types[qtype]:
                 if can is None or can(p, gen):
                     score = grammar_score(p, gshare) if qtype == "어법" else 0.0
-                    cs.append((score, rng.random(), p, gen))
+                    cs.append((int(getattr(p, "ref", "") in avoid), score, rng.random(), p, gen))
                     break
-        cs.sort(key=lambda c: (-c[0], c[1]))
+        cs.sort(key=lambda c: (c[0], -c[1], c[2]))
         cands[qtype] = cs
-    want = allocate(shares, n)                 # 경향 그대로의 몫
+    want = allocate(shares, n)                 # 무게 그대로의 몫
     alloc = fill(shares, {k: len(v) for k, v in cands.items()}, n)    # 지문이 모자란 몫은 다른 유형으로
     for qtype, k in sorted(want.items(), key=lambda x: -x[1]):
         have = len(cands.get(qtype, []))
@@ -266,10 +279,65 @@ def plan(st: Stats, passages: list, n: int, seed: int = 1, can=None) -> tuple[li
                          f"모자란 만큼 다른 유형으로 채웠어요 (지문 데이터에 {qtype} 변형 자료를 더하면 늘어요)")
     picks: list[Pick] = []
     for qtype, k in sorted(alloc.items(), key=lambda x: -x[1]):
-        picks += [Pick(qtype, gen, p) for _, _, p, gen in cands[qtype][:k]]
+        picks += [Pick(qtype, gen, p) for _, _, _, p, gen in cands[qtype][:k]]
     if len(picks) < n:
         notes.append(f"{n}문항을 내려 했지만 지금 지문으로는 {len(picks)}문항까지만 만들 수 있어요")
-    rest = [r.name for r in st.types if not TYPES.get(r.name) and r.share >= 0.05]
-    if rest:
-        notes.append("온라인 연습으로 못 내는 유형: " + " · ".join(rest) + " — 수업 · PDF 자료로")
+    if any(getattr(pk.passage, "ref", "") in avoid for pk in picks):
+        notes.append("이미 푼 지문도 섞였어요 (안 푼 지문이 모자라서)")
     return picks, notes
+
+
+# ---------------------------------------------------------------------------
+# 학생별 보충 (기출 경향 × 이 학생의 정답률)
+# ---------------------------------------------------------------------------
+# 종이 자료(PDF)는 서술형도 낼 수 있다 — 온라인 숙제(TYPES)와 다른 점은 이것뿐
+PRINT_TYPES: dict[str, tuple[str, ...]] = {**TYPES, "서술형": ("grammar-fix", "arrange")}
+MIN_COUNT = 2            # report.MIN_COUNT와 같게 — 이보다 적게 푼 유형은 정답률을 쓰지 않는다
+
+_GEN_TYPE = {"grammar": "어법", "grammar-abc": "어법", "vocab": "어휘", "vocab-abc": "어휘", "order": "글의 순서",
+             "insert": "문장 삽입", "blank": "빈칸 추론", "summary": "요약문 완성", "irrelevant": "무관한 문장",
+             "grammar-fix": "서술형", "arrange": "서술형"}
+
+
+def gen_type(key: str, label: str = "") -> str:
+    """리포트의 유형 줄(생성기 ID · 이름) → 기출 경향의 유형 이름. mc는 이름(주제 · 제목 …)으로."""
+    return _GEN_TYPE.get(key) or type_hint(label)
+
+
+@dataclass
+class Priority:
+    name: str
+    trend: float                 # 기출 비율 (0~1, 경향이 없으면 0)
+    rate: float | None           # 이 학생 정답률 (푼 문항이 MIN_COUNT보다 적으면 None)
+    total: int
+    weight: float                # 우선순위 = (기출 비율 또는 1) × (2 − 정답률)
+
+
+def personal(st: Stats, by_type: list, by_tag: list, types: dict[str, tuple[str, ...]] | None = None
+             ) -> tuple[dict[str, float], dict[str, float], list[Priority]]:
+    """→ (유형 무게, 어법 영역 무게, 설명 줄). 설명할 수 있게 단순하게:
+
+        우선순위 = 기출 비율 × (2 − 이 학생 정답률)   — 자주 나오고 약한 유형이 크게.
+        정답률은 그 유형을 MIN_COUNT문항 이상 풀었을 때만 (아니면 × 1).
+        기출 경향이 비어 있으면 기출 비율 대신 1 (이 학생이 푼 유형끼리 약한 순서)."""
+    types = types or PRINT_TYPES
+    c: dict[str, list[float]] = {}
+    for r in by_type:
+        t = gen_type(r.key, r.label)
+        cur = c.setdefault(t, [0.0, 0])
+        cur[0] += r.correct
+        cur[1] += r.total
+    trend = {r.name: r.share for r in st.types}
+    names = [t for t in (trend if trend else c) if types.get(t)]
+    rows: list[Priority] = []
+    for t in names:
+        got = c.get(t)
+        rate = got[0] / got[1] if got and got[1] >= MIN_COUNT else None
+        base = trend.get(t, 0.0) if trend else 1.0
+        rows.append(Priority(t, trend.get(t, 0.0), rate, int(got[1]) if got else 0,
+                             round(base * (2 - (rate if rate is not None else 1.0)), 4)))
+    rows.sort(key=lambda r: (-r.weight, r.name))
+    tag_rate = {r.label: r.rate for r in by_tag if r.total >= MIN_COUNT}
+    gbase = {r.name: r.share for r in st.grammar} or {g: 1.0 for g in tag_rate}
+    gshare = {g: w * (2 - tag_rate.get(g, 1.0)) for g, w in gbase.items()}
+    return {r.name: r.weight for r in rows if r.weight > 0}, gshare, rows

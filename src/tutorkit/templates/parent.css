@@ -1,0 +1,15 @@
+/* 학부모용 결과 분석지 — report.css(교사용 리포트) 위에 더한다. 흑백 인쇄용, 색은 무채색만 (L403). */
+.badge.par { border: 1pt solid #161616; color: #161616; }
+
+/* 과제별 점수 — 세로 막대 (최근 12회) */
+.trend { display: table; width: 100%; table-layout: fixed; border-bottom: 1pt solid #161616; height: 34mm; }
+.trend .col { display: table-cell; vertical-align: bottom; text-align: center; padding: 0 1.2mm; }
+.trend .stack { position: relative; height: 24mm; margin: 0 auto; width: 6mm; }
+.trend .fill { position: absolute; left: 0; right: 0; bottom: 0; background: #8A8A8A; border-radius: 1mm 1mm 0 0; }
+.trend .pct { font-size: 7.6pt; color: #161616; margin-top: 1mm; font-variant-numeric: tabular-nums; }
+.trend .dt { font-size: 7pt; color: #8A8A8A; font-variant-numeric: tabular-nums; }
+
+.memo { font-size: 9.4pt; line-height: 1.85; white-space: pre-wrap; border-left: 1.4pt solid #161616; padding: .6mm 0 .6mm 4mm;
+        margin-bottom: 4mm; }
+.memo.plan { border-left-color: #9A9A9A; }
+.foot-note { margin-top: 6mm; font-size: 7.6pt; color: #8A8A8A; }

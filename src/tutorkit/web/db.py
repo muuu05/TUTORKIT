@@ -11,6 +11,7 @@
     drafts       서버에서 만든 수업 페이지 · 변형 숙제 — 미리보기(★) 뒤 학생에게 배정하면 assignments로
     jobs         오래 걸리는 만들기(목소리 넣기) 진행 상황 — 폰 화면이 물어본다
     papers       기출 경향용 내신 시험지 PDF (파일은 /data/papers) — 선생님 화면에서만
+    prints       노트북에서 내려받는 인쇄용 PDF (파일은 /data/prints, 학부모용은 하루 뒤 지움) — 선생님 화면에서만
     trend_items  기출 경향 분류 — 문항마다 독해 유형 · 어법 영역 · 묶음(학교 · 학년). 문항 글은 없다 (web/trends.py)
     meta         선생님 키 해시 · 코드 소금 · 스키마 판
 
@@ -28,9 +29,10 @@ import secrets
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = "5"           # 1: events가 운영 DB 안에 있던 판 (2.0.0.dev4) · 3: 지문 · 초안 · 작업 (2.0.0.dev12)
+SCHEMA_VERSION = "6"           # 1: events가 운영 DB 안에 있던 판 (2.0.0.dev4) · 3: 지문 · 초안 · 작업 (2.0.0.dev12)
 #                                4: 모의고사 가져오기 · AI 사용량, 지문의 출처(origin) · 대조 원본(source) (2.0.0.dev13)
 #                                5: 기출 경향 — 내신 시험지(papers) · 분류(trend_items) (2.0.0.dev21)
+#                                6: 인쇄용 PDF(prints) (2.0.0.dev22)
 ANALYTICS_VERSION = "2"           # 2: contents.params — 만든 설정 기록 (2.0.0.dev19)
 KST = dt.timezone(dt.timedelta(hours=9))
 DB_NAME = "tutorkit.db"
@@ -175,6 +177,18 @@ CREATE TABLE IF NOT EXISTS trend_items (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS trend_by_ref ON trend_items (src, ref);
+CREATE TABLE IF NOT EXISTS prints (
+  id TEXT PRIMARY KEY,
+  job_id TEXT,
+  kind TEXT NOT NULL,
+  edition TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL,
+  file TEXT NOT NULL,
+  pages INTEGER NOT NULL DEFAULT 0,
+  problems TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL,
+  expires_at TEXT
+);
 CREATE TABLE IF NOT EXISTS jobs (
   id TEXT PRIMARY KEY,
   kind TEXT NOT NULL,

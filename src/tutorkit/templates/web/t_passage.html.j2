@@ -25,6 +25,11 @@
   {% endif %}
 </div>
 
+<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px">
+  <a class="btn" href="{{ url_for('studio.board_page', pid=row.id) }}">수업 화면(판서) 열기</a>
+  {% if not errs %}<a class="btn" href="{{ url_for('studio.print_page', p=row.id) }}">내신 자료 PDF</a>{% endif %}
+</div>
+
 <details class="card check-view" {{ 'open' if ai }} style="margin-top:12px">
   <summary><b>내용 확인</b> <span class="muted small">정답 · 요지 · 출제 포인트 · 문장과 해석</span></summary>
   {% if ai %}<p class="note small" style="margin:10px 0 0">AI가 쓴 부분: 정답 반영 · 출제 포인트 · 근거 · 요지 · 흐름{{ ' · 변형 데이터' if p.variants.model_dump(exclude_defaults=True) }}{{ ' · 스토리보드' if anim }}.

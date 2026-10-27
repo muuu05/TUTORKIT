@@ -27,7 +27,22 @@ from flask import (
     url_for,
 )
 
-from . import builder, db, get_db, imports, inapp, jobs, library, notify, public_url, reports, service, trends, voicectl
+from . import (
+    builder,
+    db,
+    get_db,
+    imports,
+    inapp,
+    jobs,
+    library,
+    notify,
+    printing,
+    public_url,
+    reports,
+    service,
+    trends,
+    voicectl,
+)
 from .builder import BuildError
 from .service import ServiceError
 from .teacher import api, check_csrf, teacher_required
@@ -223,6 +238,8 @@ def job_page(jid: str):
     con = get_db()
     job = jobs.get(con, jid) or abort(404)
     imp = imports.by_job(con, jid) if job["kind"] == "import" else None
+    if job["kind"] == "print" and job["status"] in ("done", "error"):
+        return redirect(url_for("studio.prints_page", job=jid))                # 내려받기 · 까닭은 PDF 목록 위에
     if job["kind"].startswith("trends") and job["status"] in ("done", "error"):
         return redirect(url_for("studio.trends_page", job=jid))               # 결과 · 까닭은 경향 화면 위에
     if job["status"] == "done" and job["draft_id"]:
@@ -590,7 +607,7 @@ def report_page(sid: str):
     types = [t for t in sug.types if t not in builder.WRITE_TYPES] if sug else []   # 온라인 숙제는 선택형만
     left_out = [labels.get(t, t) for t in sug.types if t in builder.WRITE_TYPES] if sug else []
     return render_template("web/t_report.html.j2", nav="students", s=s, rep=rep, sug=sug, refs=refs,
-                           labels=labels, types=types, left_out=left_out, today=db.today_kst())
+                           labels=labels, types=types, left_out=left_out, today=db.today_kst(), scopes=_scopes(con))
 
 
 @bp.post("/s/<sid>/boost")
@@ -803,6 +820,165 @@ def trends_practice():
                                message=str(e), back=url_for("studio.trends_page", scope=scope)), 400
     did = library.save_draft(con, "homework", None, made["title"], made["qset"], None, made["info"])
     return redirect(url_for("studio.draft_page", did=did))
+
+
+# ---------------------------------------------------------------------------
+# 노트북에서 수업 자료 (2.0.0.dev22) — 인쇄용 PDF · 수업 화면(판서) · 학생별 보충 · 학부모용 분석지
+# ---------------------------------------------------------------------------
+def _print_job(kind: str, title: str, spec: dict):
+    con = get_db()
+    jid = jobs.create(con, "print")
+    data = _data()
+
+    def work(c, progress):
+        printing.make(c, jid, data, kind, title, spec, progress)
+        return None
+
+    jobs.start(_paths(), jid, work, inline=_inline())
+    return redirect(url_for("studio.job_page", jid=jid))
+
+
+def _title(default: str) -> str:
+    return " ".join(request.form.get("title", "").split())[:60] or default
+
+
+@bp.get("/print")
+@teacher_required
+def print_page():
+    con = get_db()
+    rows = library.passages(con)
+    pick = set(request.args.getlist("p"))
+    return render_template("web/t_print.html.j2", nav="passages", rows=rows, problems=library.problems, pick=pick,
+                           max_n=printing.MAX_PASSAGES, today=db.today_kst(), ready=printing.ready())
+
+
+@bp.post("/print/naesin")
+@teacher_required
+def print_naesin():
+    check_csrf()
+    con = get_db()
+    rows = [library.passage(con, pid) for pid in request.form.getlist("pids")]
+    rows = [r for r in rows if r is not None]
+    title = _title(f"내신 자료 {db.today_kst()}")
+    try:
+        spec = printing.naesin_spec(rows, title, request.form.getlist("editions"))
+    except printing.PrintProblem as e:
+        return render_template("web/t_message.html.j2", nav="passages", title="PDF를 만들 수 없어요", message=str(e),
+                               back=url_for("studio.print_page")), 400
+    return _print_job("naesin", title, spec)
+
+
+@bp.post("/d/<did>/pdf")
+@teacher_required
+def draft_pdf(did: str):
+    check_csrf()
+    d = _draft_or_404(did)
+    if d["kind"] != "homework":
+        abort(400, "시험지 PDF는 숙제 초안만")
+    title = _title(d["title"])
+    try:
+        per_page = int(request.form.get("per_page") or 1)
+    except ValueError:
+        per_page = 1
+    try:
+        spec = printing.set_spec(service.qset_of(d), title, request.form.getlist("editions"), per_page)
+    except printing.PrintProblem as e:
+        return render_template("web/t_message.html.j2", nav="passages", title="PDF를 만들 수 없어요", message=str(e),
+                               back=url_for("studio.draft_page", did=did)), 400
+    return _print_job("set", title, spec)
+
+
+@bp.get("/prints")
+@teacher_required
+def prints_page():
+    con = get_db()
+    printing.sweep(con, _data())
+    jid = request.args.get("job")
+    job = jobs.get(con, jid) if jid else None
+    new = printing.items(con, jid) if jid else []
+    return render_template("web/t_prints.html.j2", nav="passages", job=job, new=new,
+                           rows=[r for r in printing.items(con) if not jid or r["job_id"] != jid],
+                           kind_ko=printing.KIND_KO, ed_ko=printing.EDITION_KO, fromjson=json.loads)
+
+
+@bp.get("/prints/<rid>.pdf")
+@teacher_required
+def print_file(rid: str):
+    from flask import send_file
+
+    con = get_db()
+    row = printing.get(con, rid) or abort(404)
+    path = printing.path_of(_data(), row) or abort(404)
+    resp = send_file(path, mimetype="application/pdf", as_attachment=request.args.get("dl") == "1",
+                     download_name=printing.download_name(row), max_age=0)
+    resp.headers["Cache-Control"] = "private, no-store"
+    return resp
+
+
+@bp.post("/prints/<rid>/delete")
+@teacher_required
+def print_delete(rid: str):
+    check_csrf()
+    printing.delete(get_db(), _data(), rid)
+    return redirect(url_for("studio.prints_page"))
+
+
+@bp.get("/p/<pid>/board")
+@teacher_required
+def board_page(pid: str):
+    """수업 화면(판서) — 노트북 · 큰 화면에서 문장마다 넘기며 설명."""
+    from ..render import form as form_html
+    from ..render import rich as rich_html
+
+    row = _passage_or_404(pid)
+    p = library.loaded(row).passage
+    data = {"sents": [{"ko": str(rich_html(ko))} for _en, ko in p.sents],
+            "points": [{"kind": pt.kind, "s": pt.s, "target": pt.target, "form": str(form_html(pt.form)),
+                        "why": str(rich_html(pt.why))} for pt in p.points]}
+    return render_template("web/t_board.html.j2", nav="passages", row=row, p=p, data=data)
+
+
+@bp.post("/s/<sid>/supplement")
+@teacher_required
+def report_supplement(sid: str):
+    """학생별 보충 자료지 — 기출 경향 × 이 학생의 정답률 → 종이 시험지 (학생용 · 교사용)."""
+    check_csrf()
+    con = get_db()
+    service.student(con, sid) or abort(404)
+    f = request.form
+    scope = f.get("scope") or "all"
+    try:
+        n = max(3, min(30, int(f.get("n") or 10)))
+    except ValueError:
+        n = 10
+    seed = int(db.today_kst().replace("-", "")) % 10000
+    try:
+        qset, rows, notes = trends.supplement(con, sid, scope, n, write=f.get("write") == "1", seed=seed)
+        spec = printing.set_spec(qset, qset.name, ["student", "teacher"])
+    except (BuildError, printing.PrintProblem) as e:
+        return render_template("web/t_message.html.j2", nav="students", title="보충 자료지를 만들 수 없어요",
+                               message=str(e), back=url_for("studio.report_page", sid=sid)), 400
+    return _print_job("supplement", qset.name, spec)
+
+
+@bp.post("/s/<sid>/report.pdf")
+@teacher_required
+def report_pdf(sid: str):
+    check_csrf()
+    con = get_db()
+    s = service.student(con, sid) or abort(404)
+    rep, _ = reports.student_report(con, sid, with_suggestion=False)
+    if not rep.sessions:
+        abort(400, "아직 끝낸 과제가 없어요")
+    kind = "parent" if request.form.get("kind") == "parent" else "report"
+    title = f"{s['alias']} {'학습 결과 분석' if kind == 'parent' else '학습 리포트'} {db.today_kst()}"
+    spec = {"kind": kind, "title": title, "report": printing.report_dict(rep), "date": db.today_kst()}
+    if kind == "parent":                                   # 이름 · 의견은 이 PDF에만 (DB에 남기지 않음, 하루 뒤 지움)
+        spec.update(name=printing.clean_text(request.form.get("name", ""), 20),
+                    note=printing.clean_text(request.form.get("note", ""), 1200),
+                    plan=printing.clean_text(request.form.get("plan", ""), 800))
+        title = f"{s['alias']} 학습 결과 분석 {db.today_kst()}"
+    return _print_job(kind, title, spec)
 
 
 # ---------------------------------------------------------------------------

@@ -70,4 +70,29 @@
 </form>
 {% endif %}
 {% endif %}
+
+<h2>종이 자료 <span class="muted small">노트북에서 인쇄</span></h2>
+<form method="post" action="{{ url_for('studio.report_supplement', sid=s.id) }}" class="card form-grid" data-busy="문항을 고르는 중…">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div><b>보충 자료지</b> <span class="muted small">— 기출 경향에서 자주 나오고 {{ s.alias }}가 약한 유형부터 (우선순위 = 기출 비율 × (2 − 정답률))</span></div>
+  <label>기출 경향 묶음<select name="scope">{% for sc, label in scopes %}<option value="{{ sc }}">{{ label }}</option>{% endfor %}</select></label>
+  <label>문항 수<select name="n">{% for k in (5, 8, 10, 15, 20) %}<option value="{{ k }}" {{ 'selected' if k == 10 }}>{{ k }}문항</option>{% endfor %}</select></label>
+  <div class="checks"><label><input type="checkbox" name="write" value="1" checked> 서술형도 (어법 고치기 · 배열 영작)</label></div>
+  <div class="row"><button class="btn primary" type="submit">보충 자료지 PDF</button><span class="muted small">학생용 + 교사용 · 아직 안 푼 지문부터</span></div>
+</form>
+{% if rep.sessions %}
+<form method="post" action="{{ url_for('studio.report_pdf', sid=s.id) }}" class="card form-grid" style="margin-top:12px" data-busy="PDF를 만드는 중…">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="report">
+  <div class="row"><button class="btn" type="submit">교사용 리포트 PDF</button><span class="muted small">위 내용 + 놓친 포인트 (선생님용)</span></div>
+</form>
+<form method="post" action="{{ url_for('studio.report_pdf', sid=s.id) }}" class="card form-grid" style="margin-top:12px" data-busy="PDF를 만드는 중…">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="parent">
+  <div><b>학부모용 결과 분석지</b> <span class="muted small">— 정답률 · 유형 · 영역 · 과제별 점수만 (지문 글 · 틀린 표현은 넣지 않아요)</span></div>
+  <label>이름 <span class="muted small" style="font-weight:400">(PDF에만 · 비우면 {{ s.alias }})</span><input type="text" name="name" maxlength="20" autocomplete="off"></label>
+  <label>선생님 의견 <span class="muted small" style="font-weight:400">(선택)</span><textarea name="note" maxlength="1200" rows="4" placeholder="이번 달 수업에서 본 모습, 잘한 점, 보완할 점"></textarea></label>
+  <label>앞으로의 계획 <span class="muted small" style="font-weight:400">(선택)</span><textarea name="plan" maxlength="800" rows="3"></textarea></label>
+  <p class="muted small" style="margin:0">이름 · 의견은 서버에 저장하지 않고 이 PDF에만 넣어요. PDF는 하루 뒤 서버에서 지워져요 — 내려받아 보내 주세요.</p>
+  <div class="row"><button class="btn" type="submit">학부모용 분석지 PDF</button></div>
+</form>
+{% endif %}
 {% endblock %}

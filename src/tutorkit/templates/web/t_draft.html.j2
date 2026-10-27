@@ -35,6 +35,18 @@
   </div>
 </div>
 
+{% if d.kind == 'homework' %}
+<h2>종이 시험지 PDF <span class="muted small">노트북에서 인쇄</span></h2>
+<form method="post" action="{{ url_for('studio.draft_pdf', did=d.id) }}" class="card form-grid" data-busy="PDF를 만드는 중…">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label>제목<input type="text" name="title" maxlength="60" value="{{ d.title }}" autocomplete="off"></label>
+  <div class="checks"><label><input type="checkbox" name="editions" value="student" checked> 학생용 (문제만)</label>
+    <label><input type="checkbox" name="editions" value="teacher" checked> 교사용 (정답 · 해설)</label></div>
+  <label>배치<select name="per_page"><option value="1">한 쪽에 한 문항</option><option value="2">이어서 (한 쪽에 두 문항까지)</option></select></label>
+  <div class="row"><button class="btn" type="submit">PDF 만들기</button><span class="muted small">PC의 tutorkit variant와 같은 모양 · 1분 안팎</span></div>
+</form>
+{% endif %}
+
 {% if not d.assignment_id %}
 <h2>학생에게 배정</h2>
 {% if error %}<p class="alert small" role="alert">{{ error }}</p>{% endif %}

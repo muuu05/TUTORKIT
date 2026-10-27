@@ -304,3 +304,36 @@ def practice(con, data: str | Path, scope: str, n: int, name: str, seed: int = 1
                              "grammar": [[r.name, r.count, round(r.share, 3)] for r in st.grammar[:8]],
                              "notes": notes}
     return made
+
+
+# ---------------------------------------------------------------------------
+# 학생별 보충 자료지 (종이) — 기출 경향 × 이 학생의 정답률
+# ---------------------------------------------------------------------------
+def supplement(con, sid: str, scope: str, n: int, *, write: bool = True, seed: int = 1):
+    """→ (QuestionSet, 설명 줄 list[trends.Priority], 안내). 종이 시험지라 서술형도 (write=True면).
+
+    우선순위 = 기출 비율 × (2 − 이 학생 정답률) — trends.personal. 이미 푼 지문은 다른 지문이 모자랄 때만."""
+    from ..variants import build_picks, can_make
+    from . import reports, service
+
+    s = service.student(con, sid)
+    if s is None:
+        raise builder.BuildError("학생이 없어요")
+    rep, _ = reports.student_report(con, sid, with_suggestion=False)
+    st = T.stats(scope_items(con, scope))
+    types = T.PRINT_TYPES if write else T.TYPES
+    shares, gshare, rows = T.personal(st, rep.by_type, rep.by_tag, types)
+    if not shares:
+        raise builder.BuildError("기출 경향도 학생 기록도 없어서 고를 수 없어요 — 기출 경향에서 분류하거나, "
+                                 "학생이 과제를 끝낸 뒤에 해 주세요")
+    used = {r.label for r in rep.by_source}
+    pool = [L.passage for L in library.pool(con)]
+    picks, notes = T.plan_shares(shares, gshare, pool, max(1, min(30, n)), seed=seed, types=types, avoid=used,
+                                 can=lambda p, g: can_make(p, g, online=False))
+    if not picks:
+        raise builder.BuildError("이 학생에게 낼 수 있는 문항을 지문에서 찾지 못했어요 — " + " / ".join(notes))
+    name = f"{s['alias']} 보충 자료지 {db.today_kst()}"
+    qset = build_picks([(pk.passage, pk.gen) for pk in picks], seed=seed, name=name, online=False)
+    if not st.items:
+        notes.insert(0, f"{scope_label(scope)}에 분류한 기출이 없어서 이 학생의 정답률만으로 골랐어요")
+    return qset, rows, notes

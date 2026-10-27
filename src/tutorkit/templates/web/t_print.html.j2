@@ -1,0 +1,31 @@
+{% extends "web/t_base.html.j2" %}
+{% block title %}인쇄 자료{% endblock %}
+{% block content %}
+<p class="small"><a href="{{ url_for('studio.passages_page') }}">← 만들기</a></p>
+<h1>인쇄 자료 · 수업 화면</h1>
+<p class="muted small">노트북에서 수업 준비할 때 — 지문을 골라 내신 자료 PDF를 만들거나, 지문을 큰 화면에 띄워 설명해요.
+  PDF는 PC의 <span class="mono">tutorkit naesin</span>과 같은 모양 · 같은 검사예요. 기출 원문이 들어 있으니 수업용으로만 써 주세요.</p>
+{% if not ready %}<p class="alert small">서버에 PDF 부품이 아직 없어요 — PC에서 업데이트를 받은 뒤 <span class="mono">fly deploy --ha=false</span>로 다시 올려 주세요. 수업 화면은 지금도 돼요.</p>{% endif %}
+<p class="small"><a href="{{ url_for('studio.prints_page') }}">만든 PDF 보기 →</a></p>
+
+<form method="post" action="{{ url_for('studio.print_naesin') }}" class="card form-grid" data-busy="PDF를 만드는 중…">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="small"><b>내신 자료 PDF</b> <span class="muted">— 지문 {{ max_n }}편까지 · 검사 오류가 있는 지문은 고를 수 없어요</span></div>
+  {% if rows %}
+  <div class="pick-list">{% for r in rows %}{% set ne = problems(r)|selectattr('severity', 'equalto', 'error')|list|length %}
+    <label class="print-row"><input type="checkbox" name="pids" value="{{ r.id }}" {{ 'checked' if r.id in pick }} {{ 'disabled' if ne }}>
+      <span class="grow"><b>{{ r.title }}</b>{% if ne %} <span class="chip late">오류 {{ ne }}</span>{% endif %}
+        <span class="why">{{ r.name }}{% if r.license == 'original' %} · 자작{% elif r.license == 'restricted' %} · 기출{% endif %}</span></span>
+      <a class="btn small" href="{{ url_for('studio.board_page', pid=r.id) }}" title="수업 화면(판서)">수업 화면</a></label>
+  {% endfor %}</div>
+  <label>제목<input type="text" name="title" maxlength="60" value="내신 자료 {{ today }}" autocomplete="off"></label>
+  <div class="checks"><label><input type="checkbox" name="editions" value="student" checked> 학생용</label>
+    <label><input type="checkbox" name="editions" value="teacher" checked> 교사용 (정답 줄 · 해설)</label></div>
+  <div class="row"><button class="btn primary" type="submit">PDF 만들기</button><span class="muted small">지문 한 편에 10초 안팎 · 만드는 동안 다른 화면을 봐도 돼요</span></div>
+  {% else %}<p class="muted">올린 지문이 없어요.</p>{% endif %}
+</form>
+<p class="muted small">변형 문제 · 기출 경향 연습 시험지는 숙제 초안 화면의 <b>종이 시험지 PDF</b>에서, 학생별 보충 자료지 · 학부모용 분석지는
+  <a href="{{ url_for('teacher.students_page') }}">학생</a> → 리포트에서 만들어요.</p>
+{% endblock %}
+{% block after %}<style>.print-row{display:flex;gap:10px;align-items:center}.print-row .why{display:block}</style>
+<script src="{{ url_for('static', filename='teacher.js') }}"></script>{% endblock %}

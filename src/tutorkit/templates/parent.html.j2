@@ -1,0 +1,57 @@
+{#- 학부모용 결과 분석지 — 숫자로 확인되는 것만 쓴다 (지문 글 · 놓친 표현 · 세트 이름은 넣지 않음: 기출 원문이 밖으로 나가지 않게).
+    문장으로 된 평가는 선생님이 적은 의견(note) · 계획(plan)뿐 — 자동으로 칭찬 · 평가 글을 지어내지 않는다. -#}
+{%- macro bars(rows, threshold) -%}
+{%- if rows -%}
+<div class="bars">
+{%- for row in rows %}
+{%- set weak = row.total >= min_count and row.rate < threshold %}
+<div class="bar{{ ' weak' if weak }}"><div class="lab">{{ row.label }}{% if weak %}<span class="flag">보완</span>{% endif %}</div>
+<div class="plot"><div class="area"><div class="fill" style="width: {{ [row.pct, 1] | max }}%"></div><div class="ref" style="left: {{ (threshold * 100) | round | int }}%"></div></div></div>
+<div class="val">{{ row.score }} · {{ row.pct }}%</div></div>
+{%- endfor %}
+</div>
+<div class="legend">세로선: 기준 {{ (threshold * 100) | round | int }}% · '보완': 기준보다 낮은 곳 ({{ min_count }}문항 이상 푼 것만) · 맞힘/푼 문항 · 정답률</div>
+{%- else -%}
+<div class="empty">아직 기록이 없습니다.</div>
+{%- endif -%}
+{%- endmacro -%}
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>{{ name }} 학습 결과 분석</title></head><body>
+<div class="runfoot">{{ name }} 학습 결과 분석 · {{ made }}</div>
+<div class="dochead"><div class="l"><div class="meta"><b>학습 결과 분석</b> &nbsp;·&nbsp; {{ r.period }} &nbsp;·&nbsp; 과제 {{ r.sessions | length }}회</div><h1>{{ name }}</h1></div><div class="r"><span class="badge par">학부모님께</span></div></div>
+
+<div class="kpis">
+<div class="kpi"><div class="k">푼 문항</div><div class="v">{{ r.answered }}</div><div class="d">과제 {{ r.sessions | length }}회</div></div>
+<div class="kpi"><div class="k">전체 정답률</div><div class="v">{{ (r.rate * 100) | round | int }}%</div><div class="d">첫 시도 기준</div></div>
+<div class="kpi"><div class="k">잘하는 유형</div><div class="v sm">{{ strong[0].label if strong else "—" }}</div><div class="d">{{ (strong[0].score ~ " · " ~ strong[0].pct ~ "%") if strong else "표본 부족" }}</div></div>
+<div class="kpi"><div class="k">보완할 유형</div><div class="v sm">{{ weak[0].label if weak else "—" }}</div><div class="d">{{ (weak[0].score ~ " · " ~ weak[0].pct ~ "%") if weak else ("기준 이상" if r.by_type else "표본 부족") }}</div></div>
+</div>
+
+<section class="blk"><div class="sec"><span class="n">01</span>유형별 정답률<span class="sub">낮은 순</span></div>
+{{ bars(r.by_type, weak_type) }}
+</section>
+
+{%- if r.by_tag %}
+<section class="blk"><div class="sec"><span class="n">02</span>어법 · 어휘 영역별<span class="sub">문항 속 확인 지점 단위</span></div>
+{{ bars(r.by_tag, weak_tag) }}
+</section>
+{%- endif %}
+
+<section class="blk"><div class="sec"><span class="n">{{ "03" if r.by_tag else "02" }}</span>과제별 점수<span class="sub">날짜 순</span></div>
+<div class="trend">
+{%- for s in r.sessions[-12:] %}
+<div class="col"><div class="stack"><div class="fill" style="height: {{ [s.pct, 2] | max }}%"></div></div><div class="pct">{{ s.pct }}%</div><div class="dt">{{ s.date[5:] }}</div></div>
+{%- endfor %}
+</div>
+{%- if r.sessions | length > 12 %}<div class="legend">최근 12회만 보여 드립니다 (전체 {{ r.sessions | length }}회).</div>{% endif %}
+</section>
+
+{%- if note or plan %}
+<section class="blk"><div class="sec"><span class="n">{{ "04" if r.by_tag else "03" }}</span>선생님 의견</div>
+{%- if note %}<div class="memo">{{ note }}</div>{% endif %}
+{%- if plan %}<div class="memo plan"><b>앞으로의 계획</b><br/>{{ plan }}</div>{% endif %}
+</section>
+{%- endif %}
+
+<div class="foot-note">정답률은 온라인 과제 · 수업 페이지에서 처음 고른 답 기준입니다. 문항 수가 적은 유형은 판단에서 뺐습니다.</div>
+</body></html>

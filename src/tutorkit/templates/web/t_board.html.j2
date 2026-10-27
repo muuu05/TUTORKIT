@@ -1,0 +1,169 @@
+{% extends "web/t_base.html.j2" %}
+{# 수업 화면(판서) — 노트북 · 큰 화면에 지문을 띄우고 문장마다 넘기며 설명한다 (2.0.0.dev22).
+   기출 원문이 들어 있으니 선생님 화면에서만 (화면 공유 · 녹화로 밖에 올리지 않기). 데이터에 있는 것만 보여 준다. #}
+{% block title %}수업 화면 · {{ p.ref }}{% endblock %}
+{% block bodyclass %}board-body{% endblock %}
+{% block wrapclass %} board-wrap{% endblock %}
+{% block top %}{% endblock %}
+{% block foot %}{% endblock %}
+{% block content %}
+<div class="bd" id="bd" data-n="{{ p.sents|length }}">
+  <header class="bd-bar">
+    <a class="bd-x" href="{{ url_for('studio.passage_page', pid=row.id) }}" aria-label="나가기">←</a>
+    <div class="bd-title"><b>{{ p.exam_short }} {{ p.no }}번</b> <span>{{ p.title }}</span></div>
+    <div class="bd-tools" role="toolbar" aria-label="보기">
+      <button type="button" data-k="m" aria-pressed="false" title="한 문장씩 (M)">한 문장씩</button>
+      <button type="button" data-k="h" aria-pressed="false" title="출제 포인트 (H)">포인트</button>
+      <button type="button" data-k="t" aria-pressed="false" title="해석 (T)">해석</button>
+      <button type="button" data-k="a" aria-pressed="false" title="정답 표시 (A)">정답</button>
+      <button type="button" data-k="-" title="글씨 작게 (−)">가−</button>
+      <button type="button" data-k="+" title="글씨 크게 (+)">가+</button>
+      <button type="button" data-k="f" title="전체 화면 (F)">⛶</button>
+    </div>
+  </header>
+
+  <main class="bd-main">
+    <section class="bd-text en" id="text" aria-label="지문">
+      {% for en, ko in p.sents %}{% set i = loop.index %}
+      {% if i in p.para and i != 1 %}<span class="bd-br"></span>{% endif %}
+      <span class="bd-s" id="s{{ i }}" data-i="{{ i }}" tabindex="0">{% if p.plabel.get(i|string) %}<b class="bd-pl">{{ p.plabel[i|string] }}</b> {% endif %}<sup class="bd-no">{{ i }}</sup>{{ en|en_pair }}</span>
+      {% endfor %}
+    </section>
+    <aside class="bd-side" id="side" aria-live="polite">
+      <div class="bd-ko" id="ko" hidden></div>
+      <div id="pts"></div>
+      <p class="bd-hint" id="hint">→ · 스페이스: 다음 문장 · ←: 앞 문장 · 문장을 눌러도 돼요<br>H 포인트 · T 해석 · A 정답 · M 한 문장씩 · F 전체 화면</p>
+    </aside>
+  </main>
+
+  <section class="bd-end" id="end" hidden aria-label="정리">
+    <h2>정리</h2>
+    {% if p.summary %}<p class="bd-gist"><b>요지</b> {{ p.summary.gist|rich }}</p>
+      {% if p.summary.flow %}<ol class="bd-flow">{% for rng, txt in p.summary.flow %}<li><b>{{ rng }}</b> {{ txt|rich }}</li>{% endfor %}</ol>{% endif %}{% endif %}
+    {% if p.done %}<p class="bd-done"><b>정답</b> {{ p.done|rich }}</p>{% endif %}
+    {% if p.points %}<ol class="bd-plist">{% for pt in p.points %}<li><span class="bd-k">{{ pt.kind }}</span> <b class="en">{{ pt.target }}</b> <span class="muted">{{ pt.s }}번 문장</span></li>{% endfor %}</ol>{% endif %}
+  </section>
+</div>
+<script type="application/json" id="data">{{ data|tojson }}</script>
+{% endblock %}
+{% block after %}
+<style>
+.board-body { background: #fbfaf6; overflow-x: hidden; }
+html:has(.board-body) { overflow-x: hidden; }
+.board-wrap { max-width: none !important; padding: 0 !important; }
+.bd { --fs: 26px; min-height: 100vh; display: flex; flex-direction: column; }
+.bd-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; padding: 10px 18px;
+          background: #161616; color: #fff; }
+.bd-x { color: #fff; text-decoration: none; font-size: 22px; padding: 2px 8px; }
+.bd-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
+.bd-title span { color: #bdbdb6; margin-left: 6px; }
+.bd-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+.bd-tools button { min-height: 40px; min-width: 44px; border: 1px solid #555; background: #222; color: #fff; border-radius: 10px;
+                   padding: 4px 12px; font-size: 14px; cursor: pointer; }
+.bd-tools button[aria-pressed="true"] { background: var(--accent); color: #161616; border-color: var(--accent); font-weight: 700; }
+.bd-main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 34%); gap: 0; }
+.bd-text { padding: 34px 44px 120px; font-size: var(--fs); line-height: 2.05; color: #161616; text-align: justify; }
+.bd-s { cursor: pointer; border-radius: 6px; transition: opacity .2s, background .2s; outline: none; }
+.bd-s:focus-visible { box-shadow: 0 0 0 3px #161616; }
+.bd-br { display: block; height: .7em; }
+.bd-no { font: 700 .45em/1 var(--ko); color: #85847d; margin-right: .2em; }
+.bd-pl { font-family: var(--ko); font-size: .7em; }
+.bd.is-focus .bd-s { opacity: .22; }
+.bd.is-focus .bd-s.on { opacity: 1; }
+.bd-s.on { background: #fff3c2; box-shadow: 0 0 0 4px #fff3c2; }
+/* 포인트 — 기본은 숨김(먼저 읽기), H로 켠다 */
+.bd-s .tw .tag { display: none; }
+.bd.is-pts .bd-s .tw .tgt { text-decoration: underline 3px #161616; text-underline-offset: 6px; }
+.bd.is-pts .bd-s .tw .tag { display: inline-block; font: 700 .48em/1 var(--ko); background: #161616; color: #fff;
+                         border-radius: 999px; padding: .25em .5em; margin-left: .15em; vertical-align: .6em; }
+.bd-s .fx { font-weight: inherit; background: none; }
+.bd.is-ans .bd-s .fx { background: linear-gradient(transparent 55%, #ffd84d 55%); }
+.bd-side { border-left: 1px solid #e2e1da; padding: 26px 24px 120px; background: #fff; font-size: 17px; line-height: 1.65; }
+.bd-ko { font-size: 19px; line-height: 1.75; padding: 14px 16px; background: #f1f0e9; border-radius: 12px; margin-bottom: 18px; }
+.bd-pt { border-top: 2px solid #161616; padding: 12px 0 16px; }
+.bd-pt .h { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.bd-k { display: inline-block; font-size: 13px; font-weight: 700; border: 1.5px solid #161616; border-radius: 6px; padding: 1px 7px; }
+.bd-pt .tg { font-family: var(--en); font-size: 21px; font-weight: 700; }
+.bd-pt .fm { font-family: var(--en); font-size: 18px; margin-top: 6px; }
+.bd-pt .fm .ok { font-weight: inherit; }
+.bd.is-ans .bd-pt .fm .ok { background: #ffd84d; font-weight: 700; padding: 0 3px; }
+.bd-pt .why { color: #4a4a46; margin-top: 6px; }
+.bd-pt .why[hidden] { display: none; }
+.bd-hint { color: #85847d; font-size: 14px; }
+.bd-end { padding: 30px 44px 120px; font-size: 20px; border-top: 4px solid #161616; background: #fff; }
+.bd-end h2 { margin: 0 0 12px; font-size: 26px; }
+.bd-flow li, .bd-plist li { margin: 6px 0; }
+.bd-gist, .bd-done { margin: 10px 0; }
+@media (max-width: 860px) { .bd-main { grid-template-columns: 1fr; } .bd-side { border-left: 0; border-top: 1px solid #e2e1da; }
+  .bd-text { padding: 22px 18px 40px; } .bd { --fs: 21px; } }
+</style>
+<script>
+(function () {
+  "use strict";
+  var bd = document.getElementById("bd"), D = JSON.parse(document.getElementById("data").textContent);
+  var n = +bd.dataset.n, cur = 0, ko = document.getElementById("ko"), pts = document.getElementById("pts");
+  var hint = document.getElementById("hint"), end = document.getElementById("end"), fs = 26;
+  var KEY = "tk-board";
+  var st = { m: false, h: false, t: false, a: false };
+  try { var saved = JSON.parse(localStorage.getItem(KEY) || "{}"); if (saved.fs) fs = saved.fs; } catch (e) {}
+  function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+  function sync() {
+    bd.classList.toggle("is-focus", st.m); bd.classList.toggle("is-pts", st.h); bd.classList.toggle("is-ans", st.a);
+    document.querySelectorAll(".bd-tools [data-k]").forEach(function (b) {
+      if (b.dataset.k in st) b.setAttribute("aria-pressed", st[b.dataset.k] ? "true" : "false");
+    });
+    bd.style.setProperty("--fs", fs + "px");
+    try { localStorage.setItem(KEY, JSON.stringify({ fs: fs })); } catch (e) {}
+    show();
+  }
+  function show() {
+    document.querySelectorAll(".bd-s.on").forEach(function (x) { x.classList.remove("on"); });
+    if (!cur) { ko.hidden = true; pts.innerHTML = ""; hint.hidden = false; return; }
+    var el = document.getElementById("s" + cur);
+    el.classList.add("on");
+    hint.hidden = true;
+    var s = D.sents[cur - 1];
+    ko.hidden = !st.t; ko.innerHTML = '<b>' + cur + '</b> ' + s.ko;
+    var html = "";
+    D.points.forEach(function (p) {
+      if (p.s !== cur) return;
+      html += '<div class="bd-pt"><div class="h"><span class="bd-k">' + esc(p.kind) + '</span><span class="tg">' + esc(p.target) +
+        '</span></div><div class="fm">' + p.form + '</div><div class="why"' + (st.h ? "" : " hidden") + '>' + p.why + '</div></div>';
+    });
+    pts.innerHTML = st.h ? (html || '<p class="bd-hint">이 문장에는 출제 포인트가 없어요</p>') : "";
+    if (el.scrollIntoView) el.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
+  }
+  function go(i) {
+    if (i > n) { end.hidden = false; end.scrollIntoView({ block: "start", inline: "nearest", behavior: "smooth" }); cur = n; show(); return; }
+    end.hidden = true;
+    cur = Math.max(1, Math.min(n, i)); show();
+  }
+  function act(k) {
+    if (k in st) { st[k] = !st[k]; if (k === "m" && st.m && !cur) cur = 1; sync(); return; }
+    if (k === "+") { fs = Math.min(48, fs + 2); sync(); }
+    else if (k === "-") { fs = Math.max(16, fs - 2); sync(); }
+    else if (k === "f") {
+      var r = document.documentElement;
+      if (document.fullscreenElement) document.exitFullscreen(); else if (r.requestFullscreen) r.requestFullscreen();
+    }
+  }
+  document.querySelectorAll(".bd-tools [data-k]").forEach(function (b) { b.addEventListener("click", function () { act(b.dataset.k); }); });
+  document.querySelectorAll(".bd-s").forEach(function (s) {
+    s.addEventListener("click", function () { go(+s.dataset.i); });
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = e.key;
+    if (k === "ArrowRight" || k === " " || k === "PageDown" || k === "ArrowDown") { e.preventDefault(); go(cur + 1); }
+    else if (k === "ArrowLeft" || k === "PageUp" || k === "ArrowUp") { e.preventDefault(); go(cur - 1); }
+    else if (k === "Home") { go(1); }
+    else if (k === "End") { go(n + 1); }
+    else if ("mhtaMHTA".indexOf(k) >= 0) act(k.toLowerCase());
+    else if (k === "+" || k === "=") act("+");
+    else if (k === "-" || k === "_") act("-");
+    else if (k === "f" || k === "F") act("f");
+  });
+  sync();
+})();
+</script>
+{% endblock %}

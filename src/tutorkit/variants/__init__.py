@@ -66,30 +66,33 @@ def _split(gen: str) -> tuple[str, str]:
     return gid, kind
 
 
-def make_one(p: Passage, gen: str, rng: random.Random, nxt) -> list[Question]:
-    """생성기 하나로 이 지문의 문항 — gen이 'mc:제목'이면 그 kind만. 못 만들면 NotApplicable."""
+def make_one(p: Passage, gen: str, rng: random.Random, nxt, online: bool = True) -> list[Question]:
+    """생성기 하나로 이 지문의 문항 — gen이 'mc:제목'이면 그 kind만. 못 만들면 NotApplicable.
+    online이면 정답이 있는 선택형만 (온라인 숙제), 아니면 서술형도 (종이 자료)."""
     gid, kind = _split(gen)
     if gid not in GENERATORS:
         raise ValueError(f"모르는 유형 {gid}")
     made = GENERATORS[gid].fn(p, rng, nxt)
     if kind:
         made = [q for q in made if q.meta.get("kind") == kind]
-    made = [q for q in made if q.answer is not None and q.choice_style != "write"]     # 온라인 숙제는 선택형만
+    if online:
+        made = [q for q in made if q.answer is not None and q.choice_style != "write"]     # 온라인 숙제는 선택형만
     if not made:
-        raise NotApplicable(f"{gen} 선택형 문항 없음")
+        raise NotApplicable(f"{gen} 문항 없음" if not online else f"{gen} 선택형 문항 없음")
     return made
 
 
-def can_make(p: Passage, gen: str) -> bool:
+def can_make(p: Passage, gen: str, online: bool = True) -> bool:
     try:
-        return bool(make_one(p, gen, random.Random(0), lambda: 0))
+        return bool(make_one(p, gen, random.Random(0), lambda: 0, online))
     except NotApplicable:
         return False
     except Exception:  # noqa: BLE001 — 데이터가 이상한 지문은 고르지 않는다
         return False
 
 
-def build_picks(picks: list[tuple[Passage, str]], seed: int = 1, name: str = "연습 문제") -> QuestionSet:
+def build_picks(picks: list[tuple[Passage, str]], seed: int = 1, name: str = "연습 문제",
+                online: bool = True) -> QuestionSet:
     """(지문, 생성기) 짝마다 문항 하나 — 기출 경향 연습 숙제 (trends.plan). 정답 번호는 세트 전체에서 고르게."""
     planner = AnswerPlanner(random.Random(f"{seed}:answers"))
     questions: list[Question] = []
@@ -97,12 +100,13 @@ def build_picks(picks: list[tuple[Passage, str]], seed: int = 1, name: str = "�
     for p, gen in picks:
         rng = random.Random(f"{seed}:{p.ref}:{gen}")
         try:
-            made = make_one(p, gen, rng, planner.next)
+            made = make_one(p, gen, rng, planner.next, online)
         except NotApplicable as e:
             skipped.append(Skipped(source=p.ref, vtype=gen, reason=e.reason, hint=e.hint))
             continue
         q = made[0]
-        planner.commit(q.answer)
+        if q.answer is not None:
+            planner.commit(q.answer)
         q.meta = {"generator": _split(gen)[0], "seed": seed, **q.meta}
         q.qid = question_id(q)
         questions.append(q)

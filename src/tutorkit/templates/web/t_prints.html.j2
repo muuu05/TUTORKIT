@@ -1,0 +1,31 @@
+{% extends "web/t_base.html.j2" %}
+{% block title %}만든 PDF{% endblock %}
+{% macro item(r) %}{% set pr = fromjson(r.problems or '{}') %}
+<div class="card">
+  <span class="badge">{{ kind_ko.get(r.kind, r.kind) }}</span> <span class="badge">{{ ed_ko.get(r.edition, r.edition) }}</span>
+  {% if pr.errors %}<span class="chip late">검수 실패</span>{% endif %}
+  <div><b>{{ r.title }}</b></div>
+  <div class="muted small">{{ r.created_at|kst }} · {{ r.pages }}쪽{% if r.kind == 'parent' %} · 하루 뒤 지워져요{% endif %}</div>
+  {% if pr.errors %}<ul class="probs">{% for x in pr.errors[:5] %}<li class="error">{{ x }}</li>{% endfor %}</ul>{% endif %}
+  {% if pr.warnings %}<details><summary class="small muted">레이아웃 경고 {{ pr.warnings|length }}개</summary>
+    <ul class="probs">{% for x in pr.warnings[:8] %}<li class="warn">{{ x }}</li>{% endfor %}</ul></details>{% endif %}
+  <div class="row" style="gap:6px;margin-top:8px">
+    <a class="btn small primary" href="{{ url_for('studio.print_file', rid=r.id) }}" target="_blank" rel="noopener">열기</a>
+    <a class="btn small" href="{{ url_for('studio.print_file', rid=r.id, dl=1) }}">내려받기</a>
+    <form method="post" action="{{ url_for('studio.print_delete', rid=r.id) }}" data-confirm="이 PDF를 지울까요?">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn small ghost" type="submit">지우기</button></form>
+  </div>
+</div>
+{% endmacro %}
+{% block content %}
+<p class="small"><a href="{{ url_for('studio.print_page') }}">← 인쇄 자료</a></p>
+<h1>만든 PDF</h1>
+{% if job and job.status == 'error' %}<p class="alert small" role="alert" style="white-space:pre-wrap">{{ job.error }}</p>{% endif %}
+{% if job and job.status == 'done' %}<p class="note small" role="status">{{ job.progress }}</p>{% endif %}
+{% if new %}<div class="stack" style="margin-bottom:18px">{% for r in new %}{{ item(r) }}{% endfor %}</div>{% endif %}
+{% if rows %}{% if new %}<h2>전에 만든 것</h2>{% endif %}
+<div class="stack">{% for r in rows %}{{ item(r) }}{% endfor %}</div>
+{% elif not new %}<p class="muted">아직 만든 PDF가 없어요.</p>{% endif %}
+<p class="muted small">PDF는 30일 뒤(학부모용은 하루 뒤) 서버에서 지워져요. 기출 원문이 든 자료는 수업용으로만 써 주세요.</p>
+{% endblock %}
+{% block after %}<script src="{{ url_for('static', filename='teacher.js') }}"></script>{% endblock %}
