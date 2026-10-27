@@ -1,0 +1,61 @@
+{% extends "web/t_base.html.j2" %}
+{% block title %}{{ u.title }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{{ url_for('studio.units_page') }}">← 단원 워크북</a></p>
+{% if u.license == 'restricted' %}<span class="badge">교과서 · 수업용으로만</span>{% elif u.license == 'original' %}<span class="badge">자작</span>{% endif %}
+<h1>{{ u.title }}{% if u.subtitle %} <span class="muted" style="font-weight:400">· {{ u.subtitle }}</span>{% endif %}</h1>
+<p class="muted small">{{ row.name }}{% if u.book %} · {{ u.book }}{% endif %} · 섹션 {{ u.sections|length }}개 · 단어 {{ u.words|length }}개 · 종합 {{ u.questions|length }}문항 · {{ row.updated_at|kst }}</p>
+{% if saved %}<p class="note">저장했어요.</p>{% endif %}
+
+{% set warns = problems|selectattr('severity', 'equalto', 'warn')|list %}
+<div class="card">
+  <div class="row"><b class="grow">검사</b>
+    {% if errs %}<span class="chip late">오류 {{ errs|length }}</span>{% endif %}{% if warns %}<span class="chip">경고 {{ warns|length }}</span>{% endif %}
+    {% if not errs and not warns %}<span class="chip done">통과</span>{% endif %}</div>
+  {% if problems %}<ul class="probs">{% for x in problems if x.severity != 'info' %}
+    <li class="{{ x.severity }}"><b>[{{ x.rule }}]</b> {% if x.where %}{{ x.where }} — {% endif %}{{ x.message }}{% if x.hint %}<div class="hint">→ {{ x.hint }}</div>{% endif %}</li>{% endfor %}</ul>
+  {% if errs %}<p class="small" style="margin:8px 0 0">오류가 있으면 Claude에게 위 문구를 보내고 고친 JSON을 다시 올리세요.</p>{% endif %}{% endif %}
+</div>
+
+<h2>확인 ★ <span class="muted small">의미 한 줄 · 구문 분석 · 흐름은 Claude가 쓴 풀이예요 (해설지 해석이 아님)</span></h2>
+<div class="card">
+  {% for sec in u.sections %}
+  <details {{ 'open' if loop.first and not row.confirmed_at }}><summary><b>{{ sec.key }} {{ sec.title }}</b> <span class="muted small">{{ sec.ko }} · {{ sec.sents }}문장</span></summary>
+    {% if sec.gist %}<p class="small" style="font-weight:700;margin:8px 0">{{ sec.gist|rich }}</p>{% endif %}
+    {% if sec.flow %}<ul class="small">{% for f in sec.flow %}<li>문장 {{ f.label }} <b>{{ f.role }}</b> · {{ f.text|rich }}</li>{% endfor %}</ul>{% endif %}
+    {% if sec.analysis %}<div class="tbl-wrap"><table class="tbl"><tr><th>문장</th><th>구문 분석</th><th>의미 한 줄</th></tr>
+      {% for ln in sec.analysis|sort(attribute='s') %}<tr><td class="num">{{ ln.s }}</td><td class="wrapit small">{{ ln.syntax|rich }}</td><td class="wrapit small">{{ ln.meaning|rich }}</td></tr>{% endfor %}</table></div>{% endif %}
+    {% if sec.grammar %}<div class="small" style="margin-top:8px"><b>어법 선택</b>{% for g in sec.grammar %}<div class="en">문장 {{ g.s }} · {{ g.frag }}</div>{% endfor %}</div>{% endif %}
+  </details>
+  {% endfor %}
+  <div class="row" style="margin-top:12px">
+  {% if row.confirmed_at %}<span class="chip done">확인함 · {{ row.confirmed_at|kst }}</span>
+  {% else %}<form method="post" action="{{ url_for('studio.unit_confirm', uid=row.id) }}" data-confirm="의미 한 줄 · 구문 분석 · 흐름 · 어법 정답을 읽어 보셨나요?">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn primary" type="submit">확인했어요 ★</button></form>{% endif %}
+  </div>
+</div>
+
+<h2>만들기</h2>
+{% if why %}<p class="alert small">{{ why }}</p>{% endif %}
+{% if not ready %}<p class="alert small">서버에 PDF 부품이 아직 없어요 — 업데이트를 받은 뒤 <span class="mono">fly deploy --ha=false</span>로 다시 올려 주세요.</p>{% endif %}
+<form method="post" action="{{ url_for('studio.unit_pdf', uid=row.id) }}" class="card form-grid" data-busy="PDF를 만드는 중…">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div><b>워크북 PDF</b> <span class="muted small">— 보내 준 '영어II 3과 워크북' 모양 · 교과서 본문은 싣지 않아요</span></div>
+  <label>제목<input type="text" name="title" maxlength="60" value="{{ u.title }} 워크북" autocomplete="off"></label>
+  <div class="checks"><label><input type="checkbox" name="editions" value="student" checked> 학생용</label>
+    <label><input type="checkbox" name="editions" value="teacher" checked> 교사용 (정답 · 이유)</label></div>
+  <div class="row"><button class="btn primary" type="submit" {{ 'disabled' if why }}>워크북 PDF 만들기</button><span class="muted small">종이로 푼 답은 학생 → 종이 답 입력에서 넣어요</span></div>
+</form>
+<form method="post" action="{{ url_for('studio.unit_homework', uid=row.id) }}" class="card form-grid" style="margin-top:12px">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div><b>온라인 확인 숙제</b> <span class="muted small">— 어법 선택 · O/X · 종합 문제 (서술형 · 빈칸 쓰기는 종이로)</span></div>
+  <label>이름<input type="text" name="title" maxlength="60" value="{{ u.title }} 확인 숙제" autocomplete="off"></label>
+  <div class="row"><button class="btn" type="submit" {{ 'disabled' if why }}>숙제 초안 만들기</button><span class="muted small">초안 → 미리보기(★) → 배정</span></div>
+</form>
+<div class="row" style="gap:8px;margin-top:14px">
+  <a class="btn small" href="{{ url_for('studio.unit_json', uid=row.id) }}">JSON 내려받기</a>
+  <form method="post" action="{{ url_for('studio.unit_delete', uid=row.id) }}" data-confirm="이 단원을 지울까요? (만든 PDF · 숙제는 남아요)">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn small ghost" type="submit">지우기</button></form>
+</div>
+{% endblock %}
+{% block after %}<script src="{{ url_for('static', filename='teacher.js') }}"></script>{% endblock %}

@@ -1,0 +1,157 @@
+{#- 단원 워크북 — 본문 없이 교과서 문장 번호로 따라가는 내신 대비 활동지. teacher면 정답 · 이유를 채워서. -#}
+{%- macro icon(name, color="#161616") -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="{{ color }}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+{%- if name == "wave" %}<path d="M2 12c2-5 5-5 7 0s5 5 7 0"/><circle cx="19.5" cy="11" r="1.6"/>
+{%- elif name == "burst" %}<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.8 2.8M16.2 16.2L19 19M19 5l-2.8 2.8M7.8 16.2L5 19"/>
+{%- elif name == "rings" %}<circle cx="9" cy="12" r="4"/><circle cx="15" cy="12" r="4" stroke-dasharray="1.6 1.6"/>
+{%- elif name == "squiggle" %}<path d="M12 2c4 2-4 4 0 6s-4 4 0 6-4 3 0 5"/><circle cx="12" cy="21" r="1.4"/>
+{%- elif name == "drop" %}<path d="M12 3c3 5 6 8 6 11a6 6 0 0 1-12 0c0-3 3-6 6-11z"/><circle cx="12" cy="15" r="1"/>
+{%- elif name == "leaf" %}<path d="M5 19C5 9 11 5 19 5c0 8-4 14-14 14z"/><path d="M5 19l9-9"/>
+{%- elif name == "star" %}<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>
+{%- else %}<path d="M12 12m-1 0a1 1 0 1 0 2 0a3 3 0 1 0-6 0a5 5 0 1 0 10 0a7 7 0 1 0-14 0"/>{% endif -%}
+</svg>
+{%- endmacro -%}
+{%- macro chainline(line) -%}
+{%- for part in split_blanks(line) -%}{%- if part.blank -%}{%- if teacher %}<span class="blank fill">{{ part.text }}</span>{% else %}<span class="blank"></span>{% endif -%}{%- else -%}{{ part.text | rich }}{%- endif -%}{%- endfor -%}
+{%- endmacro -%}
+{%- set ed = "교사용" if teacher else "학생용" -%}
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>{{ u.title }} 워크북</title></head><body>
+<div class="runfoot">{{ u.title | replace(" · ", "") }} 내신 대비 워크북 ({{ ed }})</div>
+
+<section class="page cover">
+<h1>{{ u.title }}{% if u.subtitle %}<br/>{{ u.subtitle }}{% endif %}</h1>
+<div class="meta">내신 대비 워크북 · {{ ed }}{% if u.book %} · {{ u.book }}{% endif %}{% if teacher %}<span class="tch-tag">정답 · 이유</span>{% endif %}</div>
+<div class="icons">{% for s in u.sections %}<span>{{ icon(u.icon_of(loop.index0)) }}</span>{% endfor %}</div>
+<div class="bar">이 워크북의 사용법<span class="sub">교과서를 옆에 펴 놓고 푸는 활동지입니다</span></div>
+<dl class="howto">
+<dt>0. 번호 매기기</dt><dd>교과서 각 문단의 문장 앞에 1, 2, 3 … 번호를 적습니다(문단마다 1부터). ‘문장 n’은 이 번호입니다.</dd>
+<dt>1. 지문 분석</dt><dd>섹션별 요지·흐름과 문장별 구문 해설로 본문을 먼저 정리합니다.</dd>
+{% if u.words %}<dt>2. 단어 시험</dt><dd>영→한{% if ko_words %}, 한→영{% endif %}으로 전체 단어를 확인합니다.</dd>{% endif %}
+<dt>3. 섹션별 어법 체크</dt><dd>문장 번호가 붙은 짧은 조각에서 알맞은 것을 고르고, 서술형 조건영작을 합니다.</dd>
+<dt>4. 흐름 · 내용 확인</dt><dd>구조 지도, 흐름 도식, O/X로 내용을 정리합니다.</dd>
+{% if u.questions %}<dt>5. 종합 문제</dt><dd>{{ qkinds }} {{ u.questions | length }}문항으로 마무리합니다.</dd>{% endif %}
+</dl>
+<div class="toc-h">구성</div>
+<table class="toc">
+{%- for s in u.sections %}
+<tr><td class="ic">{{ icon(u.icon_of(loop.index0)) }}</td><td class="k">{{ s.key }}</td><td class="t">{{ s.title }}</td><td class="ko">{{ s.ko }}</td></tr>
+{%- endfor %}
+</table>
+{% if u.intro %}<div class="note">{{ u.intro }}</div>{% endif %}
+</section>
+
+{#- 지문 분석 -#}
+{%- for s in u.sections if s.analysis or s.gist %}{% set si = u.sections.index(s) %}
+<section class="page">
+<div class="bar">{{ icon(u.icon_of(si), "#ffffff") }}지문 분석 · {{ s.key }} {{ s.title }}<span class="sub">{% if s.ko %}{{ s.ko }} · {% endif %}{{ s.sents }}문장</span></div>
+{%- if loop.first %}
+<p class="lead">이 파트는 본문을 옮겨 싣지 않고, 문장 번호별 구문 해설과 의미 요약만 제공합니다. 해당 문장을 교과서에서 찾아 밑줄을 긋고, 오른쪽 해설과 대조하세요. 문단마다 문장 번호는 1부터입니다.</p>
+{%- endif %}
+{%- if s.gist or s.flow or s.points %}
+<div class="h">핵심 정리<span class="sub">요지 · 흐름 · 독해 포인트</span></div>
+{% if s.gist %}<div class="gist">{{ s.gist | rich }}</div>{% endif %}
+{%- if s.flow %}
+<table class="flow">{% for f in s.flow %}<tr><td class="s">문장 <b>{{ f.label }}</b></td><td><span class="role">{{ f.role }}</span>· {{ f.text | rich }}</td></tr>{% endfor %}</table>
+{%- endif %}
+{%- for p in s.points %}<div class="point"><b>독해 포인트</b>· {{ p | rich }}</div>{% endfor %}
+{%- endif %}
+{%- if s.analysis %}
+<div class="h">문장별 구문 분석<span class="sub">교과서 문장에 표시하며 확인</span></div>
+<table class="t ana"><tr><th>문장</th><th>구문 분석</th><th>의미 한 줄</th></tr>
+{%- for ln in s.analysis | sort(attribute="s") %}
+<tr><td class="no">{{ ln.s }}</td><td class="syn">{{ ln.syntax | rich }}</td><td>{{ ln.meaning | rich }}</td></tr>
+{%- endfor %}
+</table>
+{%- endif %}
+</section>
+{%- endfor %}
+
+{#- 단어 시험 -#}
+{%- if u.words %}
+<section class="page">
+<div class="bar">단어 시험 ①<span class="sub">영 → 한 · 전체 {{ u.words | length }}개</span></div>
+<p class="lead">뜻을 쓰세요. 단어 옆 표시는 교과서의 위치(섹션·문장)입니다.</p>
+<table class="words"><tr><th style="width:30%">단어·표현</th><th style="width:19%">뜻</th><th class="gap" style="width:2%"></th><th style="width:30%">단어·표현</th><th style="width:19%">뜻</th></tr>
+{%- for row in words_rows %}
+<tr>{% for w in row %}{% if not loop.first %}<td class="gap"></td>{% endif %}{% if w %}<td class="w">{{ w.en }}<small>{{ w.sec }}·{{ w.s }}</small></td><td>{% if teacher %}{{ w.ko }}{% endif %}</td>{% else %}<td></td><td></td>{% endif %}{% endfor %}</tr>
+{%- endfor %}
+</table>
+</section>
+{%- if ko_words %}
+<section class="page">
+<div class="bar">단어 시험 ②<span class="sub">한 → 영 · {{ ko_words | length }}개 (첫 글자 힌트)</span></div>
+<p class="lead">우리말 뜻에 맞는 영어 단어를 쓰세요.</p>
+<table class="words"><tr><th style="width:24%">뜻</th><th style="width:25%">단어·표현</th><th class="gap" style="width:2%"></th><th style="width:24%">뜻</th><th style="width:25%">단어·표현</th></tr>
+{%- for row in ko_rows %}
+<tr>{% for w in row %}{% if not loop.first %}<td class="gap"></td>{% endif %}{% if w %}<td>{{ w.ko }}</td><td class="hint">{% if teacher %}<b>{{ w.en }}</b>{% else %}{{ w.en[0] }} ______{% endif %}</td>{% else %}<td></td><td></td>{% endif %}{% endfor %}</tr>
+{%- endfor %}
+</table>
+</section>
+{%- endif %}
+{%- endif %}
+
+{#- 섹션별 내신 체크 · 흐름 · 내용 확인 -#}
+{%- for s in u.sections %}{% set si = loop.index0 %}
+{%- if s.has_check %}
+<section class="page">
+<div class="bar">{{ icon(u.icon_of(si), "#ffffff") }}{{ s.key }} · {{ s.title }}<span class="sub">{% if s.ko %}{{ s.ko }} · {% endif %}내신 체크</span></div>
+<p class="lead">교과서 ‘{{ s.title }}’ 문단에 문장 번호를 적었는지 확인하세요(총 {{ s.sents }}문장).{% if s.grammar %} 괄호 안에서 알맞은 것에 ○ 하세요.{% endif %}</p>
+{%- set n = namespace(k=0) %}
+{%- if s.grammar %}{% set n.k = n.k + 1 %}
+<div class="h"><span class="num">{{ circled[n.k - 1] }}</span>어법 선택<span class="sub">문장 번호와 짧은 조각만 제시</span></div>
+<table class="t pick"><tr><th style="width:13mm">문장</th><th>조각</th><th>고른 이유 (한 줄)</th></tr>
+{%- for g in s.grammar %}{% set p = parts(g.frag) %}
+<tr><td class="no sm"><b>{{ g.s }}</b></td><td class="frag">{{ p[0] }}<span class="par">(</span>{% for o in p[1] %}{% if teacher and loop.index0 == p[2] %}<span class="ans">{{ o }}</span>{% else %}{{ o }}{% endif %}{{ " / " if not loop.last }}{% endfor %}<span class="par">)</span>{{ p[3] }}</td><td class="why">{% if teacher %}{{ g.why | rich }}{% endif %}</td></tr>
+{%- endfor %}
+</table>
+{%- endif %}
+{%- if s.refs %}{% set n.k = n.k + 1 %}
+<div class="h"><span class="num">{{ circled[n.k - 1] }}</span>지시어 · 연결 단서</div>
+{%- for r in s.refs %}<div class="ref">문장 <b class="en">{{ r.s }}</b> · {{ r.q | rich }}{% if teacher %}<div class="q"><div class="teacher ko">{{ r.a | rich }}</div></div>{% endif %}</div>{% endfor %}
+{%- endif %}
+{%- if s.writing %}{% set n.k = n.k + 1 %}
+<div class="h"><span class="num">{{ circled[n.k - 1] }}</span>서술형 조건영작<span class="sub">필수 표현을 모두 사용하세요</span></div>
+{%- for w in s.writing %}
+<div class="q">{{ loop.index }}. {{ w.ko | rich }}<div class="cond">조건 · <span class="en">{{ w.cond | join(", ") }}</span></div>
+{% if teacher and w.answer %}<div class="teacher">{{ w.answer }}</div>{% else %}<div class="lines"><div class="line"></div><div class="line"></div></div>{% endif %}</div>
+{%- endfor %}
+{%- endif %}
+</section>
+{%- endif %}
+{%- if s.has_flow %}
+<section class="page">
+<div class="bar">{{ icon(u.icon_of(si), "#ffffff") }}{{ s.key }} · {{ s.title }}<span class="sub">흐름 · 내용 확인</span></div>
+{%- set m = namespace(k=3 if s.has_check else 0) %}
+{%- if s.flow %}{% set m.k = m.k + 1 %}
+<div class="h"><span class="num">{{ circled[m.k - 1] }}</span>구조 지도<span class="sub">역할을 고르고 내용을 한 줄로</span></div>
+<table class="map"><tr><th>문장</th><th>역할</th><th>내용 한 줄</th></tr>
+{%- for f in s.flow %}<tr><td class="no">{{ f.label }}</td><td class="role">{% if teacher %}<b>{{ f.role }}</b>{% endif %}</td><td>{% if teacher %}{{ f.text | rich }}{% endif %}</td></tr>{% endfor %}
+</table>
+<div class="rolekey">역할 보기: {{ roles | join(" · ") }}</div>
+{%- endif %}
+{%- if s.chain %}{% set m.k = m.k + 1 %}
+<div class="h"><span class="num">{{ circled[m.k - 1] }}</span>흐름 도식<span class="sub">빈칸을 채워 인과 사슬 완성</span></div>
+<div class="chain">{% for line in s.chain %}<div>{% if not loop.first %}<span class="arr">↓</span>{% endif %}{{ chainline(line) }}</div>{% endfor %}</div>
+{%- endif %}
+{%- if s.ox %}{% set m.k = m.k + 1 %}
+<div class="h"><span class="num">{{ circled[m.k - 1] }}</span>내용 확인<span class="sub">교과서를 보며 O 또는 X</span></div>
+<table class="ox">{% for o in s.ox %}<tr><td>{{ o.text | rich }}</td>{% if teacher and o.why %}<td class="why">{{ o.why | rich }}</td>{% endif %}
+<td class="o">{% if teacher and o.answer %}<span class="circ">O</span>{% else %}O{% endif %}</td><td class="o">{% if teacher and not o.answer %}<span class="circ">X</span>{% else %}X{% endif %}</td></tr>{% endfor %}</table>
+{%- endif %}
+</section>
+{%- endif %}
+{%- endfor %}
+
+{#- 종합 문제 -#}
+{%- if u.questions %}
+<section class="page">
+<div class="bar">종합 문제<span class="sub">{{ qkinds }}</span></div>
+{%- for q in u.questions %}
+<div class="mc"><div class="stem"><b>{{ loop.index }}. [{{ q.kind }}]</b> {{ q.stem | rich }}</div>
+<ol>{% for c in q.choices %}<li class="{{ 'right' if teacher and loop.index == q.answer }}"><span class="cn">{{ circled[loop.index0] }}</span>{{ c }}</li>{% endfor %}</ol>
+{% if teacher %}<div class="why">정답 {{ circled[q.answer - 1] }}{% if q.why %} · {{ q.why | rich }}{% endif %}</div>{% endif %}</div>
+{%- endfor %}
+</section>
+{%- endif %}
+</body></html>

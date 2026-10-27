@@ -225,7 +225,7 @@ def build_practice(picks: list, data: str | Path, name: str, *, seed: int = 1, d
     return _finish(qset, data, name, date)
 
 
-def _finish(qset, data: str | Path, name: str, date: str | None) -> dict:
+def _finish(qset, data: str | Path, name: str, date: str | None, ignore: set[str] | frozenset = frozenset()) -> dict:
     from .service import objective_only
 
     skipped = [{"source": s.source, "vtype": s.vtype, "reason": s.reason, "hint": s.hint} for s in qset.skipped]
@@ -233,7 +233,7 @@ def _finish(qset, data: str | Path, name: str, date: str | None) -> dict:
     if not qset.questions:
         why = " · ".join(f"[{s['vtype']}] {s['reason']}" for s in skipped[:4])
         raise BuildError("선택형 문항을 하나도 만들지 못했어요" + (f" — {why}" if why else ""))
-    ctx = Context(profile="personal", doc_kind="variants")
+    ctx = Context(profile="personal", doc_kind="variants", ignore=set(ignore))
     rep = Report()
     for q in qset.questions:
         rep.extend(run(Scope.QUESTION, q, ctx, where=f"{q.no}번 ({q.source})"))
@@ -245,6 +245,12 @@ def _finish(qset, data: str | Path, name: str, date: str | None) -> dict:
     info = {"skipped": skipped, "dropped": dropped, "questions": len(qset.questions),
             "warnings": [_v(x) for x in rep.violations if x.severity != Severity.INFO]}
     return {"title": name, "qset": qset, "info": info}
+
+
+def finish_set(qset, data: str | Path, name: str, date: str | None = None, *,
+               ignore: set[str] | frozenset = frozenset()) -> dict:
+    """다른 곳(단원 워크북 등)에서 만든 세트 → 숙제 초안 결과 (검사 · 문항 은행 저장은 변형 숙제와 같음)."""
+    return _finish(qset, data, name, date, ignore)
 
 
 def dumps(obj) -> str:

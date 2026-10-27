@@ -4,6 +4,8 @@
 <p class="small"><a href="{{ url_for('teacher.student_page', sid=s.id) }}">← {{ s.alias }}</a></p>
 <h1>{{ s.alias }} 리포트</h1>
 <p class="muted small">끝낸 과제의 첫 답 기준 · 판단 근거일 뿐이고 다음 수업은 선생님이 정해요.</p>
+{% if request.args.get('paper') %}<p class="note small" role="status">종이 답을 넣었어요 — 아래 정답률에 함께 들어갔어요.</p>{% endif %}
+<p class="small"><a href="{{ url_for('studio.paper_page', sid=s.id) }}">종이로 푼 시험 · 워크북 답 넣기 →</a></p>
 
 {% if not rep.sessions %}
 <p class="note">아직 끝낸 과제가 없어요. 학생이 수업 페이지나 숙제를 끝내면 여기에 쌓여요.</p>

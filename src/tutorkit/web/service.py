@@ -475,6 +475,8 @@ def student_history(con: sqlite3.Connection, sid: str) -> list[dict]:
         if r["finished_at"]:
             for i, q in enumerate(qs):
                 c = first.get(str(i))
+                if q.answer is None or isinstance(c, list):          # 서술형(종이 점수)은 '틀린 문항' 목록에서 뺀다
+                    continue
                 if c != q.answer:
                     wrong.append({"no": i + 1, "type_label": q.type_label, "stem": q.stem,
                                   "chosen": CIRCLED[c] if c is not None and c < 5 else "–",
@@ -492,6 +494,13 @@ def recent_events(con: sqlite3.Connection, sid: str, limit: int = 30) -> list[sq
 # ---------------------------------------------------------------------------
 # 동기화 (PC의 tutorkit web sync)
 # ---------------------------------------------------------------------------
+def _response(v):
+    """시도에 적힌 답 → 기록 파일 모양: 선택형 0~4 → 1~5, 서술형 [점수, 만점] 그대로 (종이 답), 없으면 None."""
+    if isinstance(v, list):
+        return v
+    return v + 1 if isinstance(v, int) else None
+
+
 def finished_records(con: sqlite3.Connection) -> list[dict]:
     """끝낸 시도 → tutorkit 기록 파일 한 줄 모양 (date · set · responses 1~5/None) + 시도 ID."""
     out = []
@@ -499,8 +508,84 @@ def finished_records(con: sqlite3.Connection) -> list[dict]:
                          "JOIN students s ON s.id = at.student_id JOIN assignments a ON a.id = at.assignment_id "
                          "WHERE at.finished_at IS NOT NULL ORDER BY at.finished_at"):
         first = json.loads(r["first"])
-        responses = [(first[str(i)] + 1) if str(i) in first else None for i in range(r["total"] or 0)]
+        responses = [_response(first.get(str(i))) for i in range(r["total"] or 0)]
         out.append({"attempt": r["id"], "student": r["alias"], "student_id": r["student_id"], "kind": r["kind"],
                     "set": r["set_id"], "date": db.kst_date(r["finished_at"]), "responses": responses,
                     "replays": r["replays"]})
     return out
+
+
+# ---------------------------------------------------------------------------
+# 종이 답 입력 (2.0.0.dev23) — 종이로 푼 시험 · 워크북 · 보충 자료지의 답을 선생님이 넣으면 서버가 채점
+# ---------------------------------------------------------------------------
+def record_paper(con: sqlite3.Connection, qset: QuestionSet, sid: str, answers: dict[int, object], title: str,
+                 date: str) -> str:
+    """→ 과제 ID. qset은 문항 은행에 저장된 세트(set_id 있음).
+    answers: 문항 순서(0부터) → 선택 0~n-1 · 서술형 [점수, 만점] · None.
+
+    학생 화면에는 보이지 않는 과제(active=0, paper=1)로 넣고 끝낸 시도 하나를 적는다 — 리포트 · 학부모 분석지 ·
+    PC 동기화(web sync)가 온라인 숙제와 똑같이 센다. 채점은 서버가 세트의 정답으로 (입력한 판정을 믿지 않음)."""
+    if not qset.set_id:
+        raise ServiceError("문항 은행에 저장된 세트만 (set_id 없음)")
+    if student(con, sid) is None:
+        raise ServiceError("학생이 없음")
+    if not _is_date(date):
+        raise ServiceError("날짜는 YYYY-MM-DD")
+    qs = qset.questions
+    first: dict[str, object] = {}
+    score = 0.0
+    for i, q in enumerate(qs):
+        v = answers.get(i)
+        if v is None:
+            continue
+        if q.choice_style == "write" or q.answer is None:
+            if not (isinstance(v, list) and len(v) == 2 and all(isinstance(x, (int, float)) for x in v)
+                    and v[1] > 0 and 0 <= v[0] <= v[1]):
+                raise ServiceError(f"{i + 1}번은 서술형 — 점수/만점")
+            first[str(i)] = [v[0], v[1]]
+            score += v[0] / v[1]
+        else:
+            n = len(q.choices) or len(q.combos)
+            if not isinstance(v, int) or not 0 <= v < n:
+                raise ServiceError(f"{i + 1}번 답이 올바르지 않음")
+            first[str(i)] = v
+            score += 1 if v == q.answer else 0
+    if not first:
+        raise ServiceError("입력한 답이 없음")
+    import datetime as dt
+
+    t = db.stamp(dt.datetime.fromisoformat(f"{date}T12:00:00+09:00"))
+    aid = db.new_id("", 8)
+    title = " ".join(("종이 · " + (title or qset.name)).split())[:80]
+    with db.Tx(con):
+        con.execute("INSERT INTO assignments (id, kind, title, set_id, qset, page, show_answers, due, created_at, "
+                    "active, paper) VALUES (?, 'homework', ?, ?, ?, NULL, 1, NULL, ?, 0, 1)",
+                    (aid, title, qset.set_id, qset.model_dump_json(by_alias=True), db.now()))
+        analytics.register_content(con, assignment(con, aid))
+        con.execute("INSERT OR IGNORE INTO targets VALUES (?, ?)", (aid, sid))
+        analytics.assign(con, aid, sid)
+        tid = db.new_id("t_")
+        con.execute("INSERT INTO attempts (id, assignment_id, student_id, started_at, updated_at, finished_at, "
+                    "answers, first, score, total) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (tid, aid, sid, t, db.now(), t, json.dumps(first), json.dumps(first), round(score, 3), len(qs)))
+        analytics.log(con, sid, aid, tid, "paper", data={"score": round(score, 3), "total": len(qs),
+                                                         "first": first})
+    return aid
+
+
+def paper_records(con: sqlite3.Connection, sid: str) -> list[sqlite3.Row]:
+    return con.execute("SELECT a.id, a.title, a.set_id, at.finished_at, at.score, at.total FROM assignments a "
+                       "JOIN attempts at ON at.assignment_id = a.id WHERE a.paper = 1 AND at.student_id = ? "
+                       "ORDER BY at.finished_at DESC", (sid,)).fetchall()
+
+
+def delete_paper(con: sqlite3.Connection, aid: str) -> None:
+    """잘못 넣은 종이 답 — 그 기록만 지운다 (학습 분석 DB의 행동 기록은 남기고 '지움'을 적는다)."""
+    a = assignment(con, aid)
+    if a is None or not a["paper"]:
+        raise ServiceError("종이 답 기록이 아님")
+    with db.Tx(con):
+        for att in con.execute("SELECT * FROM attempts WHERE assignment_id = ?", (aid,)).fetchall():
+            _event(con, att, "reset", t=None, q=None, data={"score": att["score"], "paper": 1})
+        con.execute("DELETE FROM attempts WHERE assignment_id = ?", (aid,))
+        con.execute("DELETE FROM targets WHERE assignment_id = ?", (aid,))

@@ -31,7 +31,7 @@ PARENT_HOURS = 24
 TIMEOUT = 600
 MAX_PASSAGES = 12
 KIND_KO = {"naesin": "내신 자료", "set": "시험지", "supplement": "보충 자료지", "report": "교사용 리포트",
-           "parent": "학부모용 분석지"}
+           "parent": "학부모용 분석지", "workbook": "단원 워크북"}
 EDITION_KO = {"student": "학생용", "teacher": "교사용", "report": "교사용", "parent": "학부모용"}
 
 
@@ -95,7 +95,7 @@ def run_job(spec: dict, data: str | Path, timeout: int = TIMEOUT) -> tuple[Path,
     return out, res["files"]
 
 
-def save(con, jid: str, kind: str, title: str, out: Path, files: list[dict]) -> list[str]:
+def save(con, jid: str, kind: str, title: str, out: Path, files: list[dict], set_id: str = "") -> list[str]:
     now = dt.datetime.now(dt.timezone.utc)
     exp = now + (dt.timedelta(hours=PARENT_HOURS) if kind == "parent" else dt.timedelta(days=KEEP_DAYS))
     ids = []
@@ -103,18 +103,18 @@ def save(con, jid: str, kind: str, title: str, out: Path, files: list[dict]) -> 
         for i, f in enumerate(files):
             rid = out.name if i == 0 else f"{out.name}_{i}"
             con.execute("INSERT INTO prints (id, job_id, kind, edition, title, file, pages, problems, created_at, "
-                        "expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "expires_at, set_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (rid, jid, kind, f["edition"], title, f"{out.name}/{f['file']}", int(f.get("pages") or 0),
                          json.dumps({"errors": f.get("errors", []), "warnings": f.get("warnings", [])},
-                                    ensure_ascii=False), db.now(), _iso(exp)))
+                                    ensure_ascii=False), db.now(), _iso(exp), set_id))
             ids.append(rid)
     return ids
 
 
-def make(con, jid: str, data: str | Path, kind: str, title: str, spec: dict, progress) -> None:
+def make(con, jid: str, data: str | Path, kind: str, title: str, spec: dict, progress, set_id: str = "") -> None:
     progress(f"{KIND_KO.get(kind, kind)} PDF를 만드는 중 (지문이 많으면 1~2분)")
     out, files = run_job(spec, data)
-    save(con, jid, kind, title, out, files)
+    save(con, jid, kind, title, out, files, set_id)
     bad = sum(bool(f.get("errors")) for f in files)
     extra = f" (레이아웃 검사 오류 {bad}개 — 확인해 주세요)" if bad else ""
     progress(f"{KIND_KO.get(kind, kind)} PDF {len(files)}개를 만들었어요{extra}")
@@ -142,6 +142,11 @@ def set_spec(qset, title: str, editions: list[str], per_page: int = 1) -> dict:
     q = qset.model_copy(update={"name": title or qset.name})
     return {"kind": "set", "title": q.name, "editions": _eds(editions), "per_page": 2 if per_page == 2 else 1,
             "qset": json.loads(q.model_dump_json())}
+
+
+def workbook_spec(u, title: str, editions: list[str]) -> dict:
+    return {"kind": "workbook", "title": title, "editions": _eds(editions),
+            "unit": json.loads(u.model_dump_json(by_alias=True))}
 
 
 def _eds(editions: list[str]) -> list[str]:

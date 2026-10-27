@@ -10,6 +10,7 @@ WeasyPrint는 한글 글꼴을 읽고 쪽을 짜느라 한 번에 300MB 넘게 �
     {"kind": "set", "title": …, "editions": […], "qset": {…}, "per_page": 1}
     {"kind": "report", "title": …, "report": {…}}                     교사용 리포트 (PC의 tutorkit report --pdf와 같음)
     {"kind": "parent", "title": …, "report": {…}, "name": "", "note": "", "plan": ""}
+    {"kind": "workbook", "title": …, "editions": […], "unit": {…}}  단원 워크북 (workbook.Unit)
 → 표준 출력에 JSON 한 줄: {"files": [{"edition", "file", "pages", "errors": [...], "warnings": [...]}]}
 
 검사는 PC 명령과 같다: 지문 데이터 규칙(오류면 만들지 않음) → 레이아웃 규칙(Scope.DOCUMENT). 레이아웃 오류가 난 PDF는
@@ -128,7 +129,26 @@ def parent(job: dict, out: Path) -> list[dict]:
     return [_out(r, out, "parent", [])]
 
 
-KINDS = {"naesin": naesin, "set": qset_pdf, "report": report_pdf, "parent": parent}
+def workbook(job: dict, out: Path) -> list[dict]:
+    """단원 워크북 — 단원 검사(U1xx) 오류면 만들지 않는다. 확인(★)은 서버 화면이 먼저 막는다."""
+    from .. import workbook as WB
+    from ..render.workbook import render_unit
+    from ..rules import Context, Scope, run
+
+    u = WB.Unit.model_validate(job["unit"])
+    ctx = Context(profile="personal", doc_kind="workbook")
+    errors, _ = _lines(run(Scope.UNIT, u, ctx, where=u.title, ignore=u.rules_ignore))
+    if errors:
+        raise SystemExit("단원 검사에서 오류가 나서 만들지 않았어요:\n" + "\n".join(errors[:8]))
+    files = []
+    for ed in job.get("editions") or ["student", "teacher"]:
+        r = render_unit(u, teacher=(ed == "teacher"))
+        r.pdf = r.document.write_pdf()
+        files.append(_out(r, out, "workbook", run(Scope.DOCUMENT, r, ctx, where=LABEL[ed])))
+    return files
+
+
+KINDS = {"naesin": naesin, "set": qset_pdf, "report": report_pdf, "parent": parent, "workbook": workbook}
 
 
 def main(argv: list[str]) -> int:

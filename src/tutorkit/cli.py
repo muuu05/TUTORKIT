@@ -2010,6 +2010,42 @@ def web_sync(data_dir: Path = DATA_OPT, server: str = W_SERVER):
 
 
 @app.command()
+def workbook(unit: Path = typer.Argument(..., help="단원 워크북 JSON (tutorkit.unit/1)"),
+             out: Path = typer.Option(..., "-o", "--out", help="출력 폴더"),
+             name: str = typer.Option("", help="파일 이름 앞부분 (비우면 단원 파일 이름)"),
+             only: str = typer.Option("", help="student 또는 teacher만"),
+             force: bool = typer.Option(False, help="데이터 오류가 있어도 진행")):
+    """단원 워크북 — 교과서 본문 없이 문장 번호로 따라가는 내신 대비 활동지 (학생용 · 교사용 PDF)."""
+    from . import workbook as WB
+    from .render.workbook import render_unit
+
+    try:
+        u = WB.load(unit)
+    except Exception as e:  # noqa: BLE001 — 형식 오류는 한국어로
+        _echo(f"단원 JSON을 읽지 못했어요: {e}")
+        raise typer.Exit(1) from None
+    ctx = Context(doc_kind="workbook")
+    rep = Report(run(Scope.UNIT, u, ctx, where=u.title, ignore=u.rules_ignore))
+    _echo(rep.format(f"단원 검사 ({len(u.sections)}섹션)"))
+    name = name or unit.stem
+    if not rep.ok and not force:
+        _save_report(rep, out, name)
+        _echo("검사를 통과하지 못해 중단합니다 (--force로 강제 진행)")
+        raise typer.Exit(1)
+    layout = Report()
+    for ed in [e for e in ("student", "teacher") if not only or only == e]:
+        r = render_unit(u, teacher=(ed == "teacher"))
+        r.pdf = r.document.write_pdf()
+        vs = run(Scope.DOCUMENT, r, ctx, where=_label(ed))
+        layout.extend(vs)
+        _echo(f"  {_label(ed)} {r.pages}쪽 → {_write(r, out, name, Report(vs))}")
+    _echo(layout.format("레이아웃 검사"))
+    rep.extend(layout.violations)
+    _save_report(rep, out, name)
+    raise typer.Exit(0 if rep.ok else 1)
+
+
+@app.command()
 def vocab(test: Path = typer.Argument(..., help="어휘 시험지 JSON"),
           out: Path = typer.Option(..., "-o", "--out", help="출력 PDF 경로"),
           no_shuffle: bool = typer.Option(False, "--no-shuffle", help="선지 순서를 그대로")):
@@ -2093,11 +2129,17 @@ def types():
 
 
 @app.command()
-def schema(out: Path = typer.Option(None, "-o", "--out")):
-    """지문 데이터 JSON Schema (Claude가 데이터를 작성할 때 참고)."""
-    from .model import json_schema
+def schema(out: Path = typer.Option(None, "-o", "--out"),
+           unit: bool = typer.Option(False, "--unit", help="단원 워크북(tutorkit.unit/1) 스키마")):
+    """지문 데이터 JSON Schema (Claude가 데이터를 작성할 때 참고). --unit이면 단원 워크북."""
+    if unit:
+        from .workbook import Unit
 
-    text = json.dumps(json_schema(), ensure_ascii=False, indent=1)
+        text = json.dumps(Unit.model_json_schema(by_alias=True), ensure_ascii=False, indent=1)
+    else:
+        from .model import json_schema
+
+        text = json.dumps(json_schema(), ensure_ascii=False, indent=1)
     if out:
         out.write_text(text, encoding="utf-8")
         _echo(f"→ {out}")

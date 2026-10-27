@@ -1,0 +1,51 @@
+{% extends "web/t_base.html.j2" %}
+{% block title %}{{ s.alias }} 종이 답 입력{% endblock %}
+{% block content %}
+<p class="small"><a href="{{ url_for('teacher.student_page', sid=s.id) }}">← {{ s.alias }}</a></p>
+<h1>{{ s.alias }} · 종이 답 입력</h1>
+<p class="muted small">종이로 푼 시험 · 워크북 · 보충 자료지의 답을 넣으면 서버가 정답으로 채점해서 리포트 · 학부모용 분석지에 함께 세요.
+  학생 화면에는 보이지 않아요.</p>
+
+<h2>① 인쇄한 세트 · 숙제 세트에서</h2>
+{% if sets %}<div class="stack">{% for q in sets %}
+<a class="card" href="{{ url_for('studio.paper_entry', sid=s.id, set_id=q.set_id) }}" style="text-decoration:none;display:block">
+  <b>{{ q.name }}</b>{% if q.set_id in printed %} <span class="chip done">인쇄함</span>{% endif %}
+  <div class="muted small">{{ q.date }} · {{ q.questions|length }}문항{% set w = q.questions|selectattr('choice_style', 'equalto', 'write')|list|length %}{% if w %} (서술형 {{ w }}){% endif %}</div>
+</a>{% endfor %}</div>
+{% else %}<p class="muted">문항 은행에 세트가 없어요 — 숙제 · 보충 자료지 · 워크북 PDF를 만들면 생겨요.</p>{% endif %}
+
+<h2>② 직접 만든 시험 (진단 테스트 등)</h2>
+{% if not n %}
+<form method="get" action="{{ url_for('studio.paper_page', sid=s.id) }}" class="card form-grid">
+  <label>문항 수<input type="number" name="n" min="1" max="40" value="20"></label>
+  <div class="row"><button class="btn" type="submit">정답표 칸 만들기</button><span class="muted small">문항마다 유형 · 정답 · 학생 답</span></div>
+</form>
+{% else %}
+<form method="post" action="{{ url_for('studio.paper_custom', sid=s.id) }}" class="card form-grid">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="n" value="{{ n }}">
+  <label>시험 이름<input type="text" name="title" maxlength="50" placeholder="예: 10월 진단 테스트" required autocomplete="off"></label>
+  <label>푼 날<input type="date" name="date" value="{{ today }}"></label>
+  <div class="tbl-wrap"><table class="tbl paper-key"><tr><th>번호</th><th>유형</th><th>정답</th><th>학생 답</th></tr>
+  {% for i in range(n) %}<tr>
+    <td class="num">{{ i + 1 }}</td>
+    <td><select name="t{{ i }}" aria-label="{{ i + 1 }}번 유형">{% for t in types %}<option>{{ t }}</option>{% endfor %}</select></td>
+    <td><select name="k{{ i }}" aria-label="{{ i + 1 }}번 정답"><option value="">–</option>{% for c in circled %}<option value="{{ loop.index0 }}">{{ c }}</option>{% endfor %}<option value="w">서술형</option></select>
+      <input type="number" name="m{{ i }}" min="1" max="20" step="0.5" placeholder="만점" aria-label="{{ i + 1 }}번 만점" style="width:5em"></td>
+    <td><select name="a{{ i }}" aria-label="{{ i + 1 }}번 학생 답"><option value="">안 씀</option>{% for c in circled %}<option value="{{ loop.index0 }}">{{ c }}</option>{% endfor %}</select>
+      <input type="number" name="s{{ i }}" min="0" max="20" step="0.5" placeholder="점수" aria-label="{{ i + 1 }}번 서술형 점수" style="width:5em"></td>
+  </tr>{% endfor %}</table></div>
+  <p class="muted small" style="margin:0">서술형은 정답 칸에서 '서술형'을 고르고 만점 · 점수를 적어요. 만든 정답표는 문항 은행에 남아서 다른 학생에게도 ①에서 다시 쓸 수 있어요.</p>
+  <div class="row"><button class="btn primary" type="submit">채점해서 넣기</button></div>
+</form>
+{% endif %}
+
+{% if records %}
+<h2>넣은 종이 답</h2>
+<div class="stack">{% for r in records %}
+<div class="card"><b>{{ r.title }}</b> <span class="muted small">{{ r.finished_at|kst }} · {{ '%g'|format(r.score) }}/{{ r.total }}</span>
+  <form method="post" action="{{ url_for('studio.paper_delete', sid=s.id, aid=r.id) }}" data-confirm="이 종이 답 기록을 지울까요?" style="display:inline">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn small ghost" type="submit">지우기</button></form></div>
+{% endfor %}</div>
+{% endif %}
+{% endblock %}
+{% block after %}<script src="{{ url_for('static', filename='teacher.js') }}"></script>{% endblock %}

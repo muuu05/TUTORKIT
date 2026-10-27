@@ -41,6 +41,7 @@ from . import (
     reports,
     service,
     trends,
+    units,
     voicectl,
 )
 from .builder import BuildError
@@ -825,17 +826,24 @@ def trends_practice():
 # ---------------------------------------------------------------------------
 # 노트북에서 수업 자료 (2.0.0.dev22) — 인쇄용 PDF · 수업 화면(판서) · 학생별 보충 · 학부모용 분석지
 # ---------------------------------------------------------------------------
-def _print_job(kind: str, title: str, spec: dict):
+def _print_job(kind: str, title: str, spec: dict, set_id: str = ""):
     con = get_db()
     jid = jobs.create(con, "print")
     data = _data()
 
     def work(c, progress):
-        printing.make(c, jid, data, kind, title, spec, progress)
+        printing.make(c, jid, data, kind, title, spec, progress, set_id)
         return None
 
     jobs.start(_paths(), jid, work, inline=_inline())
     return redirect(url_for("studio.job_page", jid=jid))
+
+
+def _bank_save(qset):
+    from .. import bank as B
+
+    set_id, _, _ = B.save_set(qset, builder.bank_dir(_data()), db.today_kst())
+    return B.load_set(builder.bank_dir(_data()), set_id)
 
 
 def _title(default: str) -> str:
@@ -885,7 +893,7 @@ def draft_pdf(did: str):
     except printing.PrintProblem as e:
         return render_template("web/t_message.html.j2", nav="passages", title="PDF를 만들 수 없어요", message=str(e),
                                back=url_for("studio.draft_page", did=did)), 400
-    return _print_job("set", title, spec)
+    return _print_job("set", title, spec, service.qset_of(d).set_id)
 
 
 @bp.get("/prints")
@@ -954,11 +962,12 @@ def report_supplement(sid: str):
     seed = int(db.today_kst().replace("-", "")) % 10000
     try:
         qset, rows, notes = trends.supplement(con, sid, scope, n, write=f.get("write") == "1", seed=seed)
+        qset = _bank_save(qset)                       # 종이 답을 나중에 넣을 수 있게 문항 은행에
         spec = printing.set_spec(qset, qset.name, ["student", "teacher"])
     except (BuildError, printing.PrintProblem) as e:
         return render_template("web/t_message.html.j2", nav="students", title="보충 자료지를 만들 수 없어요",
                                message=str(e), back=url_for("studio.report_page", sid=sid)), 400
-    return _print_job("supplement", qset.name, spec)
+    return _print_job("supplement", qset.name, spec, qset.set_id)
 
 
 @bp.post("/s/<sid>/report.pdf")
@@ -979,6 +988,274 @@ def report_pdf(sid: str):
                     plan=printing.clean_text(request.form.get("plan", ""), 800))
         title = f"{s['alias']} 학습 결과 분석 {db.today_kst()}"
     return _print_job(kind, title, spec)
+
+
+# ---------------------------------------------------------------------------
+# 단원 워크북 (2.0.0.dev23) — 교과서 · 부교재 한 과를 본문 없이: 올리기 → 확인(★) → PDF · 온라인 숙제
+# ---------------------------------------------------------------------------
+def _units_page(status: int = 200, **extra):
+    con = get_db()
+    return render_template("web/t_units.html.j2", nav="passages", rows=units.items(con), problems=units.problems,
+                           **extra), status
+
+
+@bp.get("/units")
+@teacher_required
+def units_page():
+    return _units_page()
+
+
+@bp.post("/units")
+@teacher_required
+def units_upload():
+    check_csrf()
+    con = get_db()
+    items = _upload_items()
+    if not items:
+        return _units_page(400, error="단원 JSON 파일을 고르거나 붙여 넣어 주세요")
+    results = []
+    for name, text in items:
+        if not text:
+            results.append({"name": name, "ok": False, "error": "파일이 비었거나 너무 커요"})
+            continue
+        try:
+            row, created = units.save(con, name, text)
+        except units.UnitProblem as e:
+            results.append({"name": name, "ok": False, "error": str(e)})
+            continue
+        results.append({"name": row["name"], "ok": True, "id": row["id"], "title": row["title"], "created": created,
+                        "errors": len(units.errors(row))})
+    if len(results) == 1 and results[0]["ok"]:
+        return redirect(url_for("studio.unit_page", uid=results[0]["id"], saved=1))
+    return _units_page(200 if all(r["ok"] for r in results) else 400, results=results)
+
+
+def _unit_or_404(uid: str):
+    row = units.get(get_db(), uid)
+    if row is None:
+        abort(404)
+    return row
+
+
+@bp.get("/u/<uid>")
+@teacher_required
+def unit_page(uid: str):
+    row = _unit_or_404(uid)
+    u = units.unit(row)
+    probs = units.problems(row)
+    return render_template("web/t_unit.html.j2", nav="passages", row=row, u=u, problems=probs,
+                           errs=[p for p in probs if p["severity"] == "error"], why=units.ready(row),
+                           saved=request.args.get("saved"), ready=printing.ready(), today=db.today_kst())
+
+
+@bp.get("/u/<uid>.json")
+@teacher_required
+def unit_json(uid: str):
+    row = _unit_or_404(uid)
+    body = json.dumps(json.loads(row["body"]), ensure_ascii=False, indent=1)
+    return Response(body, mimetype="application/json",
+                    headers={"Content-Disposition": f"attachment; filename={row['name']}.json"})
+
+
+@bp.post("/u/<uid>/confirm")
+@teacher_required
+def unit_confirm(uid: str):
+    check_csrf()
+    _unit_or_404(uid)
+    units.confirm(get_db(), uid)
+    return redirect(url_for("studio.unit_page", uid=uid))
+
+
+@bp.post("/u/<uid>/delete")
+@teacher_required
+def unit_delete(uid: str):
+    check_csrf()
+    _unit_or_404(uid)
+    units.delete(get_db(), uid)
+    return redirect(url_for("studio.units_page"))
+
+
+def _unit_refuse(uid: str, why: str):
+    return render_template("web/t_message.html.j2", nav="passages", title="만들 수 없어요", message=why,
+                           back=url_for("studio.unit_page", uid=uid)), 400
+
+
+@bp.post("/u/<uid>/pdf")
+@teacher_required
+def unit_pdf(uid: str):
+    check_csrf()
+    row = _unit_or_404(uid)
+    why = units.ready(row)
+    if why:
+        return _unit_refuse(uid, why)
+    u = units.unit(row)
+    title = _title(f"{u.title} 워크북")
+    try:
+        spec = printing.workbook_spec(u, title, request.form.getlist("editions"))
+    except printing.PrintProblem as e:
+        return _unit_refuse(uid, str(e))
+    qset = units.paper_set(row, _data(), db.today_kst())          # 종이 답을 나중에 넣을 세트
+    return _print_job("workbook", title, spec, qset.set_id if qset else "")
+
+
+@bp.post("/u/<uid>/homework")
+@teacher_required
+def unit_homework(uid: str):
+    check_csrf()
+    con = get_db()
+    row = _unit_or_404(uid)
+    u = units.unit(row)
+    name = _title(f"{u.title} 확인 숙제")
+    try:
+        made = units.homework(row, _data(), name, seed=int(db.today_kst().replace("-", "")) % 10000,
+                              date=db.today_kst())
+    except BuildError as e:
+        return _unit_refuse(uid, str(e))
+    did = library.save_draft(con, "homework", None, made["title"], made["qset"], None, made["info"])
+    return redirect(url_for("studio.draft_page", did=did))
+
+
+# ---------------------------------------------------------------------------
+# 종이 답 입력 (2.0.0.dev23) — 종이로 푼 것을 넣으면 서버가 채점 → 리포트 · 학부모 분석지
+# ---------------------------------------------------------------------------
+PAPER_TYPES = [t for t in trends.T.TYPES if t != "기타"] + ["기타"]
+
+
+def _bank_sets(n: int = 40):
+    from .. import bank as B
+
+    sets = B.list_sets(builder.bank_dir(_data()))
+    sets.sort(key=lambda q: (q.date or "", q.set_id), reverse=True)
+    return sets[:n]
+
+
+@bp.get("/s/<sid>/paper")
+@teacher_required
+def paper_page(sid: str):
+    con = get_db()
+    s = service.student(con, sid) or abort(404)
+    try:
+        n = max(1, min(40, int(request.args.get("n") or 0)))
+    except ValueError:
+        n = 0
+    printed = {r["set_id"] for r in con.execute("SELECT DISTINCT set_id FROM prints WHERE set_id != ''")}
+    return render_template("web/t_paper.html.j2", nav="students", s=s, sets=_bank_sets(), printed=printed,
+                           records=service.paper_records(con, sid), n=n if request.args.get("n") else 0,
+                           types=PAPER_TYPES, today=db.today_kst(), circled=("①", "②", "③", "④", "⑤"))
+
+
+def _parse_answers(qset, f) -> dict[int, object]:
+    out: dict[int, object] = {}
+    for i, q in enumerate(qset.questions):
+        if q.choice_style == "write" or q.answer is None:
+            sc, mx = f.get(f"w{i}_s", "").strip(), f.get(f"w{i}_m", "").strip()
+            if sc == "":
+                continue
+            try:
+                out[i] = [float(sc), float(mx or 1)]
+            except ValueError:
+                raise ServiceError(f"{i + 1}번 점수는 숫자로") from None
+        else:
+            v = f.get(f"a{i}", "")
+            if v.isdigit():
+                out[i] = int(v)
+    return out
+
+
+@bp.get("/s/<sid>/paper/<set_id>")
+@teacher_required
+def paper_entry(sid: str, set_id: str, error: str | None = None):
+    from .. import bank as B
+
+    con = get_db()
+    s = service.student(con, sid) or abort(404)
+    try:
+        qset = B.load_set(builder.bank_dir(_data()), set_id)
+    except B.BankError:
+        abort(404)
+    return render_template("web/t_paper_entry.html.j2", nav="students", s=s, qset=qset, today=db.today_kst(),
+                           error=error, form=request.form, circled=("①", "②", "③", "④", "⑤")), (400 if error else 200)
+
+
+@bp.post("/s/<sid>/paper/<set_id>")
+@teacher_required
+def paper_save(sid: str, set_id: str):
+    from .. import bank as B
+
+    check_csrf()
+    con = get_db()
+    service.student(con, sid) or abort(404)
+    try:
+        qset = B.load_set(builder.bank_dir(_data()), set_id)
+    except B.BankError:
+        abort(404)
+    f = request.form
+    try:
+        service.record_paper(con, qset, sid, _parse_answers(qset, f), f.get("title", "") or qset.name,
+                             f.get("date", "") or db.today_kst())
+    except ServiceError as e:
+        return paper_entry(sid, set_id, error=str(e))
+    return redirect(url_for("studio.report_page", sid=sid, paper=1))
+
+
+@bp.post("/s/<sid>/paper-custom")
+@teacher_required
+def paper_custom(sid: str):
+    """직접 만든 시험(정답표 + 유형) — 세트를 문항 은행에 만들고 이 학생의 답을 바로 넣는다."""
+    from ..variants.model import Question, QuestionSet, Solution, question_id
+
+    check_csrf()
+    con = get_db()
+    service.student(con, sid) or abort(404)
+    f = request.form
+    title = " ".join(f.get("title", "").split())[:50] or f"종이 시험 {db.today_kst()}"
+    try:
+        n = max(1, min(40, int(f.get("n") or 0)))
+    except ValueError:
+        abort(400)
+    qs, answers = [], {}
+    circ = ("①", "②", "③", "④", "⑤")
+    try:
+        for i in range(n):
+            qtype = f.get(f"t{i}", "") if f.get(f"t{i}", "") in PAPER_TYPES else "기타"
+            key = f.get(f"k{i}", "")
+            if key == "w":                                            # 서술형 — 만점 · 학생 점수
+                mx = float(f.get(f"m{i}") or 1)
+                q = Question(vtype="paper", type_label=qtype, stem=f"{i + 1}번 (서술형)", body=[], choice_style="write",
+                             write_rows=max(1, int(mx)), answer=None, solution=Solution(answer_text=f"만점 {mx:g}"),
+                             source=title)
+                sc = f.get(f"s{i}", "").strip()
+                if sc:
+                    answers[i] = [float(sc), mx]
+            elif key.isdigit() and 0 <= int(key) <= 4:
+                q = Question(vtype="paper", type_label=qtype, stem=f"{i + 1}번", body=[], choice_style="inline",
+                             choices=list(circ), answer=int(key), solution=Solution(answer_text=circ[int(key)]),
+                             source=title)
+                a = f.get(f"a{i}", "")
+                if a.isdigit():
+                    answers[i] = int(a)
+            else:
+                raise ServiceError(f"{i + 1}번 정답을 골라 주세요")
+            q.no = i + 1
+            q.qid = question_id(q)
+            qs.append(q)
+        qset = _bank_save(QuestionSet(name=title, seed=1, questions=qs))
+        service.record_paper(con, qset, sid, answers, title, f.get("date", "") or db.today_kst())
+    except (ServiceError, ValueError) as e:
+        return render_template("web/t_message.html.j2", nav="students", title="종이 답을 넣지 못했어요",
+                               message=str(e), back=url_for("studio.paper_page", sid=sid, n=n)), 400
+    return redirect(url_for("studio.report_page", sid=sid, paper=1))
+
+
+@bp.post("/s/<sid>/paper-delete/<aid>")
+@teacher_required
+def paper_delete(sid: str, aid: str):
+    check_csrf()
+    try:
+        service.delete_paper(get_db(), aid)
+    except ServiceError:
+        abort(404)
+    return redirect(url_for("studio.paper_page", sid=sid))
 
 
 # ---------------------------------------------------------------------------

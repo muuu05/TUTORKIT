@@ -38,6 +38,7 @@ class Scope(str, Enum):
     VOCAB = "vocab"              # 어휘 시험지 데이터
     VIDEO = "video"              # 영상 대본 + 타임라인 (rules.video.VideoCheck)
     VIDEO_RENDER = "video_render"  # 영상 화면 자동 맞춤 결과 (프레임 찍기 전)
+    UNIT = "unit"                # 단원 워크북 데이터 (workbook.Unit)
 
 
 @dataclass(frozen=True)
@@ -151,7 +152,7 @@ class Report:
 def catalog_markdown() -> str:
     """규칙 목록 문서 (docs/RULES.md)."""
     groups = {"D": "데이터 무결성", "S": "원문 대조", "P": "출처·배포", "L": "레이아웃·디자인",
-              "V": "변형 문제", "W": "어휘 시험지", "M": "설명 영상"}
+              "V": "변형 문제", "W": "어휘 시험지", "M": "설명 영상", "U": "단원 워크북"}
     lines = ["# 규칙 목록", "",
              "> `tutorkit rules --md`로 생성한 문서입니다. 규칙은 코드(`src/tutorkit/rules/`)가 원본입니다.", "",
              "심각도 — **error**: PDF·영상을 만들지 않음 · **warn**: 만들되 알림 · **info**: 참고", ""]
@@ -168,4 +169,4 @@ def catalog_markdown() -> str:
 
 
 # 규칙 모듈 등록 (import 시 REGISTRY에 들어간다)
-from . import data, layout, license, source, variant, video, vocab  # noqa: E402,F401
+from . import data, layout, license, source, unit, variant, video, vocab  # noqa: E402,F401

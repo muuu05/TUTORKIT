@@ -1,0 +1,30 @@
+{% extends "web/t_base.html.j2" %}
+{% block title %}단원 워크북{% endblock %}
+{% block content %}
+<p class="small"><a href="{{ url_for('studio.passages_page') }}">← 만들기</a></p>
+<h1>단원 워크북</h1>
+<p class="muted small">교과서 · 부교재 한 과를 본문 없이 정리하는 내신 대비 활동지 — 지문 분석(요지 · 흐름 · 구문 분석 · 의미 한 줄) · 단어 시험 ·
+  어법 선택 · 지시어 · 조건영작 · 구조 지도 · 흐름 도식 · O/X · 종합 문제. 단원 JSON은 Claude가 쓰고(교과서 본문을 보내 주면), 선생님이 읽고
+  확인(★)한 뒤 PDF · 온라인 숙제로 만들어요.</p>
+{% if error %}<p class="alert small" role="alert">{{ error }}</p>{% endif %}
+{% if results %}<div class="card" style="margin-bottom:12px"><ul class="probs">{% for r in results %}
+  {% if r.ok %}<li class="{{ 'error' if r.errors }}"><a href="{{ url_for('studio.unit_page', uid=r.id) }}">{{ r.title }}</a> — {{ '새로 저장' if r.created else '바꿔 저장' }}{% if r.errors %} · 오류 {{ r.errors }}{% endif %}</li>
+  {% else %}<li class="error"><b>{{ r.name or '올린 글' }}</b> — 저장하지 못했어요<div class="hint" style="white-space:pre-wrap">{{ r.error }}</div></li>{% endif %}
+{% endfor %}</ul></div>{% endif %}
+<form method="post" action="{{ url_for('studio.units_upload') }}" enctype="multipart/form-data" class="card form-grid">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label>단원 JSON 파일<input type="file" name="files" accept=".json,application/json,text/plain" multiple></label>
+  <details><summary class="small">파일 대신 붙여 넣기</summary>
+    <div class="form-grid" style="margin-top:8px"><label>이름<input type="text" name="name" maxlength="40" placeholder="예: 영어2-3과"></label>
+      <label>JSON<textarea name="text" spellcheck="false"></textarea></label></div></details>
+  <div class="row"><button class="btn primary" type="submit">올리기</button><span class="muted small">같은 이름이면 바꿔 저장 — 확인(★)은 다시 받아요</span></div>
+</form>
+<h2>단원 <span class="muted small">{{ rows|length }}</span></h2>
+{% if rows %}<div class="stack">{% for r in rows %}{% set ne = problems(r)|selectattr('severity', 'equalto', 'error')|list|length %}
+<a class="card" href="{{ url_for('studio.unit_page', uid=r.id) }}" style="text-decoration:none;display:block">
+  <b>{{ r.title }}</b> {% if ne %}<span class="chip late">오류 {{ ne }}</span>{% elif r.confirmed_at %}<span class="chip done">확인함</span>{% else %}<span class="chip">확인 전 ★</span>{% endif %}
+  <div class="muted small">{{ r.name }} · {{ r.updated_at|kst }}{% if r.license == 'original' %} · 자작{% elif r.license == 'restricted' %} · 교과서{% endif %}</div>
+</a>{% endfor %}</div>
+{% else %}<p class="muted">아직 올린 단원이 없어요.</p>{% endif %}
+{% endblock %}
+{% block after %}<script src="{{ url_for('static', filename='teacher.js') }}"></script>{% endblock %}

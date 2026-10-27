@@ -116,6 +116,12 @@ tutorkit은 김병무 선생님의 수능·내신 영어 과외 자료를 만드
   따로 띄운 프로세스에서 하나씩 만든다 (웹 프로세스 안에서 WeasyPrint를 부르지 않는다 — 메모리). 학부모용에는 지문 글 · 놓친 표현 · 세트 이름을 넣지 않고,
   평가 문장을 지어내지 않는다(숫자 + 선생님 글만). 학부모용 이름 · 의견은 DB에 저장하지 않으며 PDF는 하루 뒤 지운다. 보충 자료지 우선순위는
   설명할 수 있게 `기출 비율 × (2 − 정답률)` — 바꾸면 화면 · 문서의 설명도 함께. 새 PDF 템플릿(`parent.*`)은 선생님 확인(★) 뒤 고친다.
+- **단원 워크북**(`/t/units` · `workbook.py` · `rules/unit.py` · `render/workbook.py` · `web/units.py`, 2026-10-27 선생님: 보내 준 '영어II 3과 워크북' 같은 자료,
+  자세히 docs/WORKBOOK.md): 교과서 본문은 `text`(검사용)에만 — PDF · 숙제에 본문 문장을 통째로 싣지 않는다 (U110). '의미 한 줄' · 구문 분석 · 흐름은
+  해설지 해석이 아니라 Claude가 쓴 풀이라서 선생님 확인(★, `confirmed` · [확인했어요]) 전에는 PDF · 숙제를 만들지 않고, 다시 올리면 확인이 풀린다.
+  정답은 교사용에만. 새 템플릿(`workbook.*`)은 선생님이 보낸 샘플 모양 — 바꾸면 샘플로 먼저 보여 준다.
+- **종이 답 입력**(`/t/s/<학생>/paper`, `service.record_paper`): 종이로 푼 워크북 · 시험지 · 보충 자료지 · 직접 만든 시험의 답을 선생님이 넣으면 서버가
+  세트의 정답으로 채점해 학생 화면에 안 보이는 과제(`paper=1`)로 적는다 — 리포트 · 학부모 분석지 · web sync가 함께 센다. 서술형은 [점수, 만점].
 
 ## 명령
 
@@ -124,6 +130,7 @@ tutorkit check examples/naesin                    # 데이터 규칙
 tutorkit naesin DATA -o out --name 이름 [--source "raw/*.json"]
 tutorkit variant DATA -o out --name 이름 --types grammar,order,insert --seed 1 [--per-page 2] [--trial]
 tutorkit vocab TEST.json -o out/x.pdf
+tutorkit workbook 단원.json -o out                # 단원 워크북 학생용 · 교사용 (docs/WORKBOOK.md)
 tutorkit extract 문제지.pdf 해설지.pdf --q 21,29 --exam "2022.11 고1" -o raw/x.json --keyimg raw/x_key.png
 tutorkit migrate DATA --write                     # v1 JSON → v2
 tutorkit record 별칭 세트ID "③① 2/3"              # 학생 답 기록 → 채점

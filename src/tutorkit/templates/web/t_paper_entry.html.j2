@@ -1,0 +1,31 @@
+{% extends "web/t_base.html.j2" %}
+{% block title %}{{ s.alias }} 종이 답 · {{ qset.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{{ url_for('studio.paper_page', sid=s.id) }}">← 종이 답 입력</a></p>
+<h1>{{ qset.name }}</h1>
+<p class="muted small">{{ s.alias }} · {{ qset.questions|length }}문항 · 학생이 고른 답을 눌러 주세요 (안 푼 문항은 비워 두면 돼요). 채점은 서버가 해요.</p>
+{% if error %}<p class="alert small" role="alert">{{ error }}</p>{% endif %}
+<form method="post" class="card form-grid">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label>푼 날<input type="date" name="date" value="{{ form.get('date', today) }}"></label>
+  <div class="stack" style="gap:10px">
+  {% for q in qset.questions %}{% set i = loop.index0 %}
+    <fieldset class="paper-q"><legend><b>{{ q.no }}</b> <span class="muted small">{{ q.type_label }}</span></legend>
+      <div class="small">{{ q.stem|stem }}</div>
+      {% for p in q.body %}{% for r in p.runs if r.kind == 'text' %}<div class="small en">{{ r.text|truncate(140) }}</div>{% endfor %}{% endfor %}
+      {% if q.choice_style == 'write' or q.answer is none %}
+      <div class="row" style="gap:6px;margin-top:6px"><input type="number" name="w{{ i }}_s" min="0" step="0.5" placeholder="점수" style="width:6em" value="{{ form.get('w' ~ i ~ '_s', '') }}">
+        / <input type="number" name="w{{ i }}_m" min="0.5" step="0.5" value="{{ form.get('w' ~ i ~ '_m', q.write_rows or 1) }}" style="width:5em"> 점</div>
+      {% else %}
+      <div class="checks" style="margin-top:6px">{% for c in (q.choices or q.combos) %}{% set k = loop.index0 %}
+        <label><input type="radio" name="a{{ i }}" value="{{ k }}" {{ 'checked' if form.get('a' ~ i) == k|string }}> {% if q.choice_style == 'inline' %}{{ c }}{% else %}{{ circled[k] }}{% endif %}</label>{% endfor %}
+        <label class="muted"><input type="radio" name="a{{ i }}" value="" {{ 'checked' if not form.get('a' ~ i) }}> 안 씀</label></div>
+      {% endif %}
+    </fieldset>
+  {% endfor %}
+  </div>
+  <div class="row"><button class="btn primary" type="submit">채점해서 넣기</button></div>
+</form>
+{% endblock %}
+{% block after %}<style>.paper-q{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0}.paper-q legend{padding:0 4px}</style>
+<script src="{{ url_for('static', filename='teacher.js') }}"></script>{% endblock %}

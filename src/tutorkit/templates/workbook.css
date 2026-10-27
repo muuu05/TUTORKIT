@@ -1,0 +1,114 @@
+/* 단원 워크북 (내신 대비 · 본문 없이) — 선생님이 보내 준 '영어II 3과 워크북' 모양 (2.0.0.dev23).
+ * 흑백 인쇄용, 무채색만 (L403). base.css(디자인 토큰)를 앞에 붙여 쓴다. */
+@page {
+  size: A4; margin: 17mm 19mm 18mm 19mm;
+  @bottom-center { content: string(runfoot) " · " counter(page); font-family: var(--ko); font-size: 7.6pt; color: #6B6B6B; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: var(--ko); color: #161616; font-size: 9pt; line-height: 1.65; }
+.runfoot { string-set: runfoot content(); height: 0; overflow: hidden; font-size: 1pt; color: transparent; }
+.en, code { font-family: var(--en); }
+.page { break-before: page; }
+.page:first-of-type { break-before: auto; }
+p { margin: 0 0 2mm 0; }
+
+/* 표지 */
+.cover h1 { margin: 6mm 0 2mm 0; font-size: 22pt; line-height: 1.32; font-weight: 700; letter-spacing: -.3pt; }
+.cover .meta { font-size: 9.6pt; color: #444; }
+.icons { display: table; width: 100%; table-layout: fixed; margin: 9mm 0 8mm 0; }
+.icons span { display: table-cell; }
+.icons svg { width: 9mm; height: 9mm; }
+.howto { margin-top: 2mm; }
+.howto dt { font-weight: 700; font-size: 9.6pt; margin-top: 3.4mm; }
+.howto dd { margin: .4mm 0 0 0; font-size: 9pt; color: #222; }
+.toc-h { font-weight: 700; font-size: 10pt; margin: 8mm 0 2mm 0; padding-bottom: 2mm; border-bottom: .8pt solid #161616; }
+table.toc { width: 100%; border-collapse: collapse; border-top: .6pt solid #161616; margin-top: 3mm; }
+table.toc td { border-bottom: .6pt solid #9A9A9A; padding: 2.6mm 2mm; vertical-align: middle; }
+table.toc td.ic { width: 10mm; }
+table.toc td.ic svg { width: 6mm; height: 6mm; vertical-align: middle; }
+table.toc td.k { width: 12mm; font-family: var(--en); font-weight: 700; font-size: 11pt; }
+table.toc td.t { font-family: var(--en); font-weight: 700; font-size: 10.4pt; width: 82mm; }
+table.toc td.ko { font-size: 9pt; color: #333; }
+.cover .note { margin-top: 5mm; font-size: 8.4pt; color: #444; line-height: 1.75; }
+
+/* 검은 머리 막대 */
+.bar { background: #161616; color: #fff; padding: 3.6mm 5mm; margin: 0 0 5mm 0; font-size: 10.6pt; font-weight: 700; }
+.bar svg { width: 5.4mm; height: 5.4mm; vertical-align: -1.4mm; margin-right: 3mm; }
+.bar .sub { font-size: 8.2pt; font-weight: 400; color: #D8D8D8; margin-left: 2.6mm; }
+.lead { font-size: 8.8pt; color: #333; margin-bottom: 5mm; }
+
+/* 소제목 */
+.h { font-size: 10.4pt; font-weight: 700; margin: 5mm 0 0 0; padding-bottom: 1.6mm; border-bottom: .8pt solid #161616; break-after: avoid; }
+.h .sub { font-size: 8pt; font-weight: 400; color: #6B6B6B; margin-left: 1.6mm; }
+.h .num { margin-right: 1mm; }
+.gist { font-weight: 700; font-size: 10pt; line-height: 1.75; margin: 3mm 0 2mm 0; }
+table.flow { width: 100%; border-collapse: collapse; margin-bottom: 2.6mm; }
+table.flow td { border-bottom: .5pt solid #C8C8C8; padding: 1.5mm 2mm; font-size: 8.6pt; vertical-align: top; }
+table.flow td.s { width: 19mm; color: #444; white-space: nowrap; }
+table.flow td.s b { font-family: var(--en); }
+table.flow td .role { font-weight: 700; margin-right: 1.4mm; }
+.point { font-size: 8.8pt; margin: 1.6mm 0; }
+.point b { margin-right: 1.4mm; }
+
+/* 표 */
+table.t { width: 100%; border-collapse: collapse; margin-top: 1mm; }
+table.t th { text-align: left; font-size: 8.2pt; font-weight: 700; padding: 2mm 2mm 1.6mm 2mm; border-bottom: 1pt solid #161616; }
+table.t td { border-bottom: .5pt solid #B8B8B8; padding: 2.1mm 2mm; vertical-align: top; font-size: 8.6pt; line-height: 1.6; }
+table.t td.no { width: 13mm; font-family: var(--en); font-weight: 700; font-size: 10pt; }
+table.t td.no.sm { font-family: var(--ko); font-size: 8.6pt; }
+table.ana td.syn { width: 88mm; }
+table.pick td.frag { font-family: var(--en); font-size: 9pt; width: 92mm; }
+table.pick td.frag .par { font-weight: 700; }
+table.pick td.why { color: #161616; }
+.ans { font-weight: 700; text-decoration: underline; text-decoration-thickness: .8pt; }
+.key { color: #161616; font-weight: 700; }
+
+/* 단어 시험 */
+table.words { width: 100%; border-collapse: collapse; table-layout: fixed; }
+table.words th { text-align: left; font-size: 8.2pt; font-weight: 700; padding: 2mm 2mm 1.4mm 2mm; border-bottom: 1pt solid #161616; }
+table.words td { border-bottom: .5pt solid #B8B8B8; padding: 2mm 2mm; font-size: 9pt; height: 8.6mm; vertical-align: middle; }
+table.words td.w { font-family: var(--en); font-weight: 700; }
+table.words td.w small { font-family: var(--en); font-weight: 400; font-size: 7.2pt; color: #555; margin-left: 1mm; }
+table.words td.hint { font-family: var(--en); }
+table.words td.gap { width: 6mm; border: 0; }
+
+/* 문항 */
+.q { margin: 3mm 0 0 0; font-size: 9.2pt; break-inside: avoid; }
+.q .lines { margin-top: 2mm; }
+.q .line { border-bottom: .5pt solid #9A9A9A; height: 7.6mm; }
+.q .cond { font-size: 8.6pt; color: #444; margin-top: .6mm; }
+.q .cond .en { color: #161616; }
+.q .teacher { font-family: var(--en); font-weight: 700; margin-top: 2mm; padding: 1.4mm 2mm; border-left: 1.4pt solid #161616; }
+.q .teacher.ko { font-family: var(--ko); }
+.ref { border-bottom: .5pt solid #9A9A9A; padding: 2.2mm 0 6mm 0; font-size: 9pt; }
+.ref b.en { font-size: 10pt; }
+
+table.map { width: 100%; border-collapse: collapse; }
+table.map th { text-align: left; font-size: 8.2pt; font-weight: 700; padding: 2mm; border-bottom: 1pt solid #161616; }
+table.map td { border-bottom: .5pt solid #B8B8B8; height: 9mm; padding: 1.6mm 2mm; font-size: 8.8pt; vertical-align: middle; }
+table.map td.no { width: 22mm; font-weight: 700; }
+table.map td.role { width: 28mm; }
+.rolekey { font-size: 8pt; color: #444; margin-top: 1.6mm; }
+
+.chain { margin: 3mm 0 0 0; }
+.chain div { font-size: 9.2pt; line-height: 1; padding: 2.2mm 0 2.2mm 8mm; position: relative; }
+.chain div .arr { position: absolute; left: 0; top: 2.2mm; }
+.blank { display: inline-block; min-width: 24mm; border-bottom: .6pt solid #161616; height: 1em; vertical-align: -1.2mm; margin: 0 1mm; }
+.blank.fill { min-width: 0; padding: 0 1mm; height: auto; vertical-align: baseline; font-weight: 700; }
+
+table.ox { width: 100%; border-collapse: collapse; margin-top: 1mm; }
+table.ox td { border-bottom: .5pt solid #E0E0E0; padding: 1.9mm 0; font-size: 9pt; }
+table.ox td.o { width: 9mm; text-align: center; }
+table.ox td .circ { display: inline-block; width: 5.4mm; height: 5.4mm; line-height: 5mm; border: .9pt solid #161616; border-radius: 50%; font-weight: 700; }
+table.ox td.why { font-size: 7.8pt; color: #444; padding-left: 3mm; width: 52mm; }
+
+.mc { margin: 4mm 0 0 0; break-inside: avoid; }
+.mc .stem { font-size: 9.2pt; margin-bottom: 1.2mm; }
+.mc .stem b { margin-right: 1mm; }
+.mc ol { list-style: none; padding: 0; margin: 0; }
+.mc li { font-family: var(--en); font-size: 9.2pt; padding: .8mm 0 .8mm 7mm; position: relative; }
+.mc li .cn { position: absolute; left: 0; font-family: var(--ko); }
+.mc li.right { font-weight: 700; }
+.mc li.right .cn { border-radius: 50%; }
+.mc .why { margin-top: 1.4mm; font-size: 8.2pt; padding: 1.2mm 2mm; border-left: 1.4pt solid #161616; }
+.tch-tag { display: inline-block; font-size: 7.4pt; font-weight: 700; color: #fff; background: #161616; padding: .4mm 1.6mm; margin-left: 2mm; vertical-align: 1pt; }

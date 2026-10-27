@@ -11,6 +11,7 @@
     drafts       서버에서 만든 수업 페이지 · 변형 숙제 — 미리보기(★) 뒤 학생에게 배정하면 assignments로
     jobs         오래 걸리는 만들기(목소리 넣기) 진행 상황 — 폰 화면이 물어본다
     papers       기출 경향용 내신 시험지 PDF (파일은 /data/papers) — 선생님 화면에서만
+    units        단원 워크북 JSON (교과서 · 부교재 한 과 — 본문은 검사용) + 검사 결과 · 선생님 확인 (web/units.py)
     prints       노트북에서 내려받는 인쇄용 PDF (파일은 /data/prints, 학부모용은 하루 뒤 지움) — 선생님 화면에서만
     trend_items  기출 경향 분류 — 문항마다 독해 유형 · 어법 영역 · 묶음(학교 · 학년). 문항 글은 없다 (web/trends.py)
     meta         선생님 키 해시 · 코드 소금 · 스키마 판
@@ -29,10 +30,12 @@ import secrets
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = "6"           # 1: events가 운영 DB 안에 있던 판 (2.0.0.dev4) · 3: 지문 · 초안 · 작업 (2.0.0.dev12)
+SCHEMA_VERSION = "7"           # 1: events가 운영 DB 안에 있던 판 (2.0.0.dev4) · 3: 지문 · 초안 · 작업 (2.0.0.dev12)
 #                                4: 모의고사 가져오기 · AI 사용량, 지문의 출처(origin) · 대조 원본(source) (2.0.0.dev13)
 #                                5: 기출 경향 — 내신 시험지(papers) · 분류(trend_items) (2.0.0.dev21)
 #                                6: 인쇄용 PDF(prints) (2.0.0.dev22)
+#                                7: 단원 워크북(units) · 종이 답(assignments.paper) · 인쇄한 세트(prints.set_id)
+#                                   (2.0.0.dev23)
 ANALYTICS_VERSION = "2"           # 2: contents.params — 만든 설정 기록 (2.0.0.dev19)
 KST = dt.timezone(dt.timedelta(hours=9))
 DB_NAME = "tutorkit.db"
@@ -189,6 +192,17 @@ CREATE TABLE IF NOT EXISTS prints (
   created_at TEXT NOT NULL,
   expires_at TEXT
 );
+CREATE TABLE IF NOT EXISTS units (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  license TEXT NOT NULL DEFAULT '',
+  problems TEXT NOT NULL DEFAULT '[]',
+  confirmed_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS jobs (
   id TEXT PRIMARY KEY,
   kind TEXT NOT NULL,
@@ -302,7 +316,9 @@ def connect(path: str | Path, analytics: str | Path | None = None) -> sqlite3.Co
 
 # 이미 있는 표에 더하는 칸 (새 판을 올리면 prepare가 한 번 더한다)
 COLUMNS = (("passages", "origin", "TEXT NOT NULL DEFAULT ''"),     # '' = 선생님이 올림 · 'ai:모델:가져오기ID'
-           ("passages", "source", "TEXT NOT NULL DEFAULT ''"))     # PDF에서 뽑은 원문 · [해석] (S201 · S202 대조)
+           ("passages", "source", "TEXT NOT NULL DEFAULT ''"),     # PDF에서 뽑은 원문 · [해석] (S201 · S202 대조)
+           ("assignments", "paper", "INTEGER NOT NULL DEFAULT 0"),  # 1 = 종이 답을 선생님이 입력 (학생 화면에 안 보임)
+           ("prints", "set_id", "TEXT NOT NULL DEFAULT ''"))       # 인쇄한 문항 세트 (문항 은행) — 종이 답 입력에
 
 
 def init(con: sqlite3.Connection) -> None:
