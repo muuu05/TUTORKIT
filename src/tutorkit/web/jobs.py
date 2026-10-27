@@ -41,6 +41,9 @@ def stop_stale(con) -> int:
                        "(이미 받은 목소리 · 이미 만든 지문은 다시 사지 않아요)", db.now()))
     if db.has_table(con, "imports"):
         con.execute("UPDATE imports SET status = 'error' WHERE status IN ('queued', 'running')")
+    if db.has_table(con, "papers"):
+        con.execute("UPDATE papers SET status = 'error', message = '서버가 다시 켜져서 멈췄어요 — 다시 해 주세요' "
+                    "WHERE status IN ('queued', 'running')")
     return cur.rowcount or 0
 
 
@@ -68,6 +71,9 @@ def _run(paths: dict, jid: str, work: Callable) -> None:
                 log.exception("만들기 실패 %s", jid)
                 _set(con, jid, status="error", error=str(e)[:2000], finished_at=db.now())
                 return
-            _set(con, jid, status="done", draft_id=draft_id, progress="끝", finished_at=db.now())
+            if draft_id:
+                _set(con, jid, status="done", draft_id=draft_id, progress="끝", finished_at=db.now())
+            else:                     # 초안이 없는 작업(가져오기 · 기출 경향 분류)은 마지막 안내를 남긴다
+                _set(con, jid, status="done", finished_at=db.now())
     finally:
         con.close()

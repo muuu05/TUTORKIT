@@ -1,0 +1,30 @@
+{% extends "web/t_base.html.j2" %}
+{% block title %}분류 목록{% endblock %}
+{% block content %}
+<p class="small"><a href="{{ url_for('studio.trends_page', scope=scope) }}">← 기출 경향</a></p>
+<h1>분류 목록 <span class="muted small" style="font-weight:400">· {{ scope_label }} · {{ rows|length }}문항</span></h1>
+<p class="muted small">Claude가 붙인 유형 · 어법 영역이 틀렸으면 고쳐 주세요 (★). 고친 줄은 '고침' 표시가 붙고, 시험지를 다시 분류해도 그대로예요.
+  어법 영역은 여러 개 고를 수 있어요 (PC는 Ctrl, 폰은 눌러서).</p>
+{% if error %}<p class="alert small" role="alert">{{ error }}</p>{% endif %}
+<p class="muted small">줄을 누르면 고칠 수 있어요.</p>
+<div class="stack" style="gap:6px">{% for r in rows %}
+  {% set mine = r.grammar|fromjson %}
+  <details class="card" id="t{{ r.id }}" style="padding:10px 14px">
+  <summary class="small" style="cursor:pointer"><b>{{ r.exam or '시험 이름 없음' }}{% if r.no %} {{ r.no }}번{% endif %}</b> · {{ r.qtype }}{% if mine %} <span class="muted">({{ mine|join(', ') }})</span>{% endif %}
+    {% if r.edited %}<span class="chip done" style="margin-left:4px">고침</span>{% endif %}</summary>
+  <form method="post" action="{{ url_for('studio.trend_item_edit', tid=r.id) }}" class="form-grid" style="margin-top:8px">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="scope" value="{{ scope }}">
+    <div class="small muted">{{ kinds[r.kind] }}{% if r.grp %} · {{ r.grp }}{% endif %} · {{ r.form }}{% if r.src == 'passage' %} · 지문 {{ names.get(r.ref, '') }}{% endif %}</div>
+    <label>독해 유형<select name="qtype">{% for t in types %}<option {{ 'selected' if t == r.qtype }}>{{ t }}</option>{% endfor %}</select></label>
+    <label>어법 영역<select name="grammar" multiple size="5">{% for g in grammar %}
+      <option {{ 'selected' if g in mine }}>{{ g }}</option>{% endfor %}</select></label>
+    {% if r.src == 'paper' %}<label>학교 · 학년<input type="text" name="grp" maxlength="30" value="{{ r.grp }}" autocomplete="off"></label>{% endif %}
+    <div class="row" style="gap:6px"><button class="btn small" type="submit">저장</button>
+      <button class="btn small" type="submit" name="delete" value="1">이 줄 빼기</button></div>
+  </form>
+  </details>
+{% else %}<p class="muted">분류한 문항이 없어요.</p>{% endfor %}</div>
+{% endblock %}
+{% block after %}<script src="{{ url_for('static', filename='teacher.js') }}"></script>
+<script>(function(){var d=location.hash&&document.getElementById(location.hash.slice(1));if(d&&d.tagName==="DETAILS"){d.open=true;}})();</script>{% endblock %}

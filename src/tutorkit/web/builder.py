@@ -204,7 +204,6 @@ def build_homework(loaded: list[Loaded], types: list[str], data: str | Path, nam
     → {"title", "qset", "info": {"skipped": [...], "dropped": n, "warnings": [...]}}
     """
     from ..variants import build_set
-    from .service import objective_only
 
     if not types:
         raise BuildError("유형을 하나 이상 골라 주세요")
@@ -212,6 +211,23 @@ def build_homework(loaded: list[Loaded], types: list[str], data: str | Path, nam
         qset = build_set([L.passage for L in loaded], types, seed, name)
     except ValueError as e:
         raise BuildError(str(e)) from e
+    return _finish(qset, data, name, date)
+
+
+def build_practice(picks: list, data: str | Path, name: str, *, seed: int = 1, date: str | None = None) -> dict:
+    """(지문, 생성기) 짝 → 기출 경향 연습 숙제 (web/trends.practice). 검사 · 저장은 변형 숙제와 같다."""
+    from ..variants import build_picks
+
+    try:
+        qset = build_picks([(p, g) for p, g in picks], seed, name)
+    except ValueError as e:
+        raise BuildError(str(e)) from e
+    return _finish(qset, data, name, date)
+
+
+def _finish(qset, data: str | Path, name: str, date: str | None) -> dict:
+    from .service import objective_only
+
     skipped = [{"source": s.source, "vtype": s.vtype, "reason": s.reason, "hint": s.hint} for s in qset.skipped]
     qset, dropped = objective_only(qset)
     if not qset.questions:

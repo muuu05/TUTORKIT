@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import logging
 import os
 import secrets
@@ -118,6 +119,13 @@ def init_data(data: str | Path | None = None, rotate_key: bool = False) -> str |
     return None
 
 
+def _fromjson(text):
+    try:
+        return json.loads(text or "null") or []
+    except ValueError:
+        return []
+
+
 def usd(x) -> str:
     """달러 표시 — 1센트가 안 되는 값은 셋째 자리까지 ('$0.00'이면 공짜처럼 보여서).
     Haiku는 지문 하나가 1센트 안팎."""
@@ -158,7 +166,8 @@ def create_app(data: str | Path | None = None, dev: bool = False, testing: bool 
     env = app.jinja_env
     env.autoescape = True                      # .html.j2도 반드시 자동 이스케이프
     env.trim_blocks = env.lstrip_blocks = True
-    env.filters.update(rich=rich, stem=stem, kst=db.kst_short, en_pair=en_pair, form=form, usd=usd)
+    env.filters.update(rich=rich, stem=stem, kst=db.kst_short, en_pair=en_pair, form=form, usd=usd,
+                       fromjson=_fromjson)
     from .. import __version__
 
     env.globals.update(circled=("①", "②", "③", "④", "⑤"), app_name=app.config["APP_NAME"], version=__version__,

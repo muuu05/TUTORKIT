@@ -8,6 +8,10 @@
   <b>모의고사 PDF에서 가져오기 →</b>
   <div class="muted small">문제지 · 해설지 PDF + 번호 → Claude가 출제 포인트 · 변형 · 스토리보드까지 (원문 · 해석은 PDF와 대조)</div>
 </a>
+<a class="card import-card" href="{{ url_for('studio.trends_page') }}" style="text-decoration:none;display:block;margin-bottom:12px">
+  <b>기출 경향 · 자주 나오는 유형 연습 →</b>
+  <div class="muted small">모의고사 · 내신 시험지를 Claude가 유형 · 어법 영역으로 분류 → 학교 · 학년별로 세고 그 비율대로 연습 숙제</div>
+</a>
 
 {% if results %}
 <div class="card" style="margin-bottom:12px">

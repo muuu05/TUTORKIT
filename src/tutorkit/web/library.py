@@ -78,6 +78,8 @@ def problems(row: sqlite3.Row) -> list[dict]:
 
 def delete_passage(con: sqlite3.Connection, pid: str) -> None:
     con.execute("DELETE FROM passages WHERE id = ?", (pid,))
+    if db.has_table(con, "trend_items"):          # 그 지문의 기출 경향 분류도 (다시 올리면 다시 분류)
+        con.execute("DELETE FROM trend_items WHERE src = 'passage' AND ref = ?", (pid,))
 
 
 def pool(con: sqlite3.Connection) -> list[Loaded]:

@@ -10,6 +10,8 @@
     passages     폰에서 올린 지문 JSON (기출 원문이 들어 있으니 선생님 화면에서만) + 검사 결과
     drafts       서버에서 만든 수업 페이지 · 변형 숙제 — 미리보기(★) 뒤 학생에게 배정하면 assignments로
     jobs         오래 걸리는 만들기(목소리 넣기) 진행 상황 — 폰 화면이 물어본다
+    papers       기출 경향용 내신 시험지 PDF (파일은 /data/papers) — 선생님 화면에서만
+    trend_items  기출 경향 분류 — 문항마다 독해 유형 · 어법 영역 · 묶음(학교 · 학년). 문항 글은 없다 (web/trends.py)
     meta         선생님 키 해시 · 코드 소금 · 스키마 판
 
 학습 분석 DB (analytics.db) — 어떤 콘텐츠가 학생에게 도움이 되는지 판단하려고 따로 쌓는 것.
@@ -26,8 +28,9 @@ import secrets
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = "4"           # 1: events가 운영 DB 안에 있던 판 (2.0.0.dev4) · 3: 지문 · 초안 · 작업 (2.0.0.dev12)
+SCHEMA_VERSION = "5"           # 1: events가 운영 DB 안에 있던 판 (2.0.0.dev4) · 3: 지문 · 초안 · 작업 (2.0.0.dev12)
 #                                4: 모의고사 가져오기 · AI 사용량, 지문의 출처(origin) · 대조 원본(source) (2.0.0.dev13)
+#                                5: 기출 경향 — 내신 시험지(papers) · 분류(trend_items) (2.0.0.dev21)
 ANALYTICS_VERSION = "2"           # 2: contents.params — 만든 설정 기록 (2.0.0.dev19)
 KST = dt.timezone(dt.timedelta(hours=9))
 DB_NAME = "tutorkit.db"
@@ -141,6 +144,37 @@ CREATE TABLE IF NOT EXISTS ai_usage (
   cache_read INTEGER NOT NULL DEFAULT 0,
   usd REAL NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS papers (
+  id TEXT PRIMARY KEY,
+  grp TEXT NOT NULL DEFAULT '',
+  exam TEXT NOT NULL DEFAULT '',
+  ym TEXT NOT NULL DEFAULT '',
+  model TEXT NOT NULL DEFAULT '',
+  job_id TEXT,
+  status TEXT NOT NULL DEFAULT 'queued',
+  message TEXT NOT NULL DEFAULT '',
+  pages INTEGER NOT NULL DEFAULT 0,
+  usd REAL NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  finished_at TEXT
+);
+CREATE TABLE IF NOT EXISTS trend_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  src TEXT NOT NULL CHECK (src IN ('passage', 'paper')),
+  ref TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('mock', 'school')),
+  grp TEXT NOT NULL DEFAULT '',
+  exam TEXT NOT NULL DEFAULT '',
+  ym TEXT NOT NULL DEFAULT '',
+  no INTEGER NOT NULL DEFAULT 0,
+  qtype TEXT NOT NULL,
+  form TEXT NOT NULL DEFAULT '객관식',
+  grammar TEXT NOT NULL DEFAULT '[]',
+  model TEXT NOT NULL DEFAULT '',
+  edited INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS trend_by_ref ON trend_items (src, ref);
 CREATE TABLE IF NOT EXISTS jobs (
   id TEXT PRIMARY KEY,
   kind TEXT NOT NULL,

@@ -27,7 +27,7 @@ from flask import (
     url_for,
 )
 
-from . import builder, db, get_db, imports, inapp, jobs, library, notify, public_url, reports, service, voicectl
+from . import builder, db, get_db, imports, inapp, jobs, library, notify, public_url, reports, service, trends, voicectl
 from .builder import BuildError
 from .service import ServiceError
 from .teacher import api, check_csrf, teacher_required
@@ -223,6 +223,8 @@ def job_page(jid: str):
     con = get_db()
     job = jobs.get(con, jid) or abort(404)
     imp = imports.by_job(con, jid) if job["kind"] == "import" else None
+    if job["kind"].startswith("trends") and job["status"] in ("done", "error"):
+        return redirect(url_for("studio.trends_page", job=jid))               # 결과 · 까닭은 경향 화면 위에
     if job["status"] == "done" and job["draft_id"]:
         return redirect(url_for("studio.draft_page", did=job["draft_id"]))
     if job["status"] in ("done", "error") and imp is not None:
@@ -613,6 +615,194 @@ def report_boost(sid: str):
     did = library.save_draft(con, "homework", rows[0]["id"] if len(rows) == 1 else None, made["title"],
                              made["qset"], None, made["info"])
     return redirect(url_for("studio.draft_page", did=did, **{"for": sid}))
+
+
+# ---------------------------------------------------------------------------
+# 기출 경향 (web/trends.py) — 분류(Claude) → 묶음별로 세기 → 연습 숙제
+# ---------------------------------------------------------------------------
+def _scopes(con) -> list[tuple[str, str]]:
+    out = [("all", "전체"), ("mock", "모의고사"), ("school", "내신")]
+    return out + [(f"grp:{g['grp']}", g["grp"]) for g in trends.groups(con)]
+
+
+def _trends_page(status: int = 200, **extra):
+    from .. import trends as T
+    from ..ai import classify as K
+    from ..ai import claude as C
+
+    con = get_db()
+    scope = request.values.get("scope") or "all"
+    known = dict(_scopes(con))
+    if scope not in known:
+        scope = "all"
+    message = extra.pop("message", "")
+    jid = request.args.get("job")
+    if jid:
+        job = jobs.get(con, jid)
+        if job is not None and job["status"] == "error":
+            extra.setdefault("error", job["error"])
+        elif job is not None and job["status"] == "done":
+            message = message or (job["progress"] if job["progress"] not in ("", "끝") else "분류를 마쳤어요")
+    counts = {r["ref"]: r["n"] for r in con.execute(
+        "SELECT ref, COUNT(*) AS n FROM trend_items WHERE src = 'paper' GROUP BY ref")}
+    return render_template(
+        "web/t_trends.html.j2", nav="passages", scope=scope, scopes=list(known.items()),
+        scope_label=trends.scope_label(scope), st=T.stats(trends.scope_items(con, scope)), types=T.TYPES,
+        key=imports.key_ready(), used=imports.month_usd(con), cap=imports.monthly_cap(), models=C.MODELS,
+        model=db.get_meta(con, "ai_model") or C.DEFAULT_MODEL, est_passage=K.EST_PASSAGE, est_paper=K.EST_PAPER,
+        todo=len(trends.unclassified(con)), papers=trends.papers(con), counts=counts, groups=trends.groups(con),
+        form=request.form if request.method == "POST" else {}, message=message, **extra), status
+
+
+@bp.get("/trends")
+@teacher_required
+def trends_page():
+    return _trends_page()
+
+
+@bp.post("/trends/classify")
+@teacher_required
+def trends_classify():
+    from ..ai import claude as C
+
+    check_csrf()
+    con = get_db()
+    model = request.form.get("model", "")
+    model = model if model in C.MODELS else C.DEFAULT_MODEL
+    todo = trends.unclassified(con)
+    if not todo:
+        return _trends_page(message="분류할 지문이 없어요 (기출 지문은 모두 분류했어요)")
+    try:
+        trends.check_budget(con, trends.estimate_passages(len(todo), model))
+    except trends.TrendProblem as e:
+        return _trends_page(400, error=str(e))
+    db.set_meta(con, "ai_model", model)
+    jid = jobs.create(con, "trends-passages")
+
+    def work(c, progress):
+        res = trends.classify_passages(c, model, progress)
+        progress(f"지문 {res['done']}개 분류" + (f" · 안 된 지문 {res['failed']}개" if res["failed"] else "")
+                 + (" · " + " / ".join(res["messages"][:2]) if res["messages"] else ""))
+        return None
+
+    jobs.start(_paths(), jid, work, inline=_inline())
+    return redirect(url_for("studio.job_page", jid=jid))
+
+
+def _start_paper(con, pid: str):
+    jid = jobs.create(con, "trends-paper")
+    trends.set_paper_job(con, pid, jid)
+    data = _data()
+
+    def work(c, progress):
+        n = trends.classify_paper(c, data, pid, progress)
+        progress(f"시험지에서 {n}문항을 분류했어요")
+        return None
+
+    jobs.start(_paths(), jid, work, inline=_inline())
+    return redirect(url_for("studio.job_page", jid=jid))
+
+
+@bp.post("/trends/paper")
+@teacher_required
+def trends_paper():
+    check_csrf()
+    con = get_db()
+    f = request.files.get("pdf")
+    try:
+        pid = trends.add_paper(con, _data(), f.read(imports.MAX_PDF + 1) if f else b"",
+                               grp=request.form.get("grp", ""), exam=request.form.get("exam", ""),
+                               ym=request.form.get("ym", ""), model=request.form.get("model", ""))
+    except trends.TrendProblem as e:
+        return _trends_page(400, error=str(e))
+    return _start_paper(con, pid)
+
+
+@bp.post("/trends/paper/<pid>/retry")
+@teacher_required
+def trends_paper_retry(pid: str):
+    from ..ai import claude as C
+
+    check_csrf()
+    con = get_db()
+    row = trends.paper(con, pid) or abort(404)
+    model = request.form.get("model", "")
+    if model in C.MODELS:
+        con.execute("UPDATE papers SET model = ? WHERE id = ?", (model, pid))
+    try:
+        trends.check_budget(con, 0.0)
+    except trends.TrendProblem as e:
+        return _trends_page(400, error=str(e))
+    if row["status"] in ("queued", "running"):
+        return redirect(url_for("studio.job_page", jid=row["job_id"]))
+    return _start_paper(con, pid)
+
+
+@bp.post("/trends/paper/<pid>/delete")
+@teacher_required
+def trends_paper_delete(pid: str):
+    check_csrf()
+    con = get_db()
+    trends.paper(con, pid) or abort(404)
+    trends.delete_paper(con, _data(), pid)
+    return redirect(url_for("studio.trends_page"))
+
+
+@bp.get("/trends/items")
+@teacher_required
+def trend_items_page(error: str | None = None):
+    from .. import trends as T
+
+    con = get_db()
+    scope = request.values.get("scope") or "all"
+    rows = trends.items(con)
+    if scope in T.KINDS:
+        rows = [r for r in rows if r["kind"] == scope]
+    elif scope.startswith("grp:"):
+        rows = [r for r in rows if r["grp"] == scope[4:]]
+    names = {p["id"]: p["name"] for p in library.passages(con)}
+    return render_template("web/t_trend_items.html.j2", nav="passages", rows=rows, scope=scope,
+                           scope_label=trends.scope_label(scope), types=list(T.TYPES), grammar=T.GRAMMAR,
+                           kinds=T.KINDS, names=names, error=error)
+
+
+@bp.post("/trends/items/<int:tid>")
+@teacher_required
+def trend_item_edit(tid: int):
+    check_csrf()
+    con = get_db()
+    trends.item(con, tid) or abort(404)
+    f = request.form
+    if f.get("delete") == "1":
+        trends.delete_item(con, tid)
+    else:
+        try:
+            trends.edit_item(con, tid, qtype=f.get("qtype", ""), grammar=f.getlist("grammar"),
+                             grp=f.get("grp") if "grp" in f else None)
+        except trends.TrendProblem as e:
+            return trend_items_page(error=str(e)), 400
+    return redirect(url_for("studio.trend_items_page", scope=f.get("scope") or "all") + f"#t{tid}")
+
+
+@bp.post("/trends/practice")
+@teacher_required
+def trends_practice():
+    check_csrf()
+    con = get_db()
+    scope = request.form.get("scope") or "all"
+    try:
+        n = int(request.form.get("n") or 10)
+    except ValueError:
+        n = 10
+    name = " ".join(request.form.get("name", "").split())[:60] or f"{trends.scope_label(scope)} 경향 연습"
+    seed = int(db.today_kst().replace("-", "")) % 10000
+    try:
+        made = trends.practice(con, _data(), scope, n, name, seed=seed, date=db.today_kst())
+    except BuildError as e:
+        return render_template("web/t_message.html.j2", nav="passages", title="연습 숙제를 만들지 못했어요",
+                               message=str(e), back=url_for("studio.trends_page", scope=scope)), 400
+    did = library.save_draft(con, "homework", None, made["title"], made["qset"], None, made["info"])
+    return redirect(url_for("studio.draft_page", did=did))
 
 
 # ---------------------------------------------------------------------------

@@ -37,6 +37,15 @@ class FakeClaude:
         self.got: list[dict] = []
         self.mode = "ok"
         self.calls = 0
+        self.paper_items = [
+            {"no": 18, "type": "어법", "form": "객관식", "grammar": ["관계사", "수일치"]},
+            {"no": 19, "type": "어법", "form": "객관식", "grammar": ["관계사", "분사"]},
+            {"no": 20, "type": "빈칸 추론", "form": "객관식", "grammar": []},
+            {"no": 21, "type": "글의 순서", "form": "객관식"},
+            {"no": 22, "type": "서술형", "form": "서술형", "grammar": ["태"]},
+            {"no": 23, "type": "모르는 유형"},
+            {"no": 23, "type": "어휘"},                                   # 같은 번호 두 번 → 첫 줄만
+        ]
 
     def start(self):
         fake = self
@@ -92,6 +101,9 @@ class FakeClaude:
                     return self._send(429, {"type": "error", "error": {"type": "rate_limit_error", "message": "slow"}},
                                       {"retry-after": "0"})
                 task = body["messages"][0]["content"][-1]["text"]
+                system = "".join(b.get("text", "") for b in body.get("system") or [])
+                if "TUTORKIT-CLASSIFY" in system:                     # 기출 경향 분류 (ai/classify.py)
+                    return self._classify(body, task)
                 first = len(body["messages"]) == 1
                 if fake.mode == "garbage":
                     text = "죄송해요, 지금은 쓸 수 없어요."
@@ -104,6 +116,22 @@ class FakeClaude:
                 self._send(200, {"id": "msg_fake", "type": "message", "role": "assistant", "model": body["model"],
                                  "content": [{"type": "text", "text": text}], "stop_reason": "end_turn",
                                  "usage": usage})
+
+            def _classify(self, body, task):
+                has_pdf = any(c.get("type") == "document" for c in body["messages"][0]["content"])
+                if fake.mode == "classify_garbage":
+                    text = "분류할 수 없어요."
+                elif has_pdf:
+                    text = json.dumps({"exam": "가상고 2학년 1학기 중간", "items": fake.paper_items},
+                                      ensure_ascii=False)
+                else:
+                    orig = re.search(r"원래 유형\(데이터에 적힌 것\): (.*)", task).group(1)
+                    obj = {"type": "어법", "grammar": ["관계사", "동사·준동사", "없는영역"]} if "어법" in orig else \
+                        {"type": "빈칸 추론" if "빈칸" in orig else "글의 순서", "grammar": []}
+                    text = "```json\n" + json.dumps(obj, ensure_ascii=False) + "\n```"
+                self._send(200, {"id": "msg_fake", "type": "message", "role": "assistant", "model": body["model"],
+                                 "content": [{"type": "text", "text": text}], "stop_reason": "end_turn",
+                                 "usage": {"input_tokens": 5000, "output_tokens": 800}})
 
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), H)
         self.base = f"http://127.0.0.1:{self.httpd.server_port}"
