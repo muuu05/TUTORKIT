@@ -67,6 +67,8 @@
 </section>
 {%- endfor %}
 
+{% include "workbook_tables.html.j2" %}
+
 {#- 단어 시험 -#}
 {%- if u.words %}
 <section class="page">
@@ -101,7 +103,7 @@
 {%- if s.grammar %}{% set n.k = n.k + 1 %}
 <div class="h"><span class="num">{{ circled[n.k - 1] }}</span>어법 선택<span class="sub">문장 번호와 짧은 조각만 제시</span></div>
 <table class="t pick"><tr><th style="width:13mm">문장</th><th>조각</th><th>고른 이유 (한 줄)</th></tr>
-{%- for g in s.grammar %}{% set p = parts(g.frag) %}
+{%- for g in s.grammar | sort(attribute="s") %}{% set p = parts(g.frag) %}
 <tr><td class="no sm"><b>{{ g.s }}</b></td><td class="frag">{{ p[0] }}<span class="par">(</span>{% for o in p[1] %}{% if teacher and loop.index0 == p[2] %}<span class="ans">{{ o }}</span>{% else %}{{ o }}{% endif %}{{ " / " if not loop.last }}{% endfor %}<span class="par">)</span>{{ p[3] }}</td><td class="why">{% if teacher %}{{ g.why | rich }}{% endif %}</td></tr>
 {%- endfor %}
 </table>

@@ -589,3 +589,44 @@ def delete_paper(con: sqlite3.Connection, aid: str) -> None:
             _event(con, att, "reset", t=None, q=None, data={"score": att["score"], "paper": 1})
         con.execute("DELETE FROM attempts WHERE assignment_id = ?", (aid,))
         con.execute("DELETE FROM targets WHERE assignment_id = ?", (aid,))
+
+
+def delete_assignment(con: sqlite3.Connection, aid: str) -> str:
+    """만든 과제 지우기 (선생님이 잘못 만들었거나 더 안 쓸 때) → 지운 과제 제목.
+
+    과제 · 배정 · 학생 시도 · 알림 기록을 지운다. 학습 분석 DB의 행동 기록은 지우지 않고(CLAUDE.md) 시도마다 '지움'을
+    남긴다 — 학생이 이미 푼 기록이 리포트에서 갑자기 사라지는 것은 선생님이 확인하고 지운다 (화면의 확인 칸).
+    초안(drafts)이 이 과제를 가리키고 있었으면 '배정 안 함'으로 되돌린다.
+    """
+    a = assignment(con, aid)
+    if a is None:
+        raise ServiceError("과제를 찾을 수 없음")
+    with db.Tx(con):
+        for att in con.execute("SELECT * FROM attempts WHERE assignment_id = ?", (aid,)).fetchall():
+            _event(con, att, "reset", t=None, q=None, data={"score": att["score"], "deleted": 1})
+        for table in ("attempts", "targets", "notices"):
+            con.execute(f"DELETE FROM {table} WHERE assignment_id = ?", (aid,))
+        con.execute("UPDATE drafts SET assignment_id = NULL WHERE assignment_id = ?", (aid,))
+        con.execute("DELETE FROM assignments WHERE id = ?", (aid,))
+    return a["title"]
+
+
+def student_overview(con: sqlite3.Connection) -> list[dict]:
+    """홈 화면용 — 학생마다 진행 중인 과제 수 · 안 한 수 · 하는 중 · 가장 가까운 마감 · 최근 활동."""
+    today = db.today_kst()
+    out = []
+    for s in students(con):
+        rows = con.execute(
+            "SELECT a.id, a.due, at.started_at, at.finished_at, at.updated_at FROM targets t "
+            "JOIN assignments a ON a.id = t.assignment_id AND a.active = 1 AND a.paper = 0 "
+            "LEFT JOIN attempts at ON at.assignment_id = a.id AND at.student_id = t.student_id "
+            "WHERE t.student_id = ?", (s["id"],)).fetchall()
+        todo = [r for r in rows if not r["finished_at"] and not r["started_at"]]
+        doing = [r for r in rows if r["started_at"] and not r["finished_at"]]
+        pending = todo + doing
+        dues = sorted(r["due"] for r in pending if r["due"])
+        last = max([r["updated_at"] for r in rows if r["updated_at"]] or [""], default="")
+        out.append({"s": s, "open": len(rows), "todo": len(todo), "doing": len(doing),
+                    "done": len(rows) - len(pending), "due": dues[0] if dues else "",
+                    "late": bool(dues and dues[0] < today), "last": last})
+    return out

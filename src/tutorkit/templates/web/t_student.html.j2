@@ -5,6 +5,7 @@
 {% set EV = {'open': '열었음', 'review': '다시 열어 봄', 'result': '결과 보기', 'start': '시작', 'answer': '답', 'again': '처음부터 다시',
              'seek': '장면 이동', 'finish': '끝까지 봄', 'submit': '제출', 'reset': '선생님이 초기화', 'pause': '멈춤',
              'play': '재생', 'scene': '장면', 'hold': '질문', 'notice': '알림 받음'} %}
+<p class="small"><a href="{{ url_for('teacher.dashboard') }}">← 학생 목록</a></p>
 <h1>{{ s.alias }} {% if not s.active %}<span class="chip late">쉬는 중</span>{% endif %}</h1>
 <p class="muted small">학생 ID {{ s.id }} (학습 분석 DB에서 이름 대신 쓰는 ID) · 등록 {{ s.created_at|kst }}
   · 알림 {% if devices %}<span class="pill">켬 · 기기 {{ devices }}대</span>{% else %}꺼짐{% endif %}</p>
@@ -17,17 +18,14 @@
 </div>
 {% endif %}
 
-<div class="row" style="margin-bottom:10px;gap:8px;flex-wrap:wrap"><a class="btn primary" href="{{ url_for('studio.report_page', sid=s.id) }}">리포트 · 다음 수업 제안</a>
-  <a class="btn" href="{{ url_for('studio.paper_page', sid=s.id) }}">종이 답 입력</a></div>
-<div class="row">
-  <form method="post" action="{{ url_for('teacher.student_code', sid=s.id) }}" data-confirm="{{ s.alias }}의 코드를 새로 만들까요? 이전 코드와 그 코드로 들어와 있던 기기는 쓸 수 없게 돼요.">
-    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn small" type="submit">코드 재발급</button></form>
-  <form method="post" action="{{ url_for('teacher.student_active', sid=s.id) }}">
-    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="active" value="{{ 0 if s.active else 1 }}">
-    <button class="btn small ghost" type="submit">{{ '쉬게 하기 (로그인 막기)' if s.active else '다시 활성화' }}</button></form>
+<h2>이 학생에게</h2>
+<div class="action-grid">
+  <a class="card act" href="{{ url_for('studio.passages_page') }}"><b>수업 · 숙제 만들기</b><span class="muted small">만든 뒤 이 학생을 골라 배정해요</span></a>
+  <a class="card act" href="{{ url_for('studio.report_page', sid=s.id) }}"><b>리포트 · 다음 수업 제안</b><span class="muted small">정답률 · 약한 곳 · 보충 자료지 · 학부모용 분석지</span></a>
+  <a class="card act" href="{{ url_for('studio.paper_page', sid=s.id) }}"><b>종이 답 입력</b><span class="muted small">종이로 푼 시험 · 워크북 점수를 기록에 넣어요</span></a>
 </div>
 
-<h2>과제 기록</h2>
+<h2>과제 <span class="muted small">{{ history|length }}</span></h2>
 {% if history %}
 <div class="stack">
 {% for h in history %}
@@ -35,6 +33,9 @@
   <div class="row"><span class="badge">{{ '수업 페이지' if h.kind == 'lesson' else '숙제' }}</span>
     {% if not h.assigned %}<span class="badge">배정 외</span>{% endif %}
     <span class="grow"></span>
+    <form method="post" action="{{ url_for('teacher.assignment_delete', aid=h.id) }}" data-confirm="'{{ h.title }}' 과제를 지울까요? 모든 학생 화면에서 사라지고 푼 기록도 지워져요 (되돌릴 수 없어요)." style="margin:0">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="confirm_title" value="{{ h.title }}"><input type="hidden" name="next" value="{{ url_for('teacher.student_page', sid=s.id) }}">
+      <button class="btn small ghost" type="submit" style="border-color:var(--warn);color:var(--warn)">삭제</button></form>
     {% if h.status == 'done' %}<span class="chip done">{{ h.score|int }}/{{ h.total }}</span>{% elif h.status == 'doing' %}<span class="chip doing">하는 중</span>{% else %}<span class="chip todo">안 함</span>{% endif %}
   </div>
   <h3 style="margin:6px 0 2px;font-size:16px"><a href="{{ url_for('teacher.assignment', aid=h.id) }}">{{ h.title }}</a></h3>
@@ -59,7 +60,22 @@
 </ul>
 {% else %}<p class="muted small">기록이 없어요.</p>{% endif %}
 
-<h2>학생 지우기</h2>
+<h2>관리</h2>
+<form method="post" action="{{ url_for('teacher.student_school', sid=s.id) }}" class="row" style="margin-bottom:10px;gap:6px">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label class="small">다니는 학교
+    <select name="school_id"><option value="">정하지 않음</option>{% for sc in schools %}<option value="{{ sc.id }}" {{ 'selected' if sc.id == s.school_id }}>{{ sc.name }}</option>{% endfor %}</select></label>
+  <button class="btn small" type="submit">저장</button>
+  <a class="small" href="{{ url_for('studio.schools_page') }}">학교 관리</a>
+</form>
+<div class="row" style="margin-bottom:10px">
+  <form method="post" action="{{ url_for('teacher.student_code', sid=s.id) }}" data-confirm="{{ s.alias }}의 코드를 새로 만들까요? 이전 코드와 그 코드로 들어와 있던 기기는 쓸 수 없게 돼요.">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn small" type="submit">코드 재발급</button></form>
+  <form method="post" action="{{ url_for('teacher.student_active', sid=s.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="active" value="{{ 0 if s.active else 1 }}">
+    <button class="btn small ghost" type="submit">{{ '쉬게 하기 (로그인 막기)' if s.active else '다시 활성화' }}</button></form>
+</div>
+<details class="fold"><summary>학생 지우기</summary>
 <form method="post" action="{{ url_for('teacher.student_delete', sid=s.id) }}" class="card form-grid">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <p class="small" style="margin:0">학생이 그만두거나 기록 삭제를 원하면, 이 학생과 모든 기록(과제 시도 · 알림 주소 · 학습 분석 DB의 행동 기록)을 지워요. 되돌릴 수 없어요.
@@ -67,5 +83,6 @@
   <label>확인을 위해 별칭을 그대로 적어 주세요<input type="text" name="confirm_alias" autocomplete="off" required></label>
   <div class="row"><button class="btn small" type="submit" style="border-color:var(--warn);color:var(--warn)">학생과 기록 모두 지우기</button></div>
 </form>
+</details>
 {% endblock %}
 {% block after %}<script src="{{ url_for('static', filename='teacher.js') }}"></script>{% endblock %}

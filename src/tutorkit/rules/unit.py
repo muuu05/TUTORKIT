@@ -28,6 +28,11 @@ def _texts(u):
     for q in u.questions:
         yield "종합", q.stem
         yield from (("종합", c) for c in q.choices)
+    yield from (("단어", w.note) for w in u.words)
+    for r in u.grammar_rules:
+        yield "어법 총정리", r.name
+        yield "어법 총정리", r.point
+    yield from (("구문 암기표", f"{p.en} {p.ko}") for p in u.phrases)
 
 
 @rule("U101", "섹션 이름이 겹치지 않고 본문 문장 수가 맞음", severity=E, scope=U)
@@ -192,3 +197,19 @@ def no_html(u, ctx):
     for k, t in _texts(u):
         if _HTML.search(t or ""):
             yield Finding(f"HTML 태그: {t[:60]}", where=k)
+
+
+@rule("U113", "해석(trans)은 문장 수와 같고, 어법 총정리의 위치가 실제 문장", severity=E, scope=U,
+      principle="해석은 교과서 · 자습서 해설 그대로 — 모르는 문장은 빈 글로 두고 지어내지 않는다")
+def trans_and_places(u, ctx):
+    for sec in u.sections:
+        if sec.trans and len(sec.trans) != sec.sents:
+            yield Finding(f"해석 {len(sec.trans)}문장인데 sents={sec.sents}", where=sec.key,
+                          hint="모르는 문장은 빈 글(\"\")로 자리를 지켜 주세요")
+    for r in u.grammar_rules:
+        for place in r.places:
+            m = re.fullmatch(r"\s*(.+?)\s*[-·](\d+)\s*", place.replace("§", "§"))
+            sec = u.section(m.group(1)) if m else None
+            if not m or sec is None or not 1 <= int(m.group(2)) <= sec.sents:
+                yield Finding(f"'{r.name}'의 위치 '{place}'", where="어법 총정리",
+                              hint="섹션 key 뒤에 -문장 번호 (예: §2-1, 도입-4)")

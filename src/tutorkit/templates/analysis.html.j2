@@ -1,0 +1,65 @@
+{#- 지문 분석 (수업용) — 교과서 본문 · 해석 · 밑줄(어법 선택 번호) · 구문 분석. 본문이 들어 있어 수업용으로만. -#}
+{%- macro mark(n) -%}{{ "❶❷❸❹❺❻❼❽❾❿"[n - 1] if n <= 10 else "(" ~ n ~ ")" }}{%- endmacro -%}
+{%- macro sentline(parts) -%}{%- for t, n in parts -%}{%- if n -%}<u>{{ t }}</u><span class="mk">{{ mark(n) }}</span>{%- else -%}{{ t }}{%- endif -%}{%- endfor -%}{%- endmacro -%}
+{%- macro icon(name, color="#161616") -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="{{ color }}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+{%- if name == "wave" %}<path d="M2 12c2-5 5-5 7 0s5 5 7 0"/><circle cx="19.5" cy="11" r="1.6"/>
+{%- elif name == "burst" %}<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.8 2.8M16.2 16.2L19 19M19 5l-2.8 2.8M7.8 16.2L5 19"/>
+{%- elif name == "rings" %}<circle cx="9" cy="12" r="4"/><circle cx="15" cy="12" r="4" stroke-dasharray="1.6 1.6"/>
+{%- elif name == "squiggle" %}<path d="M12 2c4 2-4 4 0 6s-4 4 0 6-4 3 0 5"/><circle cx="12" cy="21" r="1.4"/>
+{%- elif name == "drop" %}<path d="M12 3c3 5 6 8 6 11a6 6 0 0 1-12 0c0-3 3-6 6-11z"/><circle cx="12" cy="15" r="1"/>
+{%- elif name == "leaf" %}<path d="M5 19C5 9 11 5 19 5c0 8-4 14-14 14z"/><path d="M5 19l9-9"/>
+{%- elif name == "star" %}<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>
+{%- else %}<path d="M12 12m-1 0a1 1 0 1 0 2 0a3 3 0 1 0-6 0a5 5 0 1 0 10 0a7 7 0 1 0-14 0"/>{% endif -%}
+</svg>
+{%- endmacro -%}
+{%- set teacher = false -%}
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>{{ u.title }} 지문 분석</title></head><body>
+<div class="runfoot">{{ u.title | replace(" · ", "") }} 지문 분석 (수업용)</div>
+
+{%- for sec in secs %}{% set si = loop.index0 %}
+<section class="page">
+{%- if loop.first %}
+<div class="bar">지문 분석<span class="sub">완성 지문 · 문장별 원문·해석 · 구문 분석</span></div>
+<p class="lead">섹션마다 ① 완성 지문과 핵심 정리 → ② 문장별 원문·해석 → ③ 문장별 구문 분석 순서입니다. 문단마다 문장 번호는 1부터이며, 원문 밑줄 번호(❶❷…)는 내신 대비 워크북의 ‘어법 선택’ 문항 번호와 연결됩니다.</p>
+{%- endif %}
+{%- if sec.simple %}
+<div class="h sec">{{ sec.s.key }}<span class="sub">{{ sec.s.title }} · {{ sec.s.sents }}문장</span></div>
+<div class="sl">{% for ln in sec.lines %}<div class="sent"><span class="bx">{{ ln.no }}</span><div class="en">{{ sentline(ln.parts) }}</div>{% if ln.trans %}<div class="tr">{{ ln.trans }}</div>{% endif %}</div>{% endfor %}</div>
+{%- if sec.s.analysis %}
+<div class="h sec">{{ sec.s.key }} 구문 분석</div>
+<table class="t ana"><tr><th>문장</th><th>구문 분석</th><th>의미 한 줄</th></tr>
+{%- for ln in sec.s.analysis | sort(attribute="s") %}<tr><td class="no">{{ ln.s }}</td><td class="syn">{{ ln.syntax | rich }}</td><td>{{ ln.meaning | rich }}</td></tr>{% endfor %}
+</table>
+{%- endif %}
+</section>
+{%- else %}
+<div class="bar">{{ icon(u.icon_of(si), "#ffffff") }}지문 분석 · {{ sec.s.key }} {{ sec.s.title }}<span class="sub">{% if sec.s.ko %}{{ sec.s.ko }} · {% endif %}{{ sec.s.sents }}문장</span></div>
+<div class="h"><span class="num">①</span>완성 지문<span class="sub">문장 번호 · 요지 · 흐름 · 독해 근거</span></div>
+<p class="whole">{% for ln in sec.lines %}<span class="bx">{{ ln.no }}</span>{{ ln.plain }} {% endfor %}</p>
+{%- if sec.s.gist or sec.s.flow or sec.s.points %}
+<div class="h">핵심 정리<span class="sub">요지 · 흐름 · 독해 포인트</span></div>
+{% if sec.s.gist %}<div class="gist">{{ sec.s.gist | rich }}</div>{% endif %}
+{%- if sec.s.flow %}<table class="flow">{% for f in sec.s.flow %}<tr><td class="s">문장 <b>{{ f.label }}</b></td><td><span class="role">{{ f.role }}</span>· {{ f.text | rich }}</td></tr>{% endfor %}</table>{% endif %}
+{%- for p in sec.s.points %}<div class="point"><b>독해 포인트</b>· {{ p | rich }}</div>{% endfor %}
+{%- endif %}
+</section>
+<section class="page">
+<div class="bar">{{ icon(u.icon_of(si), "#ffffff") }}지문 분석 · {{ sec.s.key }} {{ sec.s.title }}<span class="sub">② 문장별 원문 · 해석</span></div>
+<p class="lead">밑줄 번호는 내신 대비 워크북 어법 선택 문항 번호와 같습니다.</p>
+<div class="sl">{% for ln in sec.lines %}<div class="sent"><span class="bx">{{ ln.no }}</span><div class="en">{{ sentline(ln.parts) }}</div>{% if ln.trans %}<div class="tr">{{ ln.trans }}</div>{% endif %}</div>{% endfor %}</div>
+</section>
+{%- if sec.s.analysis %}
+<section class="page">
+<div class="bar">{{ icon(u.icon_of(si), "#ffffff") }}지문 분석 · {{ sec.s.key }} {{ sec.s.title }}<span class="sub">③ 문장별 구문 분석</span></div>
+<table class="t ana"><tr><th>문장</th><th>구문 분석</th><th>의미 한 줄</th></tr>
+{%- for ln in sec.s.analysis | sort(attribute="s") %}<tr><td class="no">{{ ln.s }}</td><td class="syn">{{ ln.syntax | rich }}</td><td>{{ ln.meaning | rich }}</td></tr>{% endfor %}
+</table>
+</section>
+{%- endif %}
+{%- endif %}
+{%- endfor %}
+
+{% include "workbook_tables.html.j2" %}
+</body></html>

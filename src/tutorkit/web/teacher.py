@@ -34,7 +34,7 @@ from flask import (
 )
 
 from ..variants.model import QuestionSet
-from . import analytics, db, get_db, inapp, limiter, notify, public_url, service
+from . import analytics, db, get_db, inapp, limiter, notify, public_url, schools, service
 from .security import check_key, client_ip
 from .service import ServiceError
 
@@ -156,14 +156,44 @@ def logout():
 @bp.get("/")
 @teacher_required
 def dashboard():
+    """홈 — 학생 카드만 (2.0.0.dev24, 선생님: 정보가 너무 많아 눈이 불편). 학생을 누르면 그 학생을 관리한다."""
+    con = get_db()
+    return render_template("web/t_home.html.j2", cards=service.student_overview(con),
+                           open_count=len(service.assignments(con, active_only=True)))
+
+
+@bp.get("/assignments")
+@teacher_required
+def assignments_page():
+    """전체 과제 — 예전 홈 (과제 카드 · 닫은 과제)."""
     con = get_db()
     cards = []
     for a in service.assignments(con, active_only=True):
         rows = service.status_rows(con, a["id"])
         cards.append({"a": a, "rows": rows, "sum": service.summary(rows)})
     closed = [a for a in service.assignments(con, active_only=False) if not a["active"]]
-    return render_template("web/t_dash.html.j2", cards=cards, closed=closed, students=service.students(con),
-                           today=db.today_kst(), teacher_days=TEACHER_DAYS)
+    return render_template("web/t_assignments.html.j2", cards=cards, closed=closed, students=service.students(con),
+                           today=db.today_kst())
+
+
+@bp.get("/more")
+@teacher_required
+def more_page():
+    return render_template("web/t_more.html.j2", teacher_days=TEACHER_DAYS)
+
+
+@bp.post("/a/<aid>/delete")
+@teacher_required
+def assignment_delete(aid: str):
+    """만든 과제 지우기 — 학생 화면에서도 사라진다. 제목을 그대로 적어야 지운다 (되돌릴 수 없음)."""
+    check_csrf()
+    con = get_db()
+    a = service.assignment(con, aid) or abort(404)
+    if " ".join(request.form.get("confirm_title", "").split()) != " ".join(a["title"].split()):
+        abort(400, "확인용 제목이 맞지 않음")
+    service.delete_assignment(con, aid)
+    nxt = request.form.get("next") or ""
+    return redirect(nxt if nxt.startswith("/t/") else url_for("teacher.assignments_page"))
 
 
 @bp.get("/a/<aid>")
@@ -279,7 +309,21 @@ def student_page(sid: str):
     s = service.student(con, sid) or abort(404)
     return render_template("web/t_student.html.j2", s=s, history=service.student_history(con, sid),
                            events=service.recent_events(con, sid), new_code=None,
-                           devices=notify.device_counts(con).get(sid, 0))
+                           devices=notify.device_counts(con).get(sid, 0), schools=schools.items(con))
+
+
+@bp.post("/s/<sid>/school")
+@teacher_required
+def student_school(sid: str):
+    """학생이 다니는 학교 고르기 (빈 값 = 없음)."""
+    check_csrf()
+    con = get_db()
+    service.student(con, sid) or abort(404)
+    try:
+        schools.set_student_school(con, sid, request.form.get("school_id", ""))
+    except schools.SchoolProblem as e:
+        abort(400, str(e))
+    return redirect(url_for("teacher.student_page", sid=sid))
 
 
 @bp.post("/s/<sid>/code")
@@ -290,7 +334,7 @@ def student_code(sid: str):
     s = service.student(con, sid) or abort(404)
     code = service.reissue_code(con, sid)
     return render_template("web/t_student.html.j2", s=s, history=service.student_history(con, sid),
-                           events=service.recent_events(con, sid), new_code=code, devices=0)
+                           events=service.recent_events(con, sid), new_code=code, devices=0, schools=schools.items(con))
 
 
 @bp.post("/s/<sid>/delete")

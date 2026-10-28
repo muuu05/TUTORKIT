@@ -1,0 +1,35 @@
+{#- 핵심 어휘 정리 · 어법 출제 포인트 총정리 · 핵심 구문 암기표 -#}
+{%- if vocab_groups %}
+<section class="page">
+<div class="bar">핵심 어휘 정리<span class="sub">뜻 · 파생 · 유의어 · 반의어</span></div>
+<table class="t vocab"><tr><th style="width:36%">어휘</th><th style="width:18%">뜻</th><th>내신 포인트 (파생 · 유의/반의 · 용법)</th></tr>
+{%- for g in vocab_groups %}
+<tr class="grp"><td colspan="3">{{ g.name }}</td></tr>
+{%- for w in g.words %}<tr><td class="vw"><b class="en">{{ w.en }}</b> <small>문장 {{ w.s }}</small></td><td>{{ w.ko }}</td><td class="en note">{{ w.note | rich }}</td></tr>{% endfor %}
+{%- endfor %}
+</table>
+</section>
+{%- endif %}
+{%- if u.grammar_rules %}
+<section class="page">
+<div class="bar">어법 출제 포인트 총정리<span class="sub">규칙별 위치와 시험 포인트</span></div>
+<p class="lead">문장 번호는 ‘§섹션-문장’ 형식입니다. 교과서에서 해당 문장을 찾아 규칙을 확인하고, 어법 선택 문제에서 어떤 형태로 출제될지 생각해 보세요.</p>
+<table class="t rules"><tr><th style="width:36%">규칙</th><th style="width:26%">위치</th><th>시험 포인트</th></tr>
+{%- for r in u.grammar_rules %}<tr><td class="rn"><b>{{ r.name | rich }}</b></td><td class="en place">{{ r.places | join(" · ") }}</td><td>{{ r.point | rich }}</td></tr>{% endfor %}
+</table>
+{%- if u.phrases %}
+<div class="h" style="margin-top:8mm">핵심 구문 암기표<span class="sub">시험 전 확인</span></div>
+<table class="t phr"><tr><th style="width:28%">구문</th><th style="width:22%">뜻</th><th style="width:28%">구문</th><th>뜻</th></tr>
+{%- for row in phrase_rows %}<tr>{% for ph in row %}{% if ph %}<td class="en"><b>{{ ph.en }}</b></td><td>{{ ph.ko }}</td>{% else %}<td></td><td></td>{% endif %}{% endfor %}</tr>{% endfor %}
+</table>
+{%- endif %}
+</section>
+{%- elif u.phrases %}
+<section class="page">
+<div class="bar">핵심 구문 암기표<span class="sub">시험 전 확인</span></div>
+<table class="t phr"><tr><th style="width:28%">구문</th><th style="width:22%">뜻</th><th style="width:28%">구문</th><th>뜻</th></tr>
+{%- for row in phrase_rows %}<tr>{% for ph in row %}{% if ph %}<td class="en"><b>{{ ph.en }}</b></td><td>{{ ph.ko }}</td>{% else %}<td></td><td></td>{% endif %}{% endfor %}</tr>{% endfor %}
+</table>
+</section>
+{%- endif %}
+

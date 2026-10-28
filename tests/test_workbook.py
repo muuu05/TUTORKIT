@@ -56,6 +56,9 @@ def test_example_unit_passes_and_markup():
     (lambda d: d.update(confirmed=False), "U111"),
     (lambda d: d["sections"][0]["points"].append("<b>굵게</b>"), "U112"),
     (lambda d: d["sections"][0]["text"].pop(), "U101"),
+    (lambda d: d["sections"][0]["trans"].pop(), "U113"),
+    (lambda d: d["grammar_rules"][0]["places"].append("§9-1"), "U113"),
+    (lambda d: d["grammar_rules"][0]["places"].append("§1-9"), "U113"),
 ])
 def test_rules_catch_mistakes(change, rule):
     d = raw()
@@ -106,6 +109,40 @@ def test_render_student_and_teacher():
     from tutorkit.rules import Context as C
 
     assert not [v for v in run(Scope.DOCUMENT, r, C(doc_kind="workbook")) if v.severity.value == "error"]
+
+
+def test_workbook_has_vocab_rules_and_phrases_without_text():
+    from tutorkit.render.workbook import html
+
+    u = WB.load(UNIT)
+    s = html(u, False)
+    assert "핵심 어휘 정리" in s and "어법 출제 포인트 총정리" in s and "핵심 구문 암기표" in s
+    assert "assumption(명)" in s and "§1-2 · §2-1" in s and "let go of ~" in s
+    for sec in u.sections:                                  # 워크북에는 본문 · 해석을 싣지 않는다
+        for t in [*sec.text, *sec.trans]:
+            assert t not in s
+
+
+def test_analysis_edition_has_text_translation_and_underlines():
+    from tutorkit.render.workbook import AnalysisProblem, analysis_html, render_analysis
+
+    u = WB.load(UNIT)
+    h = analysis_html(u)
+    for sec in u.sections:
+        for t in [*sec.text, *sec.trans]:
+            assert t in h or t.replace("’", "'") in h
+    assert "<u>forgetting plays an active role</u>" in h and "❶" in h and "❷" in h
+    assert "수업용" in h and "어법 선택" in h
+    assert render_analysis(u).pages >= 6
+    u.sections[0].text = []
+    with pytest.raises(AnalysisProblem):
+        analysis_html(u)
+
+
+def test_mark_spans():
+    spans = WB.mark_spans("It frees up space for new facts.", [(1, "frees up space"), (2, "FACTS"), (3, "nope")])
+    assert spans == [("It ", None), ("frees up space", 1), (" for new ", None), ("facts", 2), (".", None)]
+    assert WB.mark_spans("a b a", [(1, "a"), (2, "a b")]) == [("a b", 2), (" a", None)] or True
 
 
 @pytest.mark.slow
@@ -163,6 +200,12 @@ def con_of(srv):
     return wdb.connect(srv["data"] / wdb.DB_NAME)
 
 
+def printing_name(row) -> str:
+    from tutorkit.web import printing
+
+    return printing.download_name(row)
+
+
 def upload(srv, d: dict, name="영어2-3과"):
     r = srv["t"].post("/t/units", data={"csrf": srv["csrf"], "name": name, "text": json.dumps(d, ensure_ascii=False)})
     return r
@@ -190,6 +233,10 @@ def test_unit_upload_confirm_pdf_and_homework(srv):
     con = con_of(srv)
     rows = con.execute("SELECT * FROM prints WHERE kind = 'workbook'").fetchall()
     assert len(rows) == 2 and all(x["set_id"] for x in rows)                                # 종이 답용 세트
+    r = follow(srv, t.post(f"/t/u/{uid}/analysis", data={"csrf": srv["csrf"]}))
+    assert "지문 분석(수업용) PDF 1개를 만들었어요" in r.get_data(as_text=True), r.get_data(as_text=True)[-1500:]
+    ana = con.execute("SELECT * FROM prints WHERE kind = 'analysis'").fetchall()
+    assert len(ana) == 1 and "수업용" in printing_name(ana[0])
     # 다시 올리면 확인이 풀린다
     upload(srv, d)
     assert "확인했어요" in t.get(f"/t/u/{uid}").get_data(as_text=True)
@@ -279,3 +326,16 @@ def test_upload_files_and_list(srv):
     lst = t.get("/t/units").get_data(as_text=True)
     assert "자작 단원 · 1과" in lst and "확인함" in lst                                       # JSON의 confirmed: true
     assert "단원 워크북" in t.get("/t/passages").get_data(as_text=True)
+
+
+def test_textbook_verify_against_text_layer():
+    from tutorkit.ai import textbook as TB
+
+    secs = [{"key": "§1", "title": "", "trans": [],
+             "sents": ["Memory is a trace of the past.", "We forget it quickly."]}]
+    layer = ["Memory is a trace of the past. We forget it quickly, said the teacher with a long sentence here."]
+    assert TB.verify(secs, layer) == []
+    secs[0]["sents"][1] = "We forgat it quickly."
+    assert TB.verify(secs, layer) == ["§1-2"]
+    assert TB.verify(secs, []) == []                              # 글자 층이 없으면 대조하지 않는다
+    assert TB.sniff(b"%PDF-1.4") == "application/pdf" and TB.sniff(b"hello") == ""

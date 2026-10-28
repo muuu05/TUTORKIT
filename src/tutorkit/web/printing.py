@@ -31,7 +31,7 @@ PARENT_HOURS = 24
 TIMEOUT = 600
 MAX_PASSAGES = 12
 KIND_KO = {"naesin": "내신 자료", "set": "시험지", "supplement": "보충 자료지", "report": "교사용 리포트",
-           "parent": "학부모용 분석지", "workbook": "단원 워크북"}
+           "parent": "학부모용 분석지", "workbook": "단원 워크북", "analysis": "지문 분석(수업용)"}
 EDITION_KO = {"student": "학생용", "teacher": "교사용", "report": "교사용", "parent": "학부모용"}
 
 
@@ -149,6 +149,12 @@ def workbook_spec(u, title: str, editions: list[str]) -> dict:
             "unit": json.loads(u.model_dump_json(by_alias=True))}
 
 
+def analysis_spec(u, title: str) -> dict:
+    """교과서 본문이 든 수업용 판 — 학생용 한 가지뿐 (정답이 따로 없음)."""
+    return {"kind": "analysis", "title": title, "editions": ["student"],
+            "unit": json.loads(u.model_dump_json(by_alias=True))}
+
+
 def _eds(editions: list[str]) -> list[str]:
     eds = [e for e in ("student", "teacher") if e in (editions or [])]
     if not eds:
@@ -203,7 +209,8 @@ def path_of(data: str | Path, row) -> Path | None:
 
 def download_name(row) -> str:
     name = " ".join((row["title"] or "자료").split())[:60].replace("/", "_").replace("\\", "_")
-    return f"{name}_{EDITION_KO.get(row['edition'], row['edition'])}.pdf"
+    ed = "수업용" if row["kind"] == "analysis" else EDITION_KO.get(row["edition"], row["edition"])
+    return f"{name}_{ed}.pdf"
 
 
 def delete(con, data: str | Path, rid: str) -> None:

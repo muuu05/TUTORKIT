@@ -94,7 +94,13 @@ class Section(_Strict):
     icon: str = Field(default="", description="아이콘: " + " · ".join(ICONS) + " (비우면 순서대로)")
     sents: int = Field(ge=1, description="문장 수 (교과서 문단의 문장 번호 1~n)")
     text: list[str] = Field(default_factory=list,
-                            description="교과서 본문 문장 (검사용 — PDF에 싣지 않음). 있으면 sents와 개수가 같아야 함")
+                            description="교과서 본문 문장 (워크북 PDF에는 싣지 않음 — 검사용. "
+                                        "'지문 분석' 수업용 판에만 실림). "
+                                        "있으면 sents와 개수가 같아야 함")
+    trans: list[str] = Field(default_factory=list,
+                             description="문장별 해석 — 교과서 · 자습서 해설에 있는 것 그대로 "
+                                         "(Claude가 새로 쓰지 않음, "
+                                         "모르는 문장은 빈 글). 있으면 sents와 개수가 같아야 함")
     gist: str = Field(default="", description="요지 (굵은 두 줄 안팎)")
     flow: list[Flow] = Field(default_factory=list)
     points: list[str] = Field(default_factory=list, description="독해 포인트 줄")
@@ -120,6 +126,18 @@ class Word(_Strict):
     sec: str = Field(description="섹션 key (예: §1, 도입)")
     s: int = Field(ge=1)
     ko_test: bool = Field(default=False, description="단어 시험 ② 한→영에도 낼지")
+    note: str = Field(default="", description="핵심 어휘 정리표의 '내신 포인트' (파생 · 유의/반의 · 용법)")
+
+
+class GRule(_Strict):
+    name: str = Field(description="규칙 이름 (예: 부분부정 not all)")
+    places: list[str] = Field(min_length=1, description="위치 '§2-1' 형식 (섹션 key 뒤에 -문장). 도입은 '도입-4'")
+    point: str = Field(description="시험 포인트 한 줄")
+
+
+class Phrase(_Strict):
+    en: str = Field(description="핵심 구문 (예: have no choice but to-v)")
+    ko: str = Field(description="뜻")
 
 
 class Comprehensive(_Strict):
@@ -140,6 +158,8 @@ class Unit(_Strict):
     sections: list[Section] = Field(min_length=1)
     words: list[Word] = Field(default_factory=list)
     questions: list[Comprehensive] = Field(default_factory=list)
+    grammar_rules: list[GRule] = Field(default_factory=list, description="어법 출제 포인트 총정리표")
+    phrases: list[Phrase] = Field(default_factory=list, description="핵심 구문 암기표")
     confirmed: bool = Field(default=False, description="선생님이 의미 한 줄 · 구문 분석을 확인했는지 (★)")
     rules_ignore: list[str] = Field(default_factory=list)
     note: str = ""
@@ -196,6 +216,32 @@ _BLANK = re.compile(r"\{([^{}]+)\}")
 
 def blanks(line: str) -> list[str]:
     return _BLANK.findall(line)
+
+
+def underline_of(g: Pick) -> str:
+    """'지문 분석' 판에서 밑줄 칠 곳 — 어법 선택 조각에 정답을 넣은 글(앞뒤 … 뺌)."""
+    return filled(g.frag).replace("…", "").strip()
+
+
+def mark_spans(sent: str, picks: list[tuple[int, str]]) -> list[tuple[str, int | None]]:
+    """문장을 [(글, 번호 또는 None)] 조각으로 — picks = [(번호, 밑줄 글)]. 글자 그대로(대소문자 무시) 먼저 나오는 곳에,
+    겹치거나 못 찾으면 그 밑줄은 빼고 (규칙 U113이 미리 알려 준다)."""
+    low = sent.lower()
+    spots = []
+    for n, u in picks:
+        i = low.find(u.lower()) if u else -1
+        if i >= 0 and all(i + len(u) <= a or i >= b for a, b, _ in spots):
+            spots.append((i, i + len(u), n))
+    spots.sort()
+    out, at = [], 0
+    for a, b, n in spots:
+        if a > at:
+            out.append((sent[at:a], None))
+        out.append((sent[a:b], n))
+        at = b
+    if at < len(sent):
+        out.append((sent[at:], None))
+    return out
 
 
 def plain(text: str) -> str:

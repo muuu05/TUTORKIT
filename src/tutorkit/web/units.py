@@ -13,8 +13,10 @@ import json
 import sqlite3
 
 from .. import workbook as WB
+from ..ai import claude as C
+from ..ai import textbook as TB
 from ..rules import Context, Scope, run
-from . import builder, db
+from . import builder, db, imports
 from .library import clean_name
 
 
@@ -127,3 +129,110 @@ def paper_set(row: sqlite3.Row, data, date: str | None = None):
         return None
     set_id, _, _ = B.save_set(qset, builder.bank_dir(data), date)
     return B.load_set(builder.bank_dir(data), set_id)
+
+
+# ---------------------------------------------------------------------------
+# 교과서 사진 · PDF → 단원 (ai/textbook.py) — 본문 읽기 → (선택) 풀이 쓰기 → 선생님 확인(★)
+# ---------------------------------------------------------------------------
+def check_files(files: list[bytes]) -> list[tuple[str, bytes]]:
+    """올린 파일 → [(종류, 바이트)] — 종류는 머리말로 확인."""
+    files = [f for f in files if f]
+    if not files:
+        raise UnitProblem("교과서 사진이나 PDF를 골라 주세요")
+    if len(files) > TB.MAX_FILES:
+        raise UnitProblem(f"파일이 너무 많아요 ({TB.MAX_FILES}개까지)")
+    if sum(len(f) for f in files) > TB.MAX_BYTES:
+        raise UnitProblem("파일이 너무 커요 (모두 합쳐 20MB까지)")
+    out = []
+    for raw in files:
+        kind = TB.sniff(raw)
+        if not kind:
+            raise UnitProblem("사진(JPG · PNG · WEBP) 또는 PDF만 올릴 수 있어요")
+        out.append((kind, raw))
+    return out
+
+
+def estimate(model: str, write: bool) -> float:
+    return round(TB.EST_READ.get(model, max(TB.EST_READ.values()))
+                 + (TB.EST_WRITE.get(model, max(TB.EST_WRITE.values())) if write else 0), 3)
+
+
+def _note(con, got_usage: dict, usd: float) -> None:
+    imports.add_month(con, got_usage, usd)
+
+
+def from_textbook(con: sqlite3.Connection, files: list[tuple[str, bytes]], *, name: str, book: str, model: str,
+                  write: bool, progress, client: C.ClaudeClient | None = None) -> str:
+    """읽기(+풀이 쓰기) → 단원 저장 → 단원 ID. 읽은 본문 중 PDF 글자 층과 다른 문장은 note에 '확인 필요'로 적는다."""
+    name = clean_name(name)
+    if not name:
+        raise UnitProblem("단원 이름을 적어 주세요")
+    client = client or C.ClaudeClient()
+    progress("Claude가 교과서 본문을 옮겨 적는 중")
+    try:
+        got = TB.read_text(client, model, files, name)
+    except (TB.TextbookError, C.ClaudeError) as e:
+        raise RuntimeError(str(e)) from e
+    _note(con, got.usage, got.usd)
+    layer = [TB.pdf_text(raw) for kind, raw in files if kind == "application/pdf"]
+    bad = TB.verify(got.sections, layer)
+    notes = list(got.problems)
+    if bad:
+        notes.append("PDF 글자와 달라 확인이 필요한 문장: " + ", ".join(bad[:20]))
+    elif not layer:
+        notes.append("사진에서 읽은 글이에요 — 원문과 한 번 대조해 주세요")
+    draft = TB.draft_unit(got.unit["title"] or name, got.sections, book)
+    draft["note"] = " / ".join(notes) or draft["note"]
+    if write:
+        return _write(con, name, draft, model, progress, client)
+    row, _ = save(con, name, json.dumps(draft, ensure_ascii=False))
+    return row["id"]
+
+
+def _write(con, name: str, draft: dict, model: str, progress, client) -> str:
+    progress("Claude가 풀이(구문 분석 · 어법 · 어휘 …)를 쓰는 중")
+    try:
+        res = TB.write_unit(client, model, draft, progress=progress)
+    except C.ClaudeError as e:
+        row, _ = save(con, name, json.dumps(draft, ensure_ascii=False))       # 본문은 살려 둔다
+        raise RuntimeError(f"본문은 저장했지만 풀이를 쓰다 멈췄어요 — {e}") from e
+    _note(con, res.usage, res.usd)
+    unit = res.unit or draft
+    left = ("검사에서 아직 걸리는 것: " + "; ".join(res.problems[:3])) if res.problems else ""
+    unit["note"] = " / ".join(x for x in [draft.get("note", ""), left] if x)
+    row, _ = save(con, name, json.dumps(unit, ensure_ascii=False))
+    return row["id"]
+
+
+def write_solutions(con: sqlite3.Connection, uid: str, model: str, progress,
+                    client: C.ClaudeClient | None = None) -> str:
+    """이미 저장된 단원(본문만 있는)의 풀이를 쓴다 — 본문 · 해석은 그대로."""
+    row = get(con, uid)
+    if row is None:
+        raise RuntimeError("단원이 없어요")
+    draft = json.loads(row["body"])
+    draft["confirmed"] = False
+    return _write(con, row["name"], draft, model, progress, client or C.ClaudeClient())
+
+
+def to_passages(row: sqlite3.Row) -> list[tuple[str, str]]:
+    """단원의 섹션마다 지문 JSON 하나 → [(이름, JSON 글)] — 변형 문제 · 설명 영상(수업 페이지)에 쓰는 지문 라이브러리로.
+
+    영어 본문 · 해석은 단원에 든 그대로(restricted — 수업용).
+    해석이 없는 문장이 있으면 만들지 않는다 (해석을 지어내지 않음).
+    출제 포인트(points)는 비워 둔다 — 어법 변형 문제는 포인트가 있어야 만들 수 있어요."""
+    from ..model import SCHEMA_ID
+
+    u = unit(row)
+    out = []
+    for i, s in enumerate(u.sections, 1):
+        if len(s.text) != s.sents:
+            raise UnitProblem(f"{s.key}에 교과서 본문이 없어요 — 본문을 먼저 넣어 주세요")
+        if len(s.trans) != s.sents or not all(t.strip() for t in s.trans):
+            raise UnitProblem(f"{s.key}에 해석이 없는 문장이 있어요 — 교과서 · 자습서의 해석을 단원에 넣어야 해요 "
+                              "(해석은 지어내지 않아요)")
+        d = {"schema": SCHEMA_ID, "exam": f"교과서 {u.title}", "exam_short": "교과서", "no": i, "type": "교과서",
+             "title": s.title or s.key, "license": "restricted",
+             "sents": [[a, b] for a, b in zip(s.text, s.trans, strict=True)]}
+        out.append((clean_name(f"교과서_{row['name']}_{i}"), json.dumps(d, ensure_ascii=False)))
+    return out

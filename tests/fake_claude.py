@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 KEY = "sk-ant-test-key-not-real-0000000000"
+UNIT = Path(__file__).resolve().parent.parent / "examples" / "units" / "01_forgetting_unit.json"
 FORGET = Path(__file__).resolve().parent.parent / "examples" / "original" / "01_forgetting.json"
 
 
@@ -37,6 +38,7 @@ class FakeClaude:
         self.got: list[dict] = []
         self.mode = "ok"
         self.calls = 0
+        self.textbook_trans = True
         self.paper_items = [
             {"no": 18, "type": "어법", "form": "객관식", "grammar": ["관계사", "수일치"]},
             {"no": 19, "type": "어법", "form": "객관식", "grammar": ["관계사", "분사"]},
@@ -104,6 +106,10 @@ class FakeClaude:
                 system = "".join(b.get("text", "") for b in body.get("system") or [])
                 if "TUTORKIT-CLASSIFY" in system:                     # 기출 경향 분류 (ai/classify.py)
                     return self._classify(body, task)
+                if "TUTORKIT-TEXTBOOK-READ" in system:                # 교과서 본문 읽기 (ai/textbook.py)
+                    return self._textbook_read(body)
+                if "TUTORKIT-TEXTBOOK-WRITE" in system:               # 풀이 쓰기
+                    return self._textbook_write(body)
                 first = len(body["messages"]) == 1
                 if fake.mode == "garbage":
                     text = "죄송해요, 지금은 쓸 수 없어요."
@@ -116,6 +122,31 @@ class FakeClaude:
                 self._send(200, {"id": "msg_fake", "type": "message", "role": "assistant", "model": body["model"],
                                  "content": [{"type": "text", "text": text}], "stop_reason": "end_turn",
                                  "usage": usage})
+
+            def _textbook_read(self, body):
+                u = json.loads(UNIT.read_text(encoding="utf-8"))
+                if fake.mode == "textbook_garbage":
+                    text = "읽을 수 없어요."
+                else:
+                    secs = [{"key": s["key"], "title": s["title"], "sents": list(s["text"]),
+                             "trans": list(s["trans"]) if fake.textbook_trans else []} for s in u["sections"]]
+                    if fake.mode == "textbook_altered":                 # 사진을 틀리게 읽은 경우
+                        secs[0]["sents"][0] = secs[0]["sents"][0].replace("memory", "memorie", 1)
+                    text = "```json\n" + json.dumps({"title": u["title"], "sections": secs, "notes": []},
+                                                   ensure_ascii=False) + "\n```"
+                self._send(200, {"id": "msg_fake", "type": "message", "role": "assistant", "model": body["model"],
+                                 "content": [{"type": "text", "text": text}], "stop_reason": "end_turn",
+                                 "usage": {"input_tokens": 6000, "output_tokens": 1500}})
+
+            def _textbook_write(self, body):
+                u = json.loads(UNIT.read_text(encoding="utf-8"))
+                for s in u["sections"]:             # 본문을 일부러 틀리게 — 서버가 초안 것으로 되돌려야 한다
+                    s["text"] = ["TAMPERED."] * len(s["text"])
+                u["license"] = "original"
+                text = "```json\n" + json.dumps(u, ensure_ascii=False) + "\n```"
+                self._send(200, {"id": "msg_fake", "type": "message", "role": "assistant", "model": body["model"],
+                                 "content": [{"type": "text", "text": text}], "stop_reason": "end_turn",
+                                 "usage": {"input_tokens": 9000, "output_tokens": 9000}})
 
             def _classify(self, body, task):
                 has_pdf = any(c.get("type") == "document" for c in body["messages"][0]["content"])

@@ -126,7 +126,7 @@ def unclassified(con) -> list:
         if row["id"] in done:
             continue
         lic = row["license"] or ""
-        if lic == "original":          # 자작 지문은 기출이 아니다
+        if lic == "original" or row["title"].startswith("교과서"):      # 자작 · 교과서 본문은 기출이 아니다
             continue
         out.append(row)
     return out

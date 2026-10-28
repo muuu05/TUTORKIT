@@ -270,7 +270,9 @@ def test_teacher_pages_and_csrf(server, original):
     assert anon.get("/t/").status_code == 302
     assert anon.post("/t/login", data={"key": "wrong"}).status_code == 401
     t, token = teacher_client(server)
-    dash = t.get("/t/").get_data(as_text=True)
+    home = t.get("/t/").get_data(as_text=True)                  # 홈 = 학생 카드 (과제 카드는 /t/assignments)
+    assert "민지" in home and "현우" in home and "student-card" in home and "완료 1/2" not in home
+    dash = t.get("/t/assignments").get_data(as_text=True)
     assert "완료 1/2" in dash and "현우 안 함" in dash and "마감 10/01 지남" in dash
     detail = t.get(f"/t/a/{aid}").get_data(as_text=True)
     assert "100%" in detail and "/a/" + aid in detail
@@ -283,7 +285,7 @@ def test_teacher_pages_and_csrf(server, original):
            if s["alias"] == "민지"][0]["id"]
     assert "끝냄" in t.get(f"/t/s/{sid}").get_data(as_text=True)
     t.post(f"/t/a/{aid}/reset/{sid}", data={"csrf": token})
-    assert "완료 0/2" in t.get("/t/").get_data(as_text=True)
+    assert "완료 0/2" in t.get("/t/assignments").get_data(as_text=True)
 
 
 def test_assignment_settings(server, original):
@@ -797,7 +799,7 @@ def test_teacher_app_manifest_and_pages(server):
     t, _ = teacher_client(server)
     for u in urls:
         assert t.get(u).status_code == 200, u
-    dash = t.get("/t/").get_data(as_text=True)
+    dash = t.get("/t/more").get_data(as_text=True)               # 앱 설치 안내는 '더 보기'에
     assert 'href="/t/manifest.webmanifest"' in dash and 'id="app-card"' in dash and "선생님 앱으로 쓰기" in dash
     assert "쓸 때마다 로그인이 180일씩" in dash and 'class="app-push"' not in dash
     home = anon.get("/").get_data(as_text=True)                  # 학생 화면은 그대로 학생 앱
@@ -904,6 +906,7 @@ def test_teacher_app_card_in_browser(server):
                 p.fill("#key", server["key"])
                 with p.expect_navigation():
                     p.tap("button[type=submit]")
+                p.goto(base + "/t/more")
                 p.wait_for_selector("#app-card:not([hidden])")
                 assert p.is_visible(sel), name
                 assert p.evaluate("document.querySelector('link[rel=manifest]').getAttribute('href')") == \
@@ -987,3 +990,24 @@ def test_cli_assign_passage_file_builds_lesson(server, tmp_path, monkeypatch):
         assert "What if I forget everything?" in page
     finally:
         httpd.shutdown()
+
+
+def test_delete_assignment(server):
+    qs, page = lesson_payload()
+    aid = assign(server, "lesson", qs, page)
+    c = student_client(server, "민지")
+    c.get(f"/a/{aid}")
+    c.post(f"/api/a/{aid}/events", json={"events": [{"type": "answer", "q": 0, "choice": qs.questions[0].answer}]},
+           headers=XH)
+    t, token = teacher_client(server)
+    assert t.post(f"/t/a/{aid}/delete", data={"confirm_title": qs.name}).status_code == 400          # CSRF 없음
+    assert t.post(f"/t/a/{aid}/delete", data={"csrf": token, "confirm_title": "다른 제목"}).status_code == 400
+    r = t.post(f"/t/a/{aid}/delete", data={"csrf": token, "confirm_title": qs.name})
+    assert r.status_code == 302
+    con = wdb.connect(server["data"] / wdb.DB_NAME)
+    assert not con.execute("SELECT 1 FROM assignments WHERE id = ?", (aid,)).fetchone()
+    assert not con.execute("SELECT 1 FROM attempts WHERE assignment_id = ?", (aid,)).fetchone()
+    assert not con.execute("SELECT 1 FROM targets WHERE assignment_id = ?", (aid,)).fetchone()
+    assert t.get(f"/t/a/{aid}").status_code == 404
+    assert c.get(f"/a/{aid}").status_code == 404
+    assert t.get("/t/more").status_code == 200

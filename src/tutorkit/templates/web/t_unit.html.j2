@@ -6,6 +6,14 @@
 <h1>{{ u.title }}{% if u.subtitle %} <span class="muted" style="font-weight:400">· {{ u.subtitle }}</span>{% endif %}</h1>
 <p class="muted small">{{ row.name }}{% if u.book %} · {{ u.book }}{% endif %} · 섹션 {{ u.sections|length }}개 · 단어 {{ u.words|length }}개 · 종합 {{ u.questions|length }}문항 · {{ row.updated_at|kst }}</p>
 {% if saved %}<p class="note">저장했어요.</p>{% endif %}
+{% if u.note %}<p class="note small" style="white-space:pre-wrap"><b>확인 메모</b> — {{ u.note }}</p>{% endif %}
+{% if not u.words and not u.questions and u.sections and not (u.sections|selectattr('analysis')|list) %}
+<form method="post" action="{{ url_for('studio.unit_solutions', uid=row.id) }}" class="card form-grid" data-busy="풀이를 쓰는 중…">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div><b>풀이 쓰기</b> <span class="muted small">— 본문만 있는 단원이에요. Claude가 구문 분석 · 어법 · 어휘 · 문제를 써요 (본문 · 해석은 그대로)</span></div>
+  <div class="row"><button class="btn primary" type="submit">풀이 쓰기</button></div>
+</form>
+{% endif %}
 
 {% set warns = problems|selectattr('severity', 'equalto', 'warn')|list %}
 <div class="card">
@@ -46,11 +54,24 @@
     <label><input type="checkbox" name="editions" value="teacher" checked> 교사용 (정답 · 이유)</label></div>
   <div class="row"><button class="btn primary" type="submit" {{ 'disabled' if why }}>워크북 PDF 만들기</button><span class="muted small">종이로 푼 답은 학생 → 종이 답 입력에서 넣어요</span></div>
 </form>
+{% set has_text = u.sections|selectattr('text')|list|length == u.sections|length %}
+<form method="post" action="{{ url_for('studio.unit_analysis', uid=row.id) }}" class="card form-grid" style="margin-top:12px" data-busy="PDF를 만드는 중…">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div><b>지문 분석 (수업용)</b> <span class="muted small">— 완성 지문 · 문장별 원문·해석(밑줄 ❶) · 구문 분석 · 핵심 어휘 · 어법 총정리</span></div>
+  <p class="small" style="margin:0">교과서 본문이 들어 있어요 — <b>수업용으로만</b> 쓰고 밖으로 공유하지 마세요 (파일 이름에 '수업용'이 붙어요).</p>
+  {% if not has_text %}<p class="alert small" style="margin:0">본문이 없는 섹션이 있어요 — [교과서 본문 올리기]에서 본문을 넣은 뒤 만들 수 있어요.</p>{% endif %}
+  <div class="row"><button class="btn" type="submit" {{ 'disabled' if why or not has_text }}>지문 분석 PDF 만들기</button></div>
+</form>
 <form method="post" action="{{ url_for('studio.unit_homework', uid=row.id) }}" class="card form-grid" style="margin-top:12px">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <div><b>온라인 확인 숙제</b> <span class="muted small">— 어법 선택 · O/X · 종합 문제 (서술형 · 빈칸 쓰기는 종이로)</span></div>
   <label>이름<input type="text" name="title" maxlength="60" value="{{ u.title }} 확인 숙제" autocomplete="off"></label>
   <div class="row"><button class="btn" type="submit" {{ 'disabled' if why }}>숙제 초안 만들기</button><span class="muted small">초안 → 미리보기(★) → 배정</span></div>
+</form>
+<form method="post" action="{{ url_for('studio.unit_passages', uid=row.id) }}" class="card form-grid" style="margin-top:12px">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div><b>지문 라이브러리에 올리기</b> <span class="muted small">— 섹션마다 지문으로 (변형 문제 · 설명 영상용, 수업용 본문). 해석이 있어야 해요</span></div>
+  <div class="row"><button class="btn" type="submit" {{ 'disabled' if not has_text }}>지문으로 올리기</button></div>
 </form>
 <div class="row" style="gap:8px;margin-top:14px">
   <a class="btn small" href="{{ url_for('studio.unit_json', uid=row.id) }}">JSON 내려받기</a>

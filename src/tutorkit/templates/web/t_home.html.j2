@@ -1,0 +1,27 @@
+{% extends "web/t_base.html.j2" %}
+{% set nav = 'students' %}
+{% block title %}학생{% endblock %}
+{% block content %}
+<h1>학생</h1>
+<p class="muted small">학생을 누르면 그 학생의 과제 · 리포트 · 자료 만들기를 한곳에서 관리해요.</p>
+<div class="row" style="margin:6px 0 14px;gap:8px;flex-wrap:wrap">
+  <a class="btn primary" href="{{ url_for('studio.passages_page') }}">+ 새 수업 · 숙제 만들기</a>
+  <a class="btn small ghost" href="{{ url_for('teacher.students_page') }}">+ 학생 등록</a>
+  <a class="btn small ghost" href="{{ url_for('teacher.assignments_page') }}">전체 과제 {{ open_count }}</a>
+</div>
+{% if not cards %}
+<p class="note">아직 등록한 학생이 없어요. [학생 등록]에서 별칭으로 추가해 주세요.</p>
+{% endif %}
+<div class="student-grid">
+{% for c in cards %}{% set s = c.s %}
+<a class="card student-card {{ 'rest' if not s.active }}" href="{{ url_for('teacher.student_page', sid=s.id) }}">
+  <div class="row"><b class="sname">{{ s.alias }}</b><span class="grow"></span>{% if not s.active %}<span class="chip late">쉬는 중</span>{% endif %}</div>
+  {% if c.open %}
+  <div class="sline">{% if c.todo %}<span class="chip todo">안 함 {{ c.todo }}</span>{% endif %}{% if c.doing %}<span class="chip doing">하는 중 {{ c.doing }}</span>{% endif %}{% if not c.todo and not c.doing %}<span class="chip done">밀린 과제 없음</span>{% endif %}</div>
+  {% if c.due %}<div class="small {{ '' if c.late else 'muted' }}" style="{{ 'color:var(--warn);font-weight:700' if c.late }}">가까운 마감 {{ c.due[5:]|replace('-', '/') }}{{ ' 지남' if c.late }}</div>{% endif %}
+  {% else %}<div class="small muted">진행 중인 과제 없음</div>{% endif %}
+  <div class="small muted">{% if c.last %}최근 활동 {{ c.last|kst }}{% else %}아직 활동 없음{% endif %}</div>
+</a>
+{% endfor %}
+</div>
+{% endblock %}

@@ -112,3 +112,23 @@ table.ox td.why { font-size: 7.8pt; color: #444; padding-left: 3mm; width: 52mm;
 .mc li.right .cn { border-radius: 50%; }
 .mc .why { margin-top: 1.4mm; font-size: 8.2pt; padding: 1.2mm 2mm; border-left: 1.4pt solid #161616; }
 .tch-tag { display: inline-block; font-size: 7.4pt; font-weight: 700; color: #fff; background: #161616; padding: .4mm 1.6mm; margin-left: 2mm; vertical-align: 1pt; }
+
+/* 핵심 어휘 · 어법 총정리 · 구문 암기표 (2.0.0.dev24) */
+table.vocab tr.grp td { background: #EFEFEF; font-weight: 700; font-size: 8.4pt; padding: 1.4mm 2mm; border-bottom: .5pt solid #B8B8B8; }
+table.vocab td.vw small { font-size: 7pt; color: #555; font-family: var(--ko); }
+table.vocab td.note { font-size: 8.2pt; }
+table.vocab tr { break-inside: avoid; }
+table.rules td.rn { font-size: 8.8pt; }
+table.rules td.place { font-size: 8.2pt; }
+table.phr td { font-size: 8.6pt; }
+
+/* 지문 분석 (수업용, 교과서 본문 포함) */
+.analysis .bx, .bx { display: inline-block; min-width: 4.4mm; height: 4.4mm; line-height: 4mm; text-align: center; border: .6pt solid #161616; font-family: var(--en); font-size: 7pt; font-weight: 400; margin-right: 1.4mm; vertical-align: .2mm; padding: 0 .6mm; }
+p.whole { font-family: var(--en); font-size: 9.4pt; line-height: 1.95; text-align: justify; margin-top: 3mm; }
+.sl .sent { border-bottom: .5pt solid #C8C8C8; padding: 2.4mm 0 2.2mm 0; break-inside: avoid; position: relative; padding-left: 8mm; }
+.sl .sent .bx { position: absolute; left: 0; top: 2.8mm; }
+.sl .en { font-family: var(--en); font-size: 9.6pt; line-height: 1.7; }
+.sl .en u { text-decoration-thickness: .6pt; text-underline-offset: .5mm; }
+.sl .en .mk { font-family: var(--ko); font-size: 7.6pt; margin-left: .4mm; }
+.sl .tr { font-size: 8.4pt; color: #333; margin-top: 1mm; padding-left: 2.2mm; border-left: 1pt solid #6B6B6B; }
+.h.sec { font-size: 10.6pt; }

@@ -6,6 +6,7 @@
 <p class="muted small">교과서 · 부교재 한 과를 본문 없이 정리하는 내신 대비 활동지 — 지문 분석(요지 · 흐름 · 구문 분석 · 의미 한 줄) · 단어 시험 ·
   어법 선택 · 지시어 · 조건영작 · 구조 지도 · 흐름 도식 · O/X · 종합 문제. 단원 JSON은 Claude가 쓰고(교과서 본문을 보내 주면), 선생님이 읽고
   확인(★)한 뒤 PDF · 온라인 숙제로 만들어요.</p>
+<p><a class="btn" href="{{ url_for('studio.textbook_page') }}">교과서 사진 · PDF로 만들기</a></p>
 {% if error %}<p class="alert small" role="alert">{{ error }}</p>{% endif %}
 {% if results %}<div class="card" style="margin-bottom:12px"><ul class="probs">{% for r in results %}
   {% if r.ok %}<li class="{{ 'error' if r.errors }}"><a href="{{ url_for('studio.unit_page', uid=r.id) }}">{{ r.title }}</a> — {{ '새로 저장' if r.created else '바꿔 저장' }}{% if r.errors %} · 오류 {{ r.errors }}{% endif %}</li>

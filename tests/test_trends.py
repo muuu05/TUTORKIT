@@ -329,3 +329,113 @@ def test_edit_item_rejects_unknown_type(srv, claude):
     assert json.loads(con_of(srv).execute("SELECT grammar FROM trend_items").fetchone()["grammar"]) == ["어법(기타)"]
     srv["t"].post(f"/t/trends/items/{tid}", data={"csrf": srv["csrf"], "delete": "1"})
     assert con_of(srv).execute("SELECT COUNT(*) FROM trend_items").fetchone()[0] == 0
+
+
+def test_schools_flow(srv, claude, tmp_path):
+    """학교 만들기 → 시험지를 학교에서 올리기 → 스타일 숫자 · 학생 연결 · 이름 바꾸기 · 지우기."""
+    t, csrf = srv["t"], srv["csrf"]
+    r = t.post("/t/schools", data={"csrf": csrf, "name": " 가상고 "})
+    assert r.status_code == 302
+    sid = r.headers["Location"].rsplit("/", 1)[1]
+    assert "이미 있어요" in t.post("/t/schools", data={"csrf": csrf, "name": "가상고"}).get_data(as_text=True)
+    form = {"csrf": csrf, "pdf": (BytesIO(fake_paper(tmp_path)), "x.pdf"), "exam": "2026 1학기 중간", "ym": "2026-04",
+            "model": "claude-haiku-5-5"}
+    r = follow(srv, t.post(f"/t/school/{sid}/paper", data=form, content_type="multipart/form-data"))
+    assert "6문항을 분류" in r.get_data(as_text=True)
+    page = t.get(f"/t/school/{sid}").get_data(as_text=True)
+    assert "시험 1회 · 문항 6개" in page and "서술형 17%" in page
+    # 학생에게 학교를 정하면 보충 자료지의 기본 묶음이 그 학교
+    t.post("/t/students", data={"csrf": csrf, "alias": "가나"})
+    stu = con_of(srv).execute("SELECT id FROM students").fetchone()["id"]
+    assert t.post(f"/t/s/{stu}/school", data={"csrf": csrf, "school_id": sid}).status_code == 302
+    rep = t.get(f"/t/s/{stu}/report").get_data(as_text=True)
+    assert '<option value="grp:가상고" selected>' in rep
+    assert "가나" in t.get(f"/t/school/{sid}").get_data(as_text=True)
+    # 이름 바꾸면 시험지 · 분류 줄의 묶음도 같이
+    assert t.post(f"/t/school/{sid}", data={"csrf": csrf, "name": "새빛고", "note": "서술형 많음"}).status_code == 302
+    con = con_of(srv)
+    assert {r["grp"] for r in con.execute("SELECT grp FROM papers")} == {"새빛고"}
+    assert {r["grp"] for r in con.execute("SELECT grp FROM trend_items")} == {"새빛고"}
+    # 지울 때는 이름을 그대로 적어야 하고, 시험지는 남는다
+    assert t.post(f"/t/school/{sid}/delete", data={"csrf": csrf, "confirm_name": "틀림"}).status_code == 400
+    assert t.post(f"/t/school/{sid}/delete", data={"csrf": csrf, "confirm_name": "새빛고"}).status_code == 302
+    con = con_of(srv)
+    assert con.execute("SELECT COUNT(*) AS n FROM papers").fetchone()["n"] == 1
+    assert con.execute("SELECT school_id FROM students").fetchone()["school_id"] == ""
+
+
+# ---------------------------------------------------------------------------
+# 교과서 사진 · PDF → 단원
+# ---------------------------------------------------------------------------
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 64
+
+
+def _textbook(srv, **kw):
+    form = {"csrf": srv["csrf"], "name": "영어II 3과", "book": "", "write": "1", "model": "claude-haiku-5-5",
+            "files": [(BytesIO(PNG), "p1.png")], **kw}
+    return srv["t"].post("/t/textbook", data=form, content_type="multipart/form-data")
+
+
+def test_textbook_upload_reads_and_writes(srv, claude):
+    t = srv["t"]
+    r = follow(srv, _textbook(srv))
+    html = r.get_data(as_text=True)
+    assert r.status_code == 200 and "영어II 3과" in html
+    assert "사진에서 읽은 글이에요" in html                 # PNG에는 글자 층이 없으니 대조하라는 안내
+    con = con_of(srv)
+    row = con.execute("SELECT * FROM units").fetchone()
+    body = json.loads(row["body"])
+    assert row["license"] == "restricted" and row["confirmed_at"] is None and body["confirmed"] is False
+    assert all("TAMPERED" not in x for s in body["sections"] for x in s["text"])      # 본문은 읽은 그대로 잠김
+    assert body["sections"][0]["trans"] and body["sections"][0]["analysis"]           # 해석(지면에 있던 것) + 풀이
+    img = claude.got[0]["messages"][0]["content"][0]
+    assert img["type"] == "image" and img["source"]["media_type"] == "image/png"
+    assert con.execute("SELECT calls FROM ai_usage").fetchone()["calls"] >= 2
+    # 풀이 없이 본문만 → 단원 화면에 [풀이 쓰기]
+    r = follow(srv, _textbook(srv, name="본문만", write="0"))
+    assert "풀이 쓰기" in r.get_data(as_text=True)
+    uid = con_of(srv).execute("SELECT id FROM units WHERE name = '본문만'").fetchone()["id"]
+    r = follow(srv, t.post(f"/t/u/{uid}/solutions", data={"csrf": srv["csrf"], "model": "claude-haiku-5-5"}))
+    assert r.status_code == 200
+    got = con_of(srv).execute("SELECT body FROM units WHERE id = ?", (uid,)).fetchone()["body"]
+    assert json.loads(got)["sections"][0]["analysis"]
+
+
+def test_textbook_no_translation_stays_empty(srv, claude):
+    claude.textbook_trans = False
+    follow(srv, _textbook(srv, write="0"))
+    body = json.loads(con_of(srv).execute("SELECT body FROM units").fetchone()["body"])
+    assert all(s["trans"] == [] for s in body["sections"])           # 해석을 지어내지 않는다
+
+
+def test_textbook_checks(srv, claude, monkeypatch):
+    assert "사진(JPG" in _textbook(srv, files=[(BytesIO(b"hello"), "x.png")]).get_data(as_text=True)
+    assert "골라 주세요" in _textbook(srv, files=[]).get_data(as_text=True)
+    assert "이름을 적어" in _textbook(srv, name=" ").get_data(as_text=True)
+    claude.mode = "textbook_garbage"
+    r = follow(srv, _textbook(srv))
+    assert "JSON을 찾지 못했어요" in r.get_data(as_text=True)
+    assert con_of(srv).execute("SELECT COUNT(*) AS n FROM units").fetchone()["n"] == 0
+    monkeypatch.setenv("TUTORKIT_AI_MONTHLY_USD", "0")
+    assert "상한을 넘어요" in _textbook(srv).get_data(as_text=True)
+
+
+def test_textbook_unit_to_passages(srv, claude):
+    t = srv["t"]
+    follow(srv, _textbook(srv, write="0"))
+    uid = con_of(srv).execute("SELECT id FROM units").fetchone()["id"]
+    r = t.post(f"/t/u/{uid}/passages", data={"csrf": srv["csrf"]})
+    assert r.status_code == 200
+    con = con_of(srv)
+    rows = con.execute("SELECT name, license, body FROM passages ORDER BY name").fetchall()
+    assert len(rows) == 2 and {x["license"] for x in rows} == {"restricted"}
+    assert json.loads(rows[0]["body"])["sents"][0][1]                          # 해석도 단원에 있던 그대로
+    # 교과서 본문은 기출이 아니라 분류 대상에서 빠진다
+    from tutorkit.web import trends as TR
+    assert TR.unclassified(con) == []
+    # 해석이 없으면 만들지 않는다
+    claude.textbook_trans = False
+    follow(srv, _textbook(srv, name="해석없음", write="0"))
+    uid2 = con_of(srv).execute("SELECT id FROM units WHERE name = '해석없음'").fetchone()["id"]
+    r = t.post(f"/t/u/{uid2}/passages", data={"csrf": srv["csrf"]})
+    assert r.status_code == 400 and "해석이 없는 문장" in r.get_data(as_text=True)

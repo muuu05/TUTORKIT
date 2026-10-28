@@ -39,6 +39,7 @@ from . import (
     printing,
     public_url,
     reports,
+    schools,
     service,
     trends,
     units,
@@ -241,6 +242,8 @@ def job_page(jid: str):
     imp = imports.by_job(con, jid) if job["kind"] == "import" else None
     if job["kind"] == "print" and job["status"] in ("done", "error"):
         return redirect(url_for("studio.prints_page", job=jid))                # 내려받기 · 까닭은 PDF 목록 위에
+    if job["kind"] == "textbook" and job["status"] == "done" and "|" in job["progress"]:
+        return redirect(url_for("studio.unit_page", uid=job["progress"].rsplit("|", 1)[1], saved=1))
     if job["kind"].startswith("trends") and job["status"] in ("done", "error"):
         return redirect(url_for("studio.trends_page", job=jid))               # 결과 · 까닭은 경향 화면 위에
     if job["status"] == "done" and job["draft_id"]:
@@ -595,6 +598,12 @@ def voices_sample():
 # ---------------------------------------------------------------------------
 # 리포트
 # ---------------------------------------------------------------------------
+def _student_scope(con, s) -> str:
+    """학생의 학교가 있으면 그 학교의 기출 묶음이 기본."""
+    sc = schools.get(con, s["school_id"]) if s["school_id"] else None
+    return schools.scope(sc) if sc else "all"
+
+
 @bp.get("/s/<sid>/report")
 @teacher_required
 def report_page(sid: str):
@@ -608,7 +617,8 @@ def report_page(sid: str):
     types = [t for t in sug.types if t not in builder.WRITE_TYPES] if sug else []   # 온라인 숙제는 선택형만
     left_out = [labels.get(t, t) for t in sug.types if t in builder.WRITE_TYPES] if sug else []
     return render_template("web/t_report.html.j2", nav="students", s=s, rep=rep, sug=sug, refs=refs,
-                           labels=labels, types=types, left_out=left_out, today=db.today_kst(), scopes=_scopes(con))
+                           labels=labels, types=types, left_out=left_out, today=db.today_kst(), scopes=_scopes(con),
+                           my_scope=_student_scope(con, s))
 
 
 @bp.post("/s/<sid>/boost")
@@ -640,7 +650,9 @@ def report_boost(sid: str):
 # ---------------------------------------------------------------------------
 def _scopes(con) -> list[tuple[str, str]]:
     out = [("all", "전체"), ("mock", "모의고사"), ("school", "내신")]
-    return out + [(f"grp:{g['grp']}", g["grp"]) for g in trends.groups(con)]
+    seen = {g["grp"] for g in trends.groups(con)}
+    names = [s["name"] for s in schools.items(con)]
+    return out + [(f"grp:{n}", n) for n in dict.fromkeys(names + sorted(seen))]
 
 
 def _trends_page(status: int = 200, **extra):
@@ -1048,6 +1060,81 @@ def unit_page(uid: str):
                            saved=request.args.get("saved"), ready=printing.ready(), today=db.today_kst())
 
 
+def _textbook_form(status: int = 200, **extra):
+    from ..ai import claude as C
+    from ..ai import textbook as TB
+
+    con = get_db()
+    return render_template("web/t_textbook.html.j2", nav="passages", key=imports.key_ready(),
+                           used=imports.month_usd(con), cap=imports.monthly_cap(), models=C.MODELS,
+                           est_read=TB.EST_READ, est_write=TB.EST_WRITE,
+                           model=db.get_meta(con, "ai_model") or C.DEFAULT_MODEL, form=request.form,
+                           max_files=TB.MAX_FILES, **extra), status
+
+
+@bp.get("/textbook")
+@teacher_required
+def textbook_page():
+    return _textbook_form()
+
+
+def _start_textbook(con, work, label: str):
+    jid = jobs.create(con, "textbook")
+
+    def run(c, progress):
+        uid = work(c, progress)
+        progress(f"{label}를 만들었어요|{uid}")
+        return None
+
+    jobs.start(_paths(), jid, run, inline=_inline())
+    return redirect(url_for("studio.job_page", jid=jid))
+
+
+@bp.post("/textbook")
+@teacher_required
+def textbook_upload():
+    """교과서 사진 · PDF → 단원 (본문 + 선택 풀이) — 서버가 글자를 뽑아 단원 JSON을 만든다."""
+    from ..ai import claude as C
+
+    check_csrf()
+    con = get_db()
+    f = request.form
+    model = f.get("model", "")
+    model = model if model in C.MODELS else C.DEFAULT_MODEL
+    write = f.get("write") == "1"
+    name = " ".join(f.get("name", "").split())[:60]
+    try:
+        files = units.check_files([x.read(units.TB.MAX_BYTES + 1) for x in request.files.getlist("files")])
+        if not name:
+            raise units.UnitProblem("단원 이름을 적어 주세요 (예: 영어II 3과)")
+        trends.check_budget(con, units.estimate(model, write))
+    except (units.UnitProblem, trends.TrendProblem) as e:
+        return _textbook_form(400, error=str(e))
+    db.set_meta(con, "ai_model", model)
+    book = " ".join(f.get("book", "").split())[:60]
+    return _start_textbook(con, lambda c, progress: units.from_textbook(
+        c, files, name=name, book=book, model=model, write=write, progress=progress), name)
+
+
+@bp.post("/u/<uid>/solutions")
+@teacher_required
+def unit_solutions(uid: str):
+    """본문만 있는 단원에 풀이(구문 분석 · 어법 · 어휘 …)를 Claude로 쓴다 — 본문 · 해석은 그대로, 확인(★)은 풀린다."""
+    from ..ai import claude as C
+
+    check_csrf()
+    con = get_db()
+    row = _unit_or_404(uid)
+    model = request.form.get("model", "")
+    model = model if model in C.MODELS else C.DEFAULT_MODEL
+    try:
+        trends.check_budget(con, units.TB.EST_WRITE.get(model, 1.2))
+    except trends.TrendProblem as e:
+        return _unit_refuse(uid, str(e))
+    db.set_meta(con, "ai_model", model)
+    return _start_textbook(con, lambda c, progress: units.write_solutions(c, uid, model, progress), row["title"])
+
+
 @bp.get("/u/<uid>.json")
 @teacher_required
 def unit_json(uid: str):
@@ -1096,6 +1183,40 @@ def unit_pdf(uid: str):
         return _unit_refuse(uid, str(e))
     qset = units.paper_set(row, _data(), db.today_kst())          # 종이 답을 나중에 넣을 세트
     return _print_job("workbook", title, spec, qset.set_id if qset else "")
+
+
+@bp.post("/u/<uid>/analysis")
+@teacher_required
+def unit_analysis(uid: str):
+    """지문 분석 수업용 판 — 교과서 본문 · 해석 · 밑줄(어법 선택 번호) · 구문 분석. 본문이 없는 섹션이 있으면 안내."""
+    check_csrf()
+    row = _unit_or_404(uid)
+    why = units.ready(row)
+    if why:
+        return _unit_refuse(uid, why)
+    u = units.unit(row)
+    gap = [s.key for s in u.sections if len(s.text) != s.sents]
+    if gap:
+        return _unit_refuse(uid, "교과서 본문이 없는 섹션이 있어요: " + ", ".join(gap) + " — 본문을 먼저 넣어 주세요")
+    return _print_job("analysis", _title(f"{u.title} 지문 분석 (수업용)"),
+                      printing.analysis_spec(u, _title(f"{u.title} 지문 분석 (수업용)")))
+
+
+@bp.post("/u/<uid>/passages")
+@teacher_required
+def unit_passages(uid: str):
+    """섹션마다 지문으로 — 만들기의 지문 목록에 올라가 변형 문제 · 설명 영상을 만들 수 있다 (수업용 restricted)."""
+    check_csrf()
+    con = get_db()
+    row = _unit_or_404(uid)
+    try:
+        items = units.to_passages(row)
+    except units.UnitProblem as e:
+        return _unit_refuse(uid, str(e))
+    results = _save_items(con, items)
+    return render_template("web/t_passages.html.j2", nav="passages", rows=library.passages(con),
+                           drafts=library.drafts(con, 10), results=results, problems=library.problems,
+                           info=library.draft_info), 200 if all(r["ok"] for r in results) else 400
 
 
 @bp.post("/u/<uid>/homework")
@@ -1288,3 +1409,97 @@ def links() -> dict:
     """대시보드에서 쓰는 주소 (템플릿용)."""
     return {"passages": url_for("studio.passages_page"), "voices": url_for("studio.voices_page"),
             "home": public_url("/")}
+
+
+# ---------------------------------------------------------------------------
+# 학교별 내신 기출 저장소 (2.0.0.dev24) — 학교마다 출제 스타일이 달라 시험지 · 경향 · 메모를 학교 단위로
+# ---------------------------------------------------------------------------
+def _school_or_404(sid: str):
+    return schools.get(get_db(), sid) or abort(404)
+
+
+def _schools_page(status: int = 200, **extra):
+    con = get_db()
+    return render_template("web/t_schools.html.j2", nav="more", rows=schools.items(con), **extra), status
+
+
+@bp.get("/schools")
+@teacher_required
+def schools_page():
+    return _schools_page()
+
+
+@bp.post("/schools")
+@teacher_required
+def schools_add():
+    check_csrf()
+    con = get_db()
+    try:
+        row = schools.create(con, request.form.get("name", ""))
+    except schools.SchoolProblem as e:
+        return _schools_page(400, error=str(e))
+    return redirect(url_for("studio.school_page", sid=row["id"]))
+
+
+def _school_page(sid: str, status: int = 200, **extra):
+    from ..ai import classify as K
+    from ..ai import claude as C
+
+    con = get_db()
+    row = _school_or_404(sid)
+    counts = {r["ref"]: r["n"] for r in con.execute(
+        "SELECT ref, COUNT(*) AS n FROM trend_items WHERE src = 'paper' GROUP BY ref")}
+    return render_template(
+        "web/t_school.html.j2", nav="more", sc=row, style=schools.style(con, row),
+        students=schools.students_of(con, sid),
+        papers=schools.papers_of(con, row), counts=counts, scope=schools.scope(row), key=imports.key_ready(),
+        used=imports.month_usd(con), cap=imports.monthly_cap(), models=C.MODELS,
+        model=db.get_meta(con, "ai_model") or C.DEFAULT_MODEL, est_paper=K.EST_PAPER, **extra), status
+
+
+@bp.get("/school/<sid>")
+@teacher_required
+def school_page(sid: str):
+    return _school_page(sid)
+
+
+@bp.post("/school/<sid>")
+@teacher_required
+def school_edit(sid: str):
+    check_csrf()
+    con = get_db()
+    _school_or_404(sid)
+    f = request.form
+    try:
+        schools.update(con, sid, name=f.get("name"), note=f.get("note"))
+    except schools.SchoolProblem as e:
+        return _school_page(sid, 400, error=str(e))
+    return redirect(url_for("studio.school_page", sid=sid, saved=1))
+
+
+@bp.post("/school/<sid>/delete")
+@teacher_required
+def school_delete(sid: str):
+    check_csrf()
+    row = _school_or_404(sid)
+    if request.form.get("confirm_name", "").strip() != row["name"]:
+        return _school_page(sid, 400, error="확인용 학교 이름이 맞지 않아요")
+    schools.delete(get_db(), sid)
+    return redirect(url_for("studio.schools_page"))
+
+
+@bp.post("/school/<sid>/paper")
+@teacher_required
+def school_paper(sid: str):
+    """이 학교의 시험지 올리기 — 학교 이름이 묶음 이름이 된다."""
+    check_csrf()
+    con = get_db()
+    row = _school_or_404(sid)
+    f = request.files.get("pdf")
+    try:
+        pid = trends.add_paper(con, _data(), f.read(imports.MAX_PDF + 1) if f else b"", grp=row["name"],
+                               exam=request.form.get("exam", ""), ym=request.form.get("ym", ""),
+                               model=request.form.get("model", ""))
+    except trends.TrendProblem as e:
+        return _school_page(sid, 400, error=str(e))
+    return _start_paper(con, pid)

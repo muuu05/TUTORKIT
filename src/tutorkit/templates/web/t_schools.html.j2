@@ -1,0 +1,21 @@
+{% extends "web/t_base.html.j2" %}
+{% block title %}학교별 기출{% endblock %}
+{% block content %}
+<p class="small"><a href="{{ url_for('teacher.more_page') }}">← 더 보기</a></p>
+<h1>학교별 기출</h1>
+<p class="muted small">학교마다 출제 스타일이 달라서, 내신 시험지와 경향 · 메모를 학교 단위로 따로 모아요. 학생에게 학교를 정해 두면 보충 자료지의 기본 묶음이 그 학교가 돼요.</p>
+{% if error %}<p class="alert small" role="alert">{{ error }}</p>{% endif %}
+{% if rows %}
+<div class="stack">{% for r in rows %}
+  <a class="card" href="{{ url_for('studio.school_page', sid=r.id) }}" style="text-decoration:none;color:inherit">
+    <b>{{ r.name }}</b>
+    <div class="muted small">학생 {{ r.students }}명 · 시험지 {{ r.papers }}개 · 분류한 문항 {{ r.questions }}개</div>
+  </a>{% endfor %}</div>
+{% else %}<p class="muted small">아직 학교가 없어요 — 아래에서 만들어 주세요.</p>{% endif %}
+<form method="post" action="{{ url_for('studio.schools_add') }}" class="card form-grid" style="margin-top:12px">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label>학교 이름<input type="text" name="name" maxlength="30" placeholder="예: 한빛고" required autocomplete="off"></label>
+  <div class="row"><button class="btn primary" type="submit">학교 만들기</button></div>
+</form>
+<p class="muted small">이전에 '학교 · 학년' 칸으로 올린 시험지는 그 이름 그대로 남아 있어요. 같은 이름으로 학교를 만들면 이어져요.</p>
+{% endblock %}
