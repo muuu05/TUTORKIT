@@ -439,3 +439,163 @@ def test_textbook_unit_to_passages(srv, claude):
     uid2 = con_of(srv).execute("SELECT id FROM units WHERE name = '해석없음'").fetchone()["id"]
     r = t.post(f"/t/u/{uid2}/passages", data={"csrf": srv["csrf"]})
     assert r.status_code == 400 and "해석이 없는 문장" in r.get_data(as_text=True)
+
+
+def test_textbook_passage_author(srv, claude):
+    """교과서 지문(본문 · 해석만) → [데이터 쓰기] → 출제 포인트 · 요지 · 변형 · 장면이 채워지고 유형 · 제목은 그대로."""
+    from tutorkit import markup
+
+    from .fake_claude import FORGET
+
+    d = json.loads(FORGET.read_text(encoding="utf-8"))
+    body = {"schema": d["schema"], "exam": "교과서 6과", "exam_short": "교과서", "no": 2, "type": "교과서",
+            "title": "2001: A Space Odyssey", "license": "restricted",
+            "sents": [[markup.plain(en), ko] for en, ko in d["sents"]]}
+    t = srv["t"]
+    t.post("/t/passages", data={"csrf": srv["csrf"], "name": "교과서_6과_2",
+                                "text": json.dumps(body, ensure_ascii=False)})
+    con = con_of(srv)
+    pid = con.execute("SELECT id FROM passages").fetchone()["id"]
+    page = t.get(f"/t/p/{pid}").get_data(as_text=True)
+    assert "D112" not in page and "데이터 쓰기" in page                 # 교과서는 '정답 반영' 검사 제외
+    r = follow(srv, t.post(f"/t/p/{pid}/author", data={"csrf": srv["csrf"]}))
+    assert r.status_code == 200
+    got = json.loads(con_of(srv).execute("SELECT body, origin FROM passages WHERE id = ?", (pid,)).fetchone()["body"])
+    assert got["points"] and got["summary"]["gist"]
+    assert got["type"] == "교과서" and got["title"] == "2001: A Space Odyssey" and got["done"] == ""
+    assert "type: 교과서" in claude.got[-1]["messages"][0]["content"][-1]["text"]
+
+
+def test_angle_title_is_not_html(srv):
+    from tutorkit import markup
+
+    assert markup.html_tags("영화 <Minority Report>는") == []
+    assert markup.html_tags("<b>굵게</b>") == ["<b>", "</b>"]
+
+
+# ---------------------------------------------------------------------------
+# 유형 × 난이도 변형 문제 (ai/craft.py)
+# ---------------------------------------------------------------------------
+def test_craft_verify_rejects_changed_text():
+    from tutorkit.ai import craft as K
+
+    orig = "Memory fades over time. We forget most things quickly."
+    assert K.verify("title:고등(상)", {"text": orig, "choices": list("abcde"), "answer": 1, "why": ["x"]}, orig) == []
+    bad = K.verify("title:고등(상)", {"text": orig.replace("most", "many"), "choices": list("abcde"), "answer": 1,
+                                       "why": ["x"]}, orig)
+    assert any("원문과 달라요" in e for e in bad)
+    q = {"text": "[①|Memory] [②|fade] over [③|time]. We [④|forget] most [⑤|things] quickly.", "fix": "fades",
+         "answer": 2, "why": ["수일치"]}
+    assert K.verify("grammar:밑줄", q, orig) == []
+    assert K.verify("grammar:밑줄", {**q, "answer": 3}, orig)              # 다른 번호를 고치면 원문과 다름
+
+
+def test_craft_page_and_job(srv, claude):
+    t = srv["t"]
+    upload(srv, FORGET)
+    pid = con_of(srv).execute("SELECT id FROM passages").fetchone()["id"]
+    page = t.get(f"/t/craft?p={pid}&preset=exam").get_data(as_text=True)
+    assert "유형 × 난이도" in page and 'value="1"' in page
+    form = {"csrf": srv["csrf"], "pid": pid, "model": "claude-haiku-5-5", "name": "시험 대비"}
+    from tutorkit.ai import craft as K
+    for c in K.CELLS:
+        form["c:" + c] = "1"
+    form["c:title:고등(상)"] = "2"
+    claude.mode = "craft_bad_first"
+    r = follow(srv, t.post("/t/craft", data=form))
+    html = r.get_data(as_text=True)
+    assert r.status_code == 200, html[:2000]
+    con = con_of(srv)
+    d = con.execute("SELECT * FROM drafts").fetchone()
+    q = json.loads(d["qset"])["questions"]
+    kinds = {x["meta"]["craft"] for x in q}
+    assert len(q) == len(K.CELLS) + 1 and kinds == set(K.CELLS)
+    assert claude.calls >= 4                                            # 첫 답이 원문과 달라 고쳐 쓰기
+    ans = [x["answer"] for x in q if x["choice_style"] in ("text", "combo") and x["vtype"] != "order"]
+    assert len(set(ans)) >= 3                                           # 정답 번호를 서버가 고르게
+    assert "(A) – (B)" not in "".join(q[0]["choices"])
+    # 미리보기에 정답 표시가 없고, 너무 많으면 막는다
+    form2 = {**form, "c:title:고등(상)": "10", "c:blank:절 빈칸": "10", "c:etc:순서": "10", "c:etc:삽입": "10"}
+    form2.update({f"c:{c}": "10" for c in K.CELLS[:6]})
+    assert "까지예요" in t.post("/t/craft", data=form2).get_data(as_text=True)
+
+
+# ---------------------------------------------------------------------------
+# 단어 (web/vocab.py)
+# ---------------------------------------------------------------------------
+def test_vocab_parse_and_forms():
+    from tutorkit.web import vocab as V
+
+    rows = V.parse_list("DAY 01\nprovide\ndevelop, 개발하다\nday,word,meaning\n2,cultural,문화의\n"
+                        "DAY 3\nimprove - 향상시키다")
+    assert [(r["day"], r["word"], r["meaning"]) for r in rows] == [
+        (1, "provide", ""), (1, "develop", "개발하다"), (2, "cultural", "문화의"), (3, "improve", "향상시키다")]
+    assert V.forms("decide").search("She decided to go") and V.forms("carry").search("he carried it")
+    assert V.forms("stop").search("it stopped") and not V.forms("art").search("a smart idea")
+
+
+def test_vocab_flow(srv, claude):
+    """목록 올리기 → 지문 문맥 · 뜻 채우기 → 학생 계획 → 오늘의 단어(맞힘 · 틀림 · 다시) → 선생님 숫자 · 종이 시험."""
+    t, csrf = srv["t"], srv["csrf"]
+    upload(srv, FORGET)                                          # 문맥 문장을 찾을 지문
+    text = "DAY 01\nmemory\nforget\nlearning, 학습\nrecall\nfilter\nstudent"
+    r = t.post("/t/vocab", data={"csrf": csrf, "name": "수능 필수", "text": text})
+    assert r.status_code == 302
+    lid = r.headers["Location"].split("/t/vocab/")[1].split("?")[0]
+    con = con_of(srv)
+    w = {x["word"]: x for x in con.execute("SELECT * FROM words")}
+    assert "forget" in w["forget"]["ctx_en"].lower() and w["forget"]["ctx_src"]          # 지문 속 문장 · 출처
+    r = follow(srv, t.post(f"/t/vocab/{lid}/fill", data={"csrf": csrf, "model": "claude-haiku-5-5"}))
+    assert r.status_code == 200
+    w = {x["word"]: x for x in con_of(srv).execute("SELECT * FROM words")}
+    assert all(x["meaning"] for x in w.values()) and w["learning"]["meaning"] == "학습"   # 선생님 뜻은 그대로
+    t.post("/t/students", data={"csrf": csrf, "alias": "가나"})
+    sid = con_of(srv).execute("SELECT id FROM students").fetchone()["id"]
+    assert t.post(f"/t/s/{sid}/vocab", data={"csrf": csrf, "list_id": lid, "daily_new": "3", "start_day": "1",
+                                             "active": "1"}).status_code == 302
+    # 학생으로
+    from tutorkit.web import service
+    from tutorkit.web import vocab as V
+    con = con_of(srv)
+    code = service.reissue_code(con, sid)
+    s = srv["app"].test_client()
+    s.post("/login", data={"code": code})
+    assert "오늘의 단어" in s.get("/").get_data(as_text=True)
+    seen = []
+    for _ in range(10):
+        card = V.next_card(con_of(srv), sid)
+        if card is None:
+            break
+        page = s.get("/vocab").get_data(as_text=True)
+        assert card["word"] in page or card["meaning"] in page
+        wrong = next(o["id"] for o in card["options"] if o["id"] != card["wid"])
+        pick = wrong if card["wid"] not in seen and len(seen) == 0 else card["wid"]
+        seen.append(card["wid"])
+        r = s.post("/vocab", data={"wid": card["wid"], "pick": pick}, headers={"Origin": "http://localhost"})
+        assert r.status_code == 200
+    con = con_of(srv)
+    assert con.execute("SELECT COUNT(*) FROM vocab_cards").fetchone()[0] == 3          # 하루 새 단어 3개
+    assert seen.count(seen[0]) == 2                                                     # 틀린 단어는 오늘 다시
+    day = con.execute("SELECT * FROM vocab_days").fetchone()
+    assert day["new"] == 3 and day["answered"] == 4 and day["correct"] == 3 and day["done"] == 1
+    assert "오늘 단어 끝" in s.get("/vocab").get_data(as_text=True)
+    page = t.get(f"/t/s/{sid}").get_data(as_text=True)
+    assert "외움" in page and "자주 틀리는 단어" in page
+    assert "정답" in t.get(f"/t/s/{sid}/vocab/test").get_data(as_text=True)
+    # 다른 사이트에서 보낸 답은 막는다
+    assert s.post("/vocab", data={"wid": 1, "pick": 1}, headers={"Origin": "https://evil.example"}).status_code == 403
+
+
+def test_new_version_rechecks_saved_passages(srv):
+    """규칙이 바뀐 새 판이 켜지면 저장된 지문의 옛 오류(예: 꺾쇠 제목을 HTML로 본 D107)가 사라진다."""
+    from tutorkit.web import prepare
+
+    upload(srv, FORGET)
+    con = con_of(srv)
+    con.execute("UPDATE passages SET problems = ?", (json.dumps([{"rule": "D107", "severity": "error",
+                                                                   "message": "옛 오류", "where": "", "hint": ""}]),))
+    con.execute("UPDATE meta SET v = 'old' WHERE k = 'checked_version'")
+    con.commit()
+    prepare(srv["data"])
+    probs = json.loads(con_of(srv).execute("SELECT problems FROM passages").fetchone()["problems"])
+    assert not any(p["rule"] == "D107" for p in probs)

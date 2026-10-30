@@ -72,8 +72,12 @@ def prepare(data: str | Path | None = None) -> Path:
         if moved:
             log.info("행동 기록 %d개를 학습 분석 DB로 옮김", moved)
         analytics.backfill(con)
-        from . import jobs
+        from .. import __version__
+        from . import jobs, library
 
+        if db.get_meta(con, "checked_version") != __version__:      # 새 판 — 규칙이 바뀌었을 수 있어 지문 검사를 다시
+            log.info("지문 %d개를 지금 규칙으로 다시 검사", library.recheck(con))
+            db.set_meta(con, "checked_version", __version__)
         stopped = jobs.stop_stale(con)                     # 서버가 다시 켜지기 전에 하던 만들기
         if stopped:
             log.info("멈춘 만들기 작업 %d개", stopped)

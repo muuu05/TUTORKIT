@@ -236,3 +236,49 @@ def to_passages(row: sqlite3.Row) -> list[tuple[str, str]]:
              "sents": [[a, b] for a, b in zip(s.text, s.trans, strict=True)]}
         out.append((clean_name(f"교과서_{row['name']}_{i}"), json.dumps(d, ensure_ascii=False)))
     return out
+
+
+def author_passages(con: sqlite3.Connection, pids: list[str], model: str, progress,
+                    client: C.ClaudeClient | None = None) -> tuple[str, list[str]]:
+    """교과서 지문 → Claude가 출제 포인트 · 요지 · 변형 데이터 · 스토리보드를 채운다 (모의고사 가져오기와 같은 검사 —
+    영어 · 해석은 S201 · S202로 글자 그대로 대조). → (마지막 지문 ID, 남은 문제 안내)."""
+    from ..ai import author as A
+    from . import library
+
+    client = client or C.ClaudeClient()
+    system = A.system_blocks()
+    notes: list[str] = []
+    last = ""
+    for i, pid in enumerate(pids, 1):
+        row = library.passage(con, pid)
+        if row is None:
+            continue
+        p_json = json.loads(row["body"])
+        if p_json.get("type") != "교과서":
+            raise RuntimeError(f"{row['name']}: 교과서 지문만 이 방법으로 써요 "
+                               "(모의고사는 [모의고사 PDF에서 가져오기])")
+        if imports.month_usd(con) >= imports.monthly_cap():
+            notes.append(f"이번 달 상한(${imports.monthly_cap():.0f})에 닿아 {row['name']}부터 멈췄어요")
+            break
+        sents = [(en, ko) for en, ko in p_json["sents"]]
+        u = A.textbook_unit(int(p_json["no"]), sents)
+        step = f"{row['name']} ({i}/{len(pids)})"
+        progress(f"{step}: Claude가 출제 포인트 · 요지 · 장면을 쓰는 중")
+        try:
+            got = A.author(client, model, u, exam=p_json["exam"], exam_short=p_json["exam_short"],
+                           name=row["name"], system=system, task=A.textbook_task(p_json), lock=A.textbook_lock(p_json),
+                           progress=lambda m, step=step: progress(f"{step}: {m}"))
+        except C.ClaudeError as e:
+            raise RuntimeError(f"{row['name']}에서 멈췄어요 — {e}") from e
+        imports.add_month(con, got.usage, got.usd, calls=got.rounds)
+        if not got.text:
+            notes.append(f"{row['name']}: Claude가 쓴 글을 지문으로 읽지 못했어요")
+            continue
+        saved, _ = library.save_passage(con, row["name"], got.text, sources=u.sources(p_json["exam_short"]),
+                                        origin=f"ai:{model}:")
+        last = saved["id"]
+        if not got.ok:
+            notes.append(f"{row['name']}: 고쳐 쓰고도 남은 문제 — " + " / ".join(got.fix[:2]))
+    if not last:
+        raise RuntimeError(" / ".join(notes) or "쓴 지문이 없어요")
+    return last, notes

@@ -14,6 +14,8 @@
 from __future__ import annotations
 
 import json
+import random
+from urllib.parse import quote
 
 from flask import (
     Blueprint,
@@ -43,6 +45,7 @@ from . import (
     service,
     trends,
     units,
+    vocab,
     voicectl,
 )
 from .builder import BuildError
@@ -242,6 +245,11 @@ def job_page(jid: str):
     imp = imports.by_job(con, jid) if job["kind"] == "import" else None
     if job["kind"] == "print" and job["status"] in ("done", "error"):
         return redirect(url_for("studio.prints_page", job=jid))                # 내려받기 · 까닭은 PDF 목록 위에
+    if job["kind"] == "vocab" and job["status"] == "done" and "|" in job["progress"]:
+        msg, lid = job["progress"].rsplit("|", 1)
+        return redirect(url_for("studio.vocab_list", lid=lid, msg=msg))
+    if job["kind"] == "textbook-author" and job["status"] == "done" and "|" in job["progress"]:
+        return redirect(url_for("studio.passage_page", pid=job["progress"].rsplit("|", 1)[1], saved=1))
     if job["kind"] == "textbook" and job["status"] == "done" and "|" in job["progress"]:
         return redirect(url_for("studio.unit_page", uid=job["progress"].rsplit("|", 1)[1], saved=1))
     if job["kind"].startswith("trends") and job["status"] in ("done", "error"):
@@ -1219,6 +1227,64 @@ def unit_passages(uid: str):
                            info=library.draft_info), 200 if all(r["ok"] for r in results) else 400
 
 
+def _start_author(con, pids: list[str], model: str):
+    jid = jobs.create(con, "textbook-author")
+
+    def run(c, progress):
+        last, notes = units.author_passages(c, pids, model, progress)
+        progress(("다 썼어요" + (" — " + " / ".join(notes)[:150] if notes else "")) + f"|{last}")
+        return None
+
+    jobs.start(_paths(), jid, run, inline=_inline())
+    return redirect(url_for("studio.job_page", jid=jid))
+
+
+def _author_model(con) -> str:
+    from ..ai import claude as C
+
+    model = request.form.get("model", "")
+    return model if model in C.MODELS else (db.get_meta(con, "ai_model") or C.DEFAULT_MODEL)
+
+
+@bp.post("/p/<pid>/author")
+@teacher_required
+def passage_author(pid: str):
+    """교과서 지문 → 출제 포인트 · 요지 · 변형 데이터 · 스토리보드 (Claude) — 영상 · 변형 숙제를 만들 수 있게."""
+    check_csrf()
+    con = get_db()
+    row = _passage_or_404(pid)
+    if json.loads(row["body"]).get("type") != "교과서":
+        abort(400, "교과서 지문만")
+    try:
+        trends.check_budget(con, 0.03 * 1)
+    except trends.TrendProblem as e:
+        return render_template("web/t_message.html.j2", nav="passages", title="쓸 수 없어요", message=str(e),
+                               back=url_for("studio.passage_page", pid=pid)), 400
+    return _start_author(con, [pid], _author_model(con))
+
+
+@bp.post("/u/<uid>/author")
+@teacher_required
+def unit_author(uid: str):
+    """단원 → 섹션마다 지문으로 올리고 → Claude가 영상 · 변형용 데이터까지 (확인 ★한 단원만)."""
+    check_csrf()
+    con = get_db()
+    row = _unit_or_404(uid)
+    if not row["confirmed_at"]:
+        return _unit_refuse(uid, "본문 · 해석을 대조하고 [확인했어요 ★]를 먼저 눌러 주세요 "
+                                 "— 틀린 본문에 돈을 쓰지 않게")
+    try:
+        items = units.to_passages(row)
+        trends.check_budget(con, 0.03 * len(items))
+    except (units.UnitProblem, trends.TrendProblem) as e:
+        return _unit_refuse(uid, str(e))
+    results = _save_items(con, items)
+    bad = [r for r in results if not r["ok"]]
+    if bad:
+        return _unit_refuse(uid, "지문으로 올리지 못했어요: " + " / ".join(r["error"] for r in bad)[:400])
+    return _start_author(con, [r["id"] for r in results], _author_model(con))
+
+
 @bp.post("/u/<uid>/homework")
 @teacher_required
 def unit_homework(uid: str):
@@ -1503,3 +1569,295 @@ def school_paper(sid: str):
     except trends.TrendProblem as e:
         return _school_page(sid, 400, error=str(e))
     return _start_paper(con, pid)
+
+
+# ---------------------------------------------------------------------------
+# 유형 × 난이도 변형 문제 (2.0.0.dev25, ai/craft.py) — 선생님: 시험 전후로 많이 풀리기, 문제 수는 직접
+# ---------------------------------------------------------------------------
+from ..ai.craft import CELLS as CRAFT_CELLS  # noqa: E402
+
+CRAFT_PRESETS = {
+    "all1": {c: 1 for c in CRAFT_CELLS},
+    "exam": {"title:고등(하)": 1, "topic:고등(하)": 1, "gist:고등(하)": 1, "blank:구 빈칸": 1, "summary:고등(하)": 1,
+             "irrelevant:고등(하)": 1, "grammar:밑줄": 1, "vocab:밑줄": 1, "etc:순서": 1, "etc:삽입": 1},
+    "hard": {"title:고등(상)": 1, "gist:고등(상)": 1, "blank:절 빈칸": 2, "summary:고등(상)": 1,
+             "irrelevant:고등(상)": 1, "grammar:밑줄": 1, "grammar:양자택일": 1, "vocab:밑줄": 1,
+             "etc:함축의미": 1, "etc:순서": 1, "etc:삽입": 1},
+}
+
+
+def _craft_source(row) -> str:
+    if row["license"] == "original":
+        return "자작"
+    return "교과서" if (row["title"] or "").startswith("교과서") else "모의고사 · 기출"
+
+
+def _craft_page(status: int = 200, **extra):
+    from ..ai import claude as C
+    from ..ai import craft as K
+
+    con = get_db()
+    rows = [r for r in library.passages(con) if not any(x["severity"] == "error" for x in library.problems(r))]
+    groups: dict[str, list] = {}
+    for r in rows:
+        groups.setdefault(_craft_source(r), []).append(r)
+    f = request.form if request.method == "POST" else request.args
+    preset = CRAFT_PRESETS.get(request.args.get("preset", ""), {})
+    counts = {c: (int(f.get("c:" + c) or 0) if (f.get("c:" + c) or "").isdigit() else preset.get(c, 0))
+              for c in K.CELLS}
+    picked = set(f.getlist("pid")) or ({request.args["p"]} if request.args.get("p") else set())
+    return render_template("web/t_craft.html.j2", nav="passages", groups=groups, groups_k=K.GROUPS, counts=counts,
+                           picked=picked, key=imports.key_ready(), used=imports.month_usd(con),
+                           cap=imports.monthly_cap(), models=C.MODELS, est=K.EST_Q, max_total=K.MAX_TOTAL,
+                           model=db.get_meta(con, "ai_model") or C.DEFAULT_MODEL, presets=CRAFT_PRESETS,
+                           **extra), status
+
+
+@bp.get("/craft")
+@teacher_required
+def craft_page():
+    return _craft_page()
+
+
+@bp.post("/craft")
+@teacher_required
+def craft_start():
+    from ..ai import claude as C
+    from ..ai import craft as K
+    from ..variants.model import QuestionSet, Skipped
+
+    check_csrf()
+    con = get_db()
+    f = request.form
+    pids = [p for p in f.getlist("pid") if library.passage(con, p)]
+    counts = {c: max(0, min(10, int(f.get("c:" + c) or 0))) for c in K.CELLS if (f.get("c:" + c) or "0").isdigit()}
+    want = K.expand(counts)
+    total = len(want) * len(pids)
+    model = f.get("model", "")
+    model = model if model in C.MODELS else C.DEFAULT_MODEL
+    if not pids:
+        return _craft_page(400, error="지문을 하나 이상 골라 주세요")
+    if not want:
+        return _craft_page(400, error="만들 문항 수를 한 칸 이상 적어 주세요")
+    if total > K.MAX_TOTAL:
+        return _craft_page(400, error=f"한 번에 {K.MAX_TOTAL}문항까지예요 "
+                                      f"(지금 지문 {len(pids)}개 × {len(want)}문항 = {total}) — "
+                                      "나눠서 만들어 주세요")
+    try:
+        trends.check_budget(con, K.estimate(total, model))
+    except trends.TrendProblem as e:
+        return _craft_page(400, error=str(e))
+    db.set_meta(con, "ai_model", model)
+    name = " ".join(f.get("name", "").split())[:60] or f"변형 문제 {total}문항"
+    data = _data()
+    seed = int(db.today_kst().replace("-", "")) % 10000 + len(pids) * 7 + total
+    jid = jobs.create(con, "craft")
+
+    def work(c, progress):
+        client = C.ClaudeClient()
+        planner = K.new_planner(seed)
+        questions, skipped, notes = [], [], []
+        for i, pid in enumerate(pids, 1):
+            if imports.month_usd(c) >= imports.monthly_cap():
+                notes.append(f"이번 달 상한(${imports.monthly_cap():.0f})에 닿아 멈췄어요")
+                break
+            p = library.loaded(library.passage(c, pid)).passage
+            try:
+                got = K.write(client, model, p, want, planner,
+                              progress=lambda m, i=i: progress(f"지문 {i}/{len(pids)} · {m}"))
+            except C.ClaudeError as e:
+                raise RuntimeError(f"{p.ref}에서 멈췄어요 — {e}") from e
+            imports.add_month(c, got.usage, got.usd, calls=got.calls)
+            questions += got.questions
+            skipped += [Skipped(source=p.ref, vtype=K.label(cell), reason=why[:300]) for cell, why in got.failed]
+        for n, q in enumerate(questions, 1):
+            q.no = n
+        qset = QuestionSet(name=name, seed=seed, questions=questions, skipped=skipped)
+        made = builder.finish_set(qset, data, name, db.today_kst(), ignore={"V505"})
+        made["info"]["notes"] = notes
+        return library.save_draft(c, "homework", pids[0] if len(pids) == 1 else None, made["title"], made["qset"],
+                                  None, made["info"])
+
+    jobs.start(_paths(), jid, work, inline=_inline())
+    return redirect(url_for("studio.job_page", jid=jid))
+
+
+# ---------------------------------------------------------------------------
+# 단어 (2.0.0.dev25, web/vocab.py) — 목록 올리기 · 뜻 채우기 · 학생별 계획 · 종이 단어 시험
+# ---------------------------------------------------------------------------
+def _vocab_page(status: int = 200, **extra):
+    from ..ai import claude as C
+
+    con = get_db()
+    return render_template("web/t_vocab.html.j2", nav="more", rows=vocab.lists(con), key=imports.key_ready(),
+                           models=C.MODELS, **extra), status
+
+
+@bp.get("/vocab")
+@teacher_required
+def vocab_page():
+    return _vocab_page()
+
+
+def _vocab_text() -> str:
+    f = request.files.get("file")
+    raw = f.read(2 * 1024 * 1024 + 1) if f and f.filename else b""
+    text = raw.decode("utf-8-sig", "replace") if raw else ""
+    return (text + "\n" + request.form.get("text", "")).strip()
+
+
+@bp.post("/vocab")
+@teacher_required
+def vocab_add():
+    check_csrf()
+    con = get_db()
+    try:
+        lid, n = vocab.save_list(con, request.form.get("name", ""), vocab.parse_list(_vocab_text()))
+    except vocab.VocabProblem as e:
+        return _vocab_page(400, error=str(e))
+    found = vocab.find_contexts(con, lid)
+    return redirect(url_for("studio.vocab_list", lid=lid, added=n, ctx=found))
+
+
+def _vocab_list_page(lid: str, status: int = 200, **extra):
+    from ..ai import claude as C
+    from ..ai import words as AW
+
+    con = get_db()
+    row = vocab.get_list(con, lid) or abort(404)
+    info = next((r for r in vocab.lists(con) if r["id"] == lid), None)
+    days = [r[0] for r in con.execute("SELECT DISTINCT day FROM words WHERE list_id = ? ORDER BY day", (lid,))]
+    q = " ".join(request.args.get("q", "").split())[:40]
+    try:
+        day = int(request.args["day"]) if "day" in request.args else (days[0] if days else None)
+    except ValueError:
+        day = None
+    rows = vocab.words(con, lid, None if q else day, q)
+    todo = sum(1 for w in vocab.words(con, lid) if not w["meaning"] or (not w["ctx_en"] and not w["ex_en"]))
+    model = db.get_meta(con, "ai_model") or C.DEFAULT_MODEL
+    return render_template("web/t_vocab_list.html.j2", nav="more", row=row, info=info, days=days, day=day, q=q,
+                           rows=rows, todo=todo, key=imports.key_ready(), models=C.MODELS, model=model,
+                           est=AW.EST_WORD, args=request.args, **extra), status
+
+
+@bp.get("/vocab/<lid>")
+@teacher_required
+def vocab_list(lid: str):
+    return _vocab_list_page(lid)
+
+
+@bp.post("/vocab/<lid>/add")
+@teacher_required
+def vocab_list_add(lid: str):
+    check_csrf()
+    con = get_db()
+    vocab.get_list(con, lid) or abort(404)
+    try:
+        _, n = vocab.save_list(con, "", vocab.parse_list(_vocab_text()), lid=lid)
+    except vocab.VocabProblem as e:
+        return _vocab_list_page(lid, 400, error=str(e))
+    return redirect(url_for("studio.vocab_list", lid=lid, added=n, ctx=vocab.find_contexts(con, lid)))
+
+
+@bp.post("/vocab/<lid>/contexts")
+@teacher_required
+def vocab_contexts(lid: str):
+    check_csrf()
+    con = get_db()
+    vocab.get_list(con, lid) or abort(404)
+    return redirect(url_for("studio.vocab_list", lid=lid, ctx=vocab.find_contexts(con, lid, only_missing=False)))
+
+
+@bp.post("/vocab/<lid>/fill")
+@teacher_required
+def vocab_fill(lid: str):
+    from ..ai import claude as C
+    from ..ai import words as AW
+
+    check_csrf()
+    con = get_db()
+    vocab.get_list(con, lid) or abort(404)
+    model = request.form.get("model", "")
+    model = model if model in C.MODELS else C.DEFAULT_MODEL
+    n = sum(1 for w in vocab.words(con, lid) if not w["meaning"] or (not w["ctx_en"] and not w["ex_en"]))
+    try:
+        trends.check_budget(con, AW.estimate(n, model))
+    except trends.TrendProblem as e:
+        return _vocab_list_page(lid, 400, error=str(e))
+    jid = jobs.create(con, "vocab")
+
+    def work(c, progress):
+        res = vocab.fill_meanings(c, lid, model, progress)
+        progress(f"문맥 {res['contexts']}개 · 뜻 · 예문 {res['filled']}개 채움 · 약 ${res['usd']:.3f}|{lid}")
+        return None
+
+    jobs.start(_paths(), jid, work, inline=_inline())
+    return redirect(url_for("studio.job_page", jid=jid))
+
+
+@bp.post("/vocab/w/<int:wid>")
+@teacher_required
+def vocab_word_edit(wid: int):
+    check_csrf()
+    con = get_db()
+    w = con.execute("SELECT * FROM words WHERE id = ?", (wid,)).fetchone() or abort(404)
+    if request.form.get("delete") == "1":
+        con.execute("DELETE FROM vocab_cards WHERE word_id = ?", (wid,))
+        con.execute("DELETE FROM words WHERE id = ?", (wid,))
+    else:
+        vocab.edit_word(con, wid, meaning=request.form.get("meaning", ""), pos=request.form.get("pos", ""))
+    back = url_for("studio.vocab_list", lid=w["list_id"], day=w["day"], q=request.form.get("q", ""))
+    return redirect(back + f"#w{wid}")
+
+
+@bp.get("/vocab/<lid>.csv")
+@teacher_required
+def vocab_csv(lid: str):
+    con = get_db()
+    row = vocab.get_list(con, lid) or abort(404)
+    return Response("\ufeff" + vocab.export_csv(con, lid), mimetype="text/csv",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(row['name'])}.csv"})
+
+
+@bp.post("/vocab/<lid>/delete")
+@teacher_required
+def vocab_delete(lid: str):
+    check_csrf()
+    con = get_db()
+    row = vocab.get_list(con, lid) or abort(404)
+    if request.form.get("confirm_name", "").strip() != row["name"]:
+        return _vocab_list_page(lid, 400, error="확인용 목록 이름이 맞지 않아요")
+    vocab.delete_list(con, lid)
+    return redirect(url_for("studio.vocab_page"))
+
+
+@bp.post("/s/<sid>/vocab")
+@teacher_required
+def student_vocab_plan(sid: str):
+    check_csrf()
+    con = get_db()
+    service.student(con, sid) or abort(404)
+    f = request.form
+    try:
+        vocab.set_plan(con, sid, f.get("list_id", ""), int(f.get("daily_new") or 20), int(f.get("start_day") or 1),
+                       active=f.get("active", "1") == "1")
+    except (vocab.VocabProblem, ValueError) as e:
+        abort(400, str(e))
+    return redirect(url_for("teacher.student_page", sid=sid) + "#vocab")
+
+
+@bp.get("/s/<sid>/vocab/test")
+@teacher_required
+def student_vocab_test(sid: str):
+    """종이 단어 시험 (브라우저 인쇄) — 많이 틀린 것 · 상자가 낮은 것부터. 정답은 마지막 쪽에."""
+    con = get_db()
+    s = service.student(con, sid) or abort(404)
+    try:
+        n = int(request.args.get("n") or 30)
+    except ValueError:
+        n = 30
+    rows = vocab.test_words(con, sid, n)
+    rng = random.Random(sid + db.today_kst())
+    items = [{"w": r, "mode": "ko" if i % 2 == 0 else "en"} for i, r in enumerate(rows)]
+    rng.shuffle(items)
+    return render_template("web/t_vocab_test.html.j2", s=s, items=items, today=db.today_kst())

@@ -33,6 +33,62 @@ def passage_reply(task: str, *, altered: bool = False) -> dict:
     return d
 
 
+def craft_reply(task: str, bad: bool = False) -> dict:
+    """요청한 칸마다 규칙에 맞는 답 (지문을 기계적으로 바꿔서) — bad면 첫 칸의 지문 글을 한 낱말 바꾼다."""
+    en = task.split("]\n", 1)[1].split("\n\n[해석", 1)[0].strip()
+    keys = re.findall(r"^- (\S+:\S+(?: \S+)?)$", task.split("[쓸 문항", 1)[1], re.M)
+    ss = re.split(r"(?<=[.!?])\s+", en)
+    ch = ["first idea", "second idea", "third idea", "fourth idea", "fifth idea"]
+    out = []
+    for key in keys:
+        g = key.split(":")[0]
+        q = {"key": key, "answer": 2, "why": ["근거는 2번 문장"]}
+        if g in ("gist", "topic", "title", "match", "mismatch"):
+            q.update(text=en, choices=ch)
+        elif g == "summary":
+            q.update(text=en, after="Memory (A) when we (B) it.", combos=[[f"a{i}", f"b{i}"] for i in range(5)])
+        elif g == "blank":
+            w = ss[0].split()
+            q.update(text=" ".join(["________"] + w[1:] + ss[1:]), choices=[w[0], "x1", "x2", "x3", "x4"], answer=1)
+        elif key == "etc:함축의미":
+            w = en.split(" ", 1)
+            q.update(text=f"[u|{w[0]}] {w[1]}", choices=ch)
+        elif g == "irrelevant":
+            mid = ss[1:3] + ["Bananas are yellow."] + ss[3:5]
+            parts = [ss[0]] + [f"{c} {x}" for c, x in zip("①②③④⑤", mid, strict=False)]
+            q.update(text=" ".join(parts + ss[5:]), answer=3)
+        elif key in ("grammar:밑줄", "vocab:밑줄"):
+            w = en.split(" ")
+            idx = [1, 5, 9, 13, 17]
+            orig = w[idx[1]]
+            for c, i in zip("①②③④⑤", idx, strict=True):
+                w[i] = f"[{c}|{w[i] + 'zz' if c == '②' else w[i]}]"
+            q.update(text=" ".join(w), fix=orig, answer=2)
+        elif key in ("grammar:양자택일", "vocab:양자택일"):
+            w = en.split(" ")
+            idx = [2, 6, 10]
+            right = [w[i] for i in idx]
+            for lab, i in zip("ABC", idx, strict=True):
+                w[i] = f"[({lab}) {w[i]} / wrong{lab}]"
+            combos = [[f"o{i}a", f"o{i}b", f"o{i}c"] for i in range(5)]
+            combos[1] = right
+            q.update(text=" ".join(w),
+                     boxes=[{"label": f"({x})", "answer": r} for x, r in zip("ABC", right, strict=True)],
+                     combos=combos, answer=2)
+        elif key == "etc:순서":
+            q.update(given=ss[0], parts={"(C)": " ".join(ss[1:3]), "(A)": " ".join(ss[3:5]), "(B)": " ".join(ss[5:])},
+                     order="C-A-B")
+        elif key == "etc:삽입":
+            rest = ss[:3] + ss[4:]
+            marks = ["①", "②", "③", "④", "⑤"] + [""] * 20
+            text = " ".join(f"{x} ( {c} )" if c else x for x, c in zip(rest, marks, strict=False))
+            q.update(given=ss[3], text=text, answer=3)
+        out.append(q)
+    if bad and out and "text" in out[0]:
+        out[0]["text"] = out[0]["text"].replace(" the ", " a ", 1)
+    return {"questions": out}
+
+
 class FakeClaude:
     def __init__(self):
         self.got: list[dict] = []
@@ -106,6 +162,24 @@ class FakeClaude:
                 system = "".join(b.get("text", "") for b in body.get("system") or [])
                 if "TUTORKIT-CLASSIFY" in system:                     # 기출 경향 분류 (ai/classify.py)
                     return self._classify(body, task)
+                if "TUTORKIT-WORDS" in system:                        # 단어 뜻 채우기 (ai/words.py)
+                    ws = [json.loads(x) for x in body["messages"][0]["content"][-1]["text"].splitlines()[1:]]
+                    text = json.dumps({"words": [{"id": w["id"], "pos": "동사", "meaning": f"{w['word']}의 뜻",
+                                                  "ex_en": f"I {w['word']} it." if w["need_ex"] else "",
+                                                  "ex_ko": "예문 해석" if w["need_ex"] else ""} for w in ws]},
+                                      ensure_ascii=False)
+                    return self._send(200, {"id": "msg_fake", "type": "message", "role": "assistant",
+                                            "model": body["model"], "content": [{"type": "text", "text": text}],
+                                            "stop_reason": "end_turn", "usage": {"input_tokens": 900,
+                                                                                 "output_tokens": 900}})
+                if "TUTORKIT-CRAFT" in system:                        # 유형 × 난이도 변형 (ai/craft.py)
+                    first = len(body["messages"]) == 1
+                    text = json.dumps(craft_reply(body["messages"][0]["content"][-1]["text"],
+                                                  bad=fake.mode == "craft_bad_first" and first), ensure_ascii=False)
+                    return self._send(200, {"id": "msg_fake", "type": "message", "role": "assistant",
+                                            "model": body["model"], "content": [{"type": "text", "text": text}],
+                                            "stop_reason": "end_turn", "usage": {"input_tokens": 4000,
+                                                                                 "output_tokens": 1200}})
                 if "TUTORKIT-TEXTBOOK-READ" in system:                # 교과서 본문 읽기 (ai/textbook.py)
                     return self._textbook_read(body)
                 if "TUTORKIT-TEXTBOOK-WRITE" in system:               # 풀이 쓰기

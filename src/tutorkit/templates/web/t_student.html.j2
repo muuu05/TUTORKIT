@@ -25,6 +25,30 @@
   <a class="card act" href="{{ url_for('studio.paper_page', sid=s.id) }}"><b>종이 답 입력</b><span class="muted small">종이로 푼 시험 · 워크북 점수를 기록에 넣어요</span></a>
 </div>
 
+<h2 id="vocab">단어 {% if vp.plan %}<span class="muted small">{{ vp.list.name }}</span>{% endif %}</h2>
+<div class="card">
+  {% if vp.plan %}
+  <p class="small" style="margin:0">외움 <b>{{ vp.mastered }}</b> · 익히는 중 <b>{{ vp.learning }}</b> · 아직 안 봄 {{ vp.total - vp.seen }} / {{ vp.total }}
+    · 연속 {{ vp.streak }}일 · 오늘 {% if vp.today.done %}<span class="chip done">끝냄</span>{% else %}{{ vp.today.row.answered if vp.today.row else 0 }}개 풂 (남음 {{ vp.today.due + vp.today.new }}){% endif %}</p>
+  {% if vp.days %}<p class="muted small" style="margin:6px 0 0">최근: {% for d in vp.days[:7] %}{{ d.day[5:]|replace('-', '/') }} {{ d.correct }}/{{ d.answered }}{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+  {% if vp.weak %}<p class="small" style="margin:8px 0 0"><b>자주 틀리는 단어</b> — {% for c in vp.weak %}<span class="en">{{ c.word }}</span> <span class="muted">({{ c.wrong }})</span>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+  <p style="margin:10px 0 0"><a class="btn small" href="{{ url_for('studio.student_vocab_test', sid=s.id, n=30) }}">종이 단어 시험 (약한 단어 30개)</a></p>
+  {% else %}<p class="muted small" style="margin:0">아직 단어 계획이 없어요 — 아래에서 목록과 하루 새 단어 수를 정하면 학생 화면에 '오늘의 단어'가 떠요.</p>{% endif %}
+  {% if word_lists %}
+  <form method="post" action="{{ url_for('studio.student_vocab_plan', sid=s.id) }}" class="form-grid" style="margin-top:12px">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>목록<select name="list_id">{% for l in word_lists %}<option value="{{ l.id }}" {{ 'selected' if vp.plan and vp.plan.list_id == l.id }}>{{ l.name }} ({{ l.n }}개)</option>{% endfor %}</select></label>
+    <div class="row" style="gap:8px">
+      <label class="grow">하루 새 단어<input type="number" name="daily_new" min="0" max="60" value="{{ vp.plan.daily_new if vp.plan else 20 }}" inputmode="numeric"></label>
+      <label class="grow">시작 DAY<input type="number" name="start_day" min="0" max="999" value="{{ vp.plan.start_day if vp.plan else 1 }}" inputmode="numeric"></label></div>
+    <label class="small"><input type="checkbox" name="active" value="1" {{ 'checked' if not vp.plan or vp.plan.active }}> 켜기 (끄면 학생 화면에서 사라져요 · 기록은 남음)</label>
+    <input type="hidden" name="active" value="0">
+    <div class="row"><button class="btn small primary" type="submit">저장</button>
+      <span class="muted small">복습할 단어는 새 단어 수와 별개로 매일 나와요</span></div>
+  </form>
+  {% else %}<p class="small" style="margin:8px 0 0"><a href="{{ url_for('studio.vocab_page') }}">단어 목록 만들기 →</a></p>{% endif %}
+</div>
+
 <h2>과제 <span class="muted small">{{ history|length }}</span></h2>
 {% if history %}
 <div class="stack">

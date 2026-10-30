@@ -143,3 +143,19 @@ def as_assignment(row: sqlite3.Row) -> dict:
     """초안을 과제 화면 함수(lesson_page · homework_page)에 넘기는 모양으로 — 미리보기용."""
     return {"id": row["id"], "kind": row["kind"], "title": row["title"], "set_id": row["set_id"],
             "qset": row["qset"], "page": row["page"], "show_answers": 1, "due": None, "active": 1}
+
+
+def recheck(con: sqlite3.Connection) -> int:
+    """저장된 지문의 검사 결과를 지금 규칙으로 다시 (새 판이 켜질 때 한 번 — 규칙이 바뀌면 옛 오류 ·
+      경고가 남지 않게)."""
+    n = 0
+    for row in con.execute("SELECT id, name, body, source FROM passages").fetchall():
+        try:
+            L = builder.read_passage(row["body"], row["name"])
+            sources = json.loads(row["source"]) if row["source"] else None
+            probs = builder.check(L, sources=sources)
+        except Exception:  # noqa: BLE001 — 읽히지 않는 지문은 그대로 둔다
+            continue
+        con.execute("UPDATE passages SET problems = ? WHERE id = ?", (json.dumps(probs, ensure_ascii=False), row["id"]))
+        n += 1
+    return n

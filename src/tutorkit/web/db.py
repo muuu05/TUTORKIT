@@ -31,13 +31,14 @@ import secrets
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = "8"           # 1: events가 운영 DB 안에 있던 판 (2.0.0.dev4) · 3: 지문 · 초안 · 작업 (2.0.0.dev12)
+SCHEMA_VERSION = "9"           # 1: events가 운영 DB 안에 있던 판 (2.0.0.dev4) · 3: 지문 · 초안 · 작업 (2.0.0.dev12)
 #                                4: 모의고사 가져오기 · AI 사용량, 지문의 출처(origin) · 대조 원본(source) (2.0.0.dev13)
 #                                5: 기출 경향 — 내신 시험지(papers) · 분류(trend_items) (2.0.0.dev21)
 #                                6: 인쇄용 PDF(prints) (2.0.0.dev22)
 #                                7: 단원 워크북(units) · 종이 답(assignments.paper) · 인쇄한 세트(prints.set_id)
 #                                   (2.0.0.dev23)
 #                                8: 학교(schools) · 학생의 학교(students.school_id) — 학교별 출제 스타일 (2.0.0.dev24)
+#                                9: 단어(word_lists · words · vocab_plans · vocab_cards · vocab_days) (2.0.0.dev25)
 ANALYTICS_VERSION = "2"           # 2: contents.params — 만든 설정 기록 (2.0.0.dev19)
 KST = dt.timezone(dt.timedelta(hours=9))
 DB_NAME = "tutorkit.db"
@@ -193,6 +194,57 @@ CREATE TABLE IF NOT EXISTS prints (
   problems TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL,
   expires_at TEXT
+);
+CREATE TABLE IF NOT EXISTS word_lists (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS words (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  list_id TEXT NOT NULL,
+  day INTEGER NOT NULL DEFAULT 0,
+  ord INTEGER NOT NULL DEFAULT 0,
+  word TEXT NOT NULL,
+  pos TEXT NOT NULL DEFAULT '',
+  meaning TEXT NOT NULL DEFAULT '',
+  ctx_en TEXT NOT NULL DEFAULT '',
+  ctx_ko TEXT NOT NULL DEFAULT '',
+  ctx_src TEXT NOT NULL DEFAULT '',
+  ex_en TEXT NOT NULL DEFAULT '',
+  ex_ko TEXT NOT NULL DEFAULT '',
+  UNIQUE (list_id, word)
+);
+CREATE INDEX IF NOT EXISTS words_list ON words (list_id, day, ord);
+CREATE TABLE IF NOT EXISTS vocab_plans (
+  student_id TEXT PRIMARY KEY,
+  list_id TEXT NOT NULL,
+  daily_new INTEGER NOT NULL DEFAULT 20,
+  start_day INTEGER NOT NULL DEFAULT 1,
+  active INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS vocab_cards (
+  student_id TEXT NOT NULL,
+  word_id INTEGER NOT NULL,
+  box INTEGER NOT NULL DEFAULT 0,
+  due TEXT NOT NULL,
+  right INTEGER NOT NULL DEFAULT 0,
+  wrong INTEGER NOT NULL DEFAULT 0,
+  first_at TEXT NOT NULL,
+  last_at TEXT NOT NULL,
+  PRIMARY KEY (student_id, word_id)
+);
+CREATE INDEX IF NOT EXISTS vocab_due ON vocab_cards (student_id, due);
+CREATE TABLE IF NOT EXISTS vocab_days (
+  student_id TEXT NOT NULL,
+  day TEXT NOT NULL,
+  new INTEGER NOT NULL DEFAULT 0,
+  answered INTEGER NOT NULL DEFAULT 0,
+  correct INTEGER NOT NULL DEFAULT 0,
+  done INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (student_id, day)
 );
 CREATE TABLE IF NOT EXISTS schools (
   id TEXT PRIMARY KEY,

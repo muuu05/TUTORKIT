@@ -160,7 +160,10 @@ _LEGACY = [
     (re.compile(r"<span class=['\"]ko['\"]>(.*?)</span>", re.S), r"\1"),
     (re.compile(r"<i>(.*?)</i>", re.S), r"`\1`"),
 ]
-_ANY_TAG = re.compile(r"</?[a-zA-Z][a-zA-Z0-9]*(\s[^<>]*)?/?>")
+# 진짜 HTML 태그 이름만 — 해석 속 〈Minority Report〉 같은 꺾쇠 제목(<Minority Report>)은 태그가 아니다 (2026-10-30)
+_HTML_NAMES = ("a|abbr|b|big|blockquote|br|code|del|div|em|font|h[1-6]|hr|i|img|ins|kbd|li|mark|ol|p|pre|q|s|"
+               "small|span|strike|strong|sub|sup|table|tbody|td|th|thead|tr|tt|u|ul")
+_ANY_TAG = re.compile(rf"</?(?:{_HTML_NAMES})(?:\s[^<>]*)?/?>", re.I)
 
 
 def upgrade_legacy_html(s: str) -> tuple[str, int]:

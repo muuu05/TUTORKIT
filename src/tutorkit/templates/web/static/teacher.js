@@ -36,3 +36,26 @@
     });
   });
 })();
+
+/* 유형 × 난이도 변형 문제 — 고른 지문 수 × 칸 합을 바로 보여 준다 */
+(() => {
+  "use strict";
+  const f = document.querySelector("form[data-craft]");
+  if (!f) return;
+  const show = () => {
+    const p = f.querySelectorAll("input[name=pid]:checked").length;
+    let n = 0;
+    f.querySelectorAll("input[data-cell]").forEach((i) => { n += Math.max(0, parseInt(i.value || "0", 10) || 0); });
+    f.querySelector("[data-craft-p]").textContent = p;
+    f.querySelector("[data-craft-n]").textContent = n;
+    f.querySelector("[data-craft-total]").textContent = p * n;
+  };
+  f.querySelectorAll("[data-preset]").forEach((a) => a.addEventListener("click", (e) => {
+    e.preventDefault();                                   // 고른 지문은 그대로 두고 칸만 채운다
+    const p = JSON.parse(a.dataset.preset || "{}");
+    f.querySelectorAll("input[data-cell]").forEach((i) => { i.value = p[i.name.slice(2)] || 0; });
+    show();
+  }));
+  f.addEventListener("input", show);
+  f.addEventListener("change", show);
+})();

@@ -1,0 +1,26 @@
+{% extends "web/t_base.html.j2" %}
+{% block title %}단어{% endblock %}
+{% block content %}
+<p class="small"><a href="{{ url_for('teacher.more_page') }}">← 더 보기</a></p>
+<h1>단어</h1>
+<p class="muted small">단어 목록을 올리고 학생마다 하루 새 단어 수를 정하면, 학생 폰에 <b>오늘의 단어</b>가 떠요.
+  올린 모의고사 · 교과서 지문 속 문장에서 그 단어를 찾아 함께 보여 주고(실전 독해 문맥), 틀린 단어는 자주 · 아는 단어는 드물게 다시 물어요(간격 반복).</p>
+{% if error %}<p class="alert small" role="alert">{{ error }}</p>{% endif %}
+{% if rows %}<div class="stack">{% for r in rows %}
+  <a class="card" href="{{ url_for('studio.vocab_list', lid=r.id) }}" style="text-decoration:none;color:inherit">
+    <b>{{ r.name }}</b>
+    <div class="muted small">단어 {{ r.n }}개{% if r.days %} · DAY {{ r.days }}까지{% endif %} · 지문 문맥 {{ r.with_ctx }}개{% if r.no_meaning %} · <span class="late">뜻 없음 {{ r.no_meaning }}</span>{% endif %} · 학생 {{ r.students }}명</div>
+  </a>{% endfor %}</div>
+{% else %}<p class="muted small">아직 목록이 없어요.</p>{% endif %}
+<h2>새 목록</h2>
+<form method="post" action="{{ url_for('studio.vocab_add') }}" enctype="multipart/form-data" class="card form-grid" data-busy="올리는 중…">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label>목록 이름<input type="text" name="name" maxlength="40" placeholder="예: 수능 필수 2000" required autocomplete="off"></label>
+  <label>CSV · 텍스트 파일 <span class="muted small" style="font-weight:400">(day,word,meaning — 뜻은 비워도 돼요)</span><input type="file" name="file" accept=".csv,.txt,text/csv,text/plain"></label>
+  <details><summary class="small">붙여 넣기</summary>
+    <label style="margin-top:8px">단어<textarea name="text" rows="8" placeholder="DAY 01&#10;provide&#10;develop, 개발하다&#10;cultural - 문화의"></textarea></label></details>
+  <div class="row"><button class="btn primary" type="submit">올리기</button>
+    <span class="muted small">올리면 지문 속 문장부터 찾아요. 뜻 · 예문은 목록 화면의 [뜻 · 예문 채우기]로</span></div>
+</form>
+{% endblock %}
+{% block after %}<script src="{{ url_for('static', filename='teacher.js') }}"></script>{% endblock %}

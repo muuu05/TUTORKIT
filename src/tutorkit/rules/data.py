@@ -155,6 +155,8 @@ def has_summary(L, ctx):
 
 @rule("D112", "정답 반영 내용(done) 있음 — 교사용", severity=W, scope=P)
 def has_done(L, ctx):
+    if L.passage.type == "교과서":                   # 교과서 본문은 원래 문항이 없어 '정답 반영'이 없다
+        return
     if not L.passage.done.strip():
         yield Finding("done 비어 있음 (교사용 핵심 정리에 정답이 빠짐)")
 

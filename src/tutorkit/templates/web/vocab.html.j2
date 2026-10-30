@@ -1,0 +1,43 @@
+{% extends "web/base.html.j2" %}
+{% block title %}오늘의 단어{% endblock %}
+{% block top %}
+<div class="top">
+  <span class="brand"><a href="{{ url_for('student.home') }}" style="color:inherit;text-decoration:none"><b>tutorkit</b></a></span>
+  <nav><span class="small muted">{{ t.row.answered if t.row else 0 }}개 풂{% if t.due or t.new %} · 남음 {{ t.due + t.new }}{% endif %}</span></nav>
+</div>
+{% endblock %}
+{% block content %}
+{% macro sent(parts) -%}{% for txt, hit in parts %}{% if hit %}<b class="hit">{{ txt }}</b>{% else %}{{ txt }}{% endif %}{% endfor %}{%- endmacro %}
+{% if res %}
+  <div class="card vocab-res {{ 'ok' if res.ok else 'no' }}">
+    <p class="big">{{ '맞았어요' if res.ok else '다시 볼게요' }}{% if res.mastered %} · 외웠어요!{% endif %}</p>
+    <p class="w en">{{ res.word }} <span class="muted small">{{ res.pos }}</span></p>
+    <p class="m">{{ res.meaning }}</p>
+    {% if res.ctx %}<div class="ctx"><span class="badge">지문 속 문장</span><p class="en">{{ sent(res.ctx) }}</p>
+      {% if res.ctx_ko %}<p class="muted small">{{ res.ctx_ko }}</p>{% endif %}<p class="muted small">— {{ res.ctx_src }}</p></div>
+    {% elif res.ex %}<div class="ctx"><span class="badge">예문</span><p class="en">{{ sent(res.ex) }}</p><p class="muted small">{{ res.ex_ko }}</p></div>{% endif %}
+    {% if not res.ok %}<p class="muted small">틀린 단어는 오늘 안에 한 번 더 나와요.</p>{% endif %}
+  </div>
+  <a class="btn primary block" href="{{ url_for('student.vocab_page') }}" autofocus>다음</a>
+{% elif card %}
+  <div class="card vocab-q">
+    {% if card.new %}<span class="badge">새 단어</span>{% endif %}
+    {% if card.mode == 'ko' %}<p class="w en">{{ card.word }}</p><p class="muted small">뜻을 골라 주세요</p>
+    {% else %}<p class="m">{{ card.meaning }}</p><p class="muted small">영어 단어를 골라 주세요</p>{% endif %}
+    {% set parts = card.ctx or card.ex %}
+    {% if parts %}<div class="ctx"><p class="en">{% for txt, hit in parts %}{% if hit %}<b class="hit">{{ txt if card.mode == 'ko' else '_____' }}</b>{% else %}{{ txt }}{% endif %}{% endfor %}</p>
+      {% if card.ctx %}<p class="muted small">— {{ card.ctx_src }}</p>{% endif %}</div>{% endif %}
+  </div>
+  <form method="post" action="{{ url_for('student.vocab_answer') }}" class="stack vocab-opts">
+    <input type="hidden" name="wid" value="{{ card.wid }}">
+    {% for o in card.options %}<button class="btn block {{ 'en' if card.mode == 'en' }}" type="submit" name="pick" value="{{ o.id }}">{{ o.text }}</button>{% endfor %}
+  </form>
+{% else %}
+  <div class="card vocab-done">
+    {% if not t.plan %}<p class="big">아직 단어 목록이 없어요</p><p class="muted small">선생님이 목록을 정해 주시면 여기에 오늘의 단어가 나와요.</p>
+    {% else %}<p class="big">오늘 단어 끝!</p>
+      <p class="muted small">{{ t.row.answered if t.row else 0 }}개를 풀었어요{% if t.row and t.row.answered %} · {{ t.row.correct }}개 맞힘{% endif %}. 내일 다시 만나요.</p>{% endif %}
+  </div>
+  <a class="btn block" href="{{ url_for('student.home') }}">내 과제로</a>
+{% endif %}
+{% endblock %}

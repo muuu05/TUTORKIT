@@ -25,6 +25,14 @@
   {% endif %}
 </div>
 
+{% if p.type == '교과서' and (not p.points or not p.summary) %}
+<form method="post" action="{{ url_for('studio.passage_author', pid=row.id) }}" class="card form-grid" style="margin-top:12px" data-busy="시작하는 중…">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div><b>교과서 지문 — 영상 · 변형용 데이터 쓰기</b> <span class="muted small">지금은 본문 · 해석만 있어서 출제 포인트 · 요지가 비어 있어요(위 경고).
+    Claude가 출제 포인트 · 요지 · 변형 데이터 · 장면을 쓰고, 영어 · 해석은 글자 그대로 대조해요 (약 $0.01~0.03, Haiku).</span></div>
+  <div class="row"><button class="btn primary" type="submit">데이터 쓰기</button></div>
+</form>
+{% endif %}
 <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px">
   <a class="btn" href="{{ url_for('studio.board_page', pid=row.id) }}">수업 화면(판서) 열기</a>
   {% if not errs %}<a class="btn" href="{{ url_for('studio.print_page', p=row.id) }}">내신 자료 PDF</a>{% endif %}
@@ -64,6 +72,7 @@
 </form>
 
 <h2>변형 숙제 만들기</h2>
+<p class="small"><a class="btn small" href="{{ url_for('studio.craft_page', p=row.id) }}">유형 × 난이도로 많이 만들기 (Claude) →</a></p>
 <form method="post" action="{{ url_for('studio.make_homework', pid=row.id) }}" class="card form-grid">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <div class="checks">

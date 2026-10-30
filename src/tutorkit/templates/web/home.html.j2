@@ -29,6 +29,14 @@
 {% endblock %}
 {% block content %}
 <h1>{{ student.alias }}님, 안녕하세요</h1>
+{% if words.plan %}
+<a class="card task vocab-card" href="{{ url_for('student.vocab_page') }}">
+  <span class="kind"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5 H11 V19 H4 Z M13 5 H20 V19 H13 Z"/></svg></span>
+  <span class="grow"><span class="t">오늘의 단어</span><br>
+    <span class="m">{% if words.done %}오늘 끝냄 · 내일 또 만나요{% else %}복습 {{ words.due }} · 새 단어 {{ words.new }}{% endif %}</span></span>
+  {% if words.done %}<span class="chip done">끝</span>{% else %}<span class="go" aria-hidden="true">›</span>{% endif %}
+</a>
+{% endif %}
 <h2>할 일 <span class="muted small">{{ todo|length }}</span></h2>
 {% if todo %}<div class="stack">{% for i in todo %}{{ item(i) }}{% endfor %}</div>
 {% else %}<p class="note">지금은 할 과제가 없어요.</p>{% endif %}

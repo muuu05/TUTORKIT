@@ -81,7 +81,7 @@ def reissue_code(con: sqlite3.Connection, sid: str) -> str:
 def delete_student(con: sqlite3.Connection, sid: str) -> None:
     """학생 삭제 — 배정 · 시도 · 알림 주소 · 학습 분석 DB의 행동 기록까지 모두 (되돌릴 수 없음)."""
     with db.Tx(con):
-        for table in ("attempts", "targets", "push_subs", "notices"):
+        for table in ("attempts", "targets", "push_subs", "notices", "vocab_plans", "vocab_cards", "vocab_days"):
             con.execute(f"DELETE FROM {table} WHERE student_id = ?", (sid,))
         con.execute("DELETE FROM students WHERE id = ?", (sid,))
         analytics.forget(con, sid)

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ s.alias }} 단어 시험 {{ today }}</title>
+<style>
+  body { font-family: "Noto Sans KR", "Apple SD Gothic Neo", sans-serif; margin: 24px; color: #111; background: #fff; }
+  h1 { font-size: 20px; margin: 0 0 4px; } .muted { color: #666; font-size: 13px; }
+  .bar { display: flex; gap: 8px; margin: 12px 0 18px; } .bar button, .bar a { font-size: 14px; padding: 6px 12px; }
+  ol { columns: 2; column-gap: 32px; padding-left: 26px; font-size: 15px; }
+  li { break-inside: avoid; padding: 9px 0; border-bottom: 1px solid #ddd; }
+  .q { font-weight: 700; } .line { display: inline-block; min-width: 150px; border-bottom: 1px solid #333; margin-left: 8px; }
+  .key { page-break-before: always; } .key li { padding: 4px 0; font-size: 13px; }
+  @media print { .bar { display: none; } body { margin: 12mm; } }
+  @media (max-width: 600px) { ol { columns: 1; } }
+</style></head><body>
+<h1>단어 시험 · {{ s.alias }}</h1>
+<p class="muted">{{ today }} · {{ items|length }}문항 · 많이 틀린 단어부터</p>
+<div class="bar"><button type="button" onclick="window.print()">인쇄</button>
+  <a href="{{ url_for('teacher.student_page', sid=s.id) }}#vocab">← 학생 화면</a></div>
+{% if not items %}<p>아직 학생이 푼 단어가 없어요 — 오늘의 단어를 며칠 풀고 나면 약한 단어로 시험지가 만들어져요.</p>{% endif %}
+<ol>{% for it in items %}
+  <li>{% if it.mode == 'ko' %}<span class="q">{{ it.w.word }}</span><span class="line"></span>
+      {% else %}<span class="q">{{ it.w.meaning }}</span><span class="line"></span>{% endif %}</li>{% endfor %}</ol>
+{% if items %}<section class="key"><h1>정답</h1><ol>{% for it in items %}
+  <li>{{ it.w.word }} — {{ it.w.meaning }}</li>{% endfor %}</ol></section>{% endif %}
+</body></html>

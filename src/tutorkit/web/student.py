@@ -21,7 +21,7 @@ from flask import (
     url_for,
 )
 
-from . import db, get_db, limiter, notify, service
+from . import db, get_db, limiter, notify, service, vocab
 from .security import client_ip
 from .service import ServiceError
 
@@ -63,7 +63,40 @@ def home():
     items = service.student_assignments(get_db(), s["id"])
     todo = [i for i in items if i["status"] != "done"]
     done = [i for i in items if i["status"] == "done"]
-    return render_template("web/home.html.j2", student=s, todo=todo, done=done, today=db.today_kst())
+    return render_template("web/home.html.j2", student=s, todo=todo, done=done, today=db.today_kst(),
+                           words=vocab.today(get_db(), s["id"]))
+
+
+@bp.get("/vocab")
+def vocab_page():
+    """오늘의 단어 — 한 번에 한 단어 (정답은 서버만 안다)."""
+    s = current_student()
+    if s is None:
+        return redirect(url_for("student.home", next=request.path))
+    con = get_db()
+    card = vocab.next_card(con, s["id"])
+    resp = make_response(render_template("web/vocab.html.j2", student=s, card=card, res=None,
+                                         t=vocab.today(con, s["id"])))
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@bp.post("/vocab")
+def vocab_answer():
+    s = current_student()
+    if s is None:
+        return redirect(url_for("student.home"))
+    if not same_origin():
+        abort(403)
+    con = get_db()
+    try:
+        res = vocab.answer(con, s["id"], int(request.form.get("wid") or 0), int(request.form.get("pick") or 0))
+    except (vocab.VocabProblem, ValueError):
+        return redirect(url_for("student.vocab_page"))
+    resp = make_response(render_template("web/vocab.html.j2", student=s, card=None, res=res,
+                                         t=vocab.today(con, s["id"])))
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 @bp.post("/login")

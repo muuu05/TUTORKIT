@@ -1,0 +1,59 @@
+{% extends "web/t_base.html.j2" %}
+{% block title %}{{ row.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{{ url_for('studio.vocab_page') }}">← 단어</a></p>
+<h1>{{ row.name }}</h1>
+<p class="muted small">단어 {{ info.n }}개 · 지문 문맥 {{ info.with_ctx }}개 · 학생 {{ info.students }}명</p>
+{% if error %}<p class="alert small" role="alert">{{ error }}</p>{% endif %}
+{% if args.get('added') %}<p class="note small">{{ args.get('added') }}개를 더했어요{% if args.get('ctx') %} · 지문 속 문장 {{ args.get('ctx') }}개를 찾았어요{% endif %}.</p>
+{% elif args.get('ctx') %}<p class="note small">지문 속 문장 {{ args.get('ctx') }}개를 찾았어요.</p>{% endif %}
+{% if args.get('msg') %}<p class="note small">{{ args.get('msg') }}</p>{% endif %}
+
+<div class="stack">
+<form method="post" action="{{ url_for('studio.vocab_fill', lid=row.id) }}" class="card form-grid" data-busy="시작하는 중…">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div><b>뜻 · 예문 채우기 (Claude)</b> <span class="muted small">— 뜻이 빈 단어 {{ info.no_meaning }}개 · 지문 문맥이 없는 단어는 짧은 예문(작성)까지. 직접 적은 뜻은 덮지 않아요.</span></div>
+  <label>모델<select name="model">{% for k, m in models.items() %}<option value="{{ k }}" {{ 'selected' if k == model }}>{{ m.label|replace(' — ', ' · ') }} · 약 {{ (est[k] * todo)|usd }}</option>{% endfor %}</select></label>
+  <div class="row"><button class="btn primary" type="submit" {{ 'disabled' if not key or not todo }}>채우기 ({{ todo }}개)</button></div>
+</form>
+<div class="row" style="gap:8px;flex-wrap:wrap">
+  <form method="post" action="{{ url_for('studio.vocab_contexts', lid=row.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <button class="btn small" type="submit">지문 속 문장 다시 찾기</button></form>
+  <a class="btn small" href="{{ url_for('studio.vocab_csv', lid=row.id) }}">CSV 내려받기</a>
+</div>
+</div>
+
+<h2>단어</h2>
+<form method="get" class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">
+  <select name="day" aria-label="DAY" onchange="this.form.submit()">{% for d in days %}<option value="{{ d }}" {{ 'selected' if d == day and not q }}>DAY {{ '%02d'|format(d) }}</option>{% endfor %}</select>
+  <input type="search" name="q" value="{{ q }}" placeholder="단어 · 뜻 찾기" style="flex:1;min-width:120px">
+  <button class="btn small" type="submit">보기</button>
+</form>
+<div class="stack" style="gap:6px">{% for w in rows %}
+  <form method="post" action="{{ url_for('studio.vocab_word_edit', wid=w.id) }}" class="card" id="w{{ w.id }}" style="padding:10px 12px">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="q" value="{{ q }}">
+    <div class="row" style="gap:6px;align-items:baseline"><b class="en grow">{{ w.word }}</b><span class="muted small">DAY {{ w.day }}</span></div>
+    <div class="row" style="gap:6px;margin-top:4px">
+      <input type="text" name="pos" value="{{ w.pos }}" maxlength="10" placeholder="품사" style="width:64px" aria-label="품사">
+      <input type="text" name="meaning" value="{{ w.meaning }}" maxlength="120" placeholder="뜻" style="flex:1" aria-label="뜻">
+      <button class="btn small" type="submit">저장</button></div>
+    {% if w.ctx_en %}<div class="small" style="margin-top:6px"><span class="badge">지문</span> <span class="en">{{ w.ctx_en }}</span> <span class="muted">— {{ w.ctx_src }}</span></div>
+    {% elif w.ex_en %}<div class="small" style="margin-top:6px"><span class="badge">예문(작성)</span> <span class="en">{{ w.ex_en }}</span> <span class="muted">{{ w.ex_ko }}</span></div>{% endif %}
+  </form>{% else %}<p class="muted small">단어가 없어요.</p>{% endfor %}</div>
+
+<h2>더하기</h2>
+<form method="post" action="{{ url_for('studio.vocab_list_add', lid=row.id) }}" enctype="multipart/form-data" class="card form-grid">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label>CSV · 텍스트 파일<input type="file" name="file" accept=".csv,.txt,text/csv,text/plain"></label>
+  <label>붙여 넣기<textarea name="text" rows="4" placeholder="DAY 51&#10;word, 뜻"></textarea></label>
+  <div class="row"><button class="btn" type="submit">더하기</button></div>
+</form>
+<details class="fold"><summary>목록 지우기</summary>
+<form method="post" action="{{ url_for('studio.vocab_delete', lid=row.id) }}" class="card form-grid">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <p class="small" style="margin:0">이 목록과 학생들의 이 목록 기록(외운 단어 · 상자)을 지워요. 되돌릴 수 없어요.</p>
+  <label>확인을 위해 목록 이름을 그대로 적어 주세요<input type="text" name="confirm_name" autocomplete="off" required></label>
+  <div class="row"><button class="btn small" type="submit" style="border-color:var(--warn);color:var(--warn)">지우기</button></div>
+</form></details>
+{% endblock %}
+{% block after %}<script src="{{ url_for('static', filename='teacher.js') }}"></script>{% endblock %}

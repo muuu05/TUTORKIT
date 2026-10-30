@@ -280,11 +280,13 @@ class Authored:
 
 def author(client: C.ClaudeClient, model: str, u: Unit, *, exam: str, exam_short: str, name: str,
            variants: bool = True, anim: bool = True, system: list[dict] | None = None,
-           prefix: list[dict] | None = None, rounds: int = FIX_ROUNDS, progress=None) -> Authored:
-    """한 지문 쓰기 → 검사 → 고칠 것이 있으면 알려 주고 다시 (rounds번까지)."""
+           prefix: list[dict] | None = None, rounds: int = FIX_ROUNDS, progress=None, task: str | None = None,
+           lock=None) -> Authored:
+    """한 지문 쓰기 → 검사 → 고칠 것이 있으면 알려 주고 다시 (rounds번까지).
+    task: 묻는 글을 바꿀 때 (교과서), lock: 읽은 JSON 글 → 고정할 칸을 덮어쓴 JSON 글 (검사 전에)."""
     system = system or system_blocks()
-    messages: list[dict] = [{"role": "user", "content": [*(prefix or []), {"type": "text", "text": task_text(
-        u, exam=exam, exam_short=exam_short, variants=variants, anim=anim)}]}]
+    task = task or task_text(u, exam=exam, exam_short=exam_short, variants=variants, anim=anim)
+    messages: list[dict] = [{"role": "user", "content": [*(prefix or []), {"type": "text", "text": task}]}]
     sources = u.sources(exam_short)
     res = Authored(u.no)
     best: list[str] | None = None                    # 지금까지 가장 나은 답의 고칠 것
@@ -298,6 +300,8 @@ def author(client: C.ClaudeClient, model: str, u: Unit, *, exam: str, exam_short
         res.usd = round(res.usd + C.cost_usd(model, usage), 4)          # 요청마다 (요금 구간이 요청 하나 기준)
         try:
             text = parse_json_reply(reply)
+            if lock:
+                text = lock(text)
         except ValueError as e:
             long = " — 너무 길어 끝까지 못 썼어요: variants · anim은 꼭 필요한 것만" if stop == "max_tokens" else ""
             fix = [f"JSON을 읽지 못했어요 ({e}){long}"]
@@ -311,3 +315,40 @@ def author(client: C.ClaudeClient, model: str, u: Unit, *, exam: str, exam_short
         messages += [{"role": "assistant", "content": reply}, {"role": "user", "content": fix_text(fix)}]
     res.fix = [] if res.ok else (best if best is not None else fix)
     return res
+
+
+# ---------------------------------------------------------------------------
+# 교과서 지문 (2.0.0.dev25, 선생님: 지문의 원천은 모의고사 기출 아니면 교과서 — 두 가지로 모든 것을)
+# ---------------------------------------------------------------------------
+def textbook_unit(no: int, sents: list[tuple[str, str]]) -> Unit:
+    """교과서 지문(본문 · 해석이 단원에서 확인된 것) → 대조 원본이 있는 Unit."""
+    return Unit(no, (no,), passage=" ".join(en for en, _ in sents), translation=" ".join(ko for _, ko in sents))
+
+
+def textbook_task(p_json: dict, *, variants: bool = True, anim: bool = True) -> str:
+    want = ["지문 JSON — sents는 아래 그대로(영어 · 해석 글자 그대로, 출제 포인트 자리에만 [[n|표현]] 표지), "
+            "points 5~6(내신 어법 · 어휘 · 서술형으로 나올 만한 곳), summary(요지 · 흐름), keys"]
+    if variants:
+        want.append("variants — 이 지문에 맞는 변형 데이터 "
+                    "(blank · order.split · insert.s · mc · summary · irrelevant 등)")
+    if anim:
+        want.append("anim — 스토리보드 (설명문은 concept, 일화 · 심경 변화는 story)")
+    lines = ["[이번 지문 — 교과서 본문 (선생님이 확인한 본문 · 해석)]",
+             f"exam: {p_json['exam']}", f"exam_short: {p_json['exam_short']}", f"no: {p_json['no']}",
+             "type: 교과서 (원래 문항이 없음 — done은 빈 글, type · title · exam · license는 그대로)", "",
+             f"[완성 데이터 예시 — {DEFAULT_EXAMPLE}]", _example(DEFAULT_EXAMPLE), "",
+             "[지금 데이터 — sents의 영어 · 해석을 한 글자도 바꾸지 않는다]",
+             json.dumps(p_json, ensure_ascii=False, indent=1), "",
+             "[만들 것]", *[f"- {w}" for w in want], "JSON 객체 하나만 낸다 (코드 블록 · 설명 없이)."]
+    return "\n".join(lines)
+
+
+def textbook_lock(p_json: dict):
+    """Claude가 바꾸면 안 되는 칸 — 시험 이름 · 번호 · 유형 · 제목 · license · done은 원래 것으로."""
+    def lock(text: str) -> str:
+        obj = json.loads(text)
+        for k in ("exam", "exam_short", "no", "type", "title", "license"):
+            obj[k] = p_json[k]
+        obj["done"] = ""
+        return json.dumps(obj, ensure_ascii=False, indent=1)
+    return lock

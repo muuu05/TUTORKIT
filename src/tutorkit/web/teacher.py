@@ -34,7 +34,7 @@ from flask import (
 )
 
 from ..variants.model import QuestionSet
-from . import analytics, db, get_db, inapp, limiter, notify, public_url, schools, service
+from . import analytics, db, get_db, inapp, limiter, notify, public_url, schools, service, vocab
 from .security import check_key, client_ip
 from .service import ServiceError
 
@@ -309,7 +309,8 @@ def student_page(sid: str):
     s = service.student(con, sid) or abort(404)
     return render_template("web/t_student.html.j2", s=s, history=service.student_history(con, sid),
                            events=service.recent_events(con, sid), new_code=None,
-                           devices=notify.device_counts(con).get(sid, 0), schools=schools.items(con))
+                           devices=notify.device_counts(con).get(sid, 0), schools=schools.items(con),
+                           vp=vocab.progress(con, sid), word_lists=vocab.lists(con))
 
 
 @bp.post("/s/<sid>/school")
@@ -334,7 +335,8 @@ def student_code(sid: str):
     s = service.student(con, sid) or abort(404)
     code = service.reissue_code(con, sid)
     return render_template("web/t_student.html.j2", s=s, history=service.student_history(con, sid),
-                           events=service.recent_events(con, sid), new_code=code, devices=0, schools=schools.items(con))
+                           events=service.recent_events(con, sid), new_code=code, devices=0, schools=schools.items(con),
+                           vp=vocab.progress(con, sid), word_lists=vocab.lists(con))
 
 
 @bp.post("/s/<sid>/delete")
