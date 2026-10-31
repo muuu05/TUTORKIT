@@ -22,7 +22,7 @@ def original() -> Loaded:
 @pytest.fixture(scope="session")
 def examples() -> list[Loaded]:
     """실제 수업에 쓴 내신 12지문 (2021~2022 고1 학평)."""
-    return load_passages([str(EXAMPLES / "naesin")])
+    return sorted(load_passages([str(EXAMPLES / "naesin")]), key=lambda L: L.path.name)   # 시험은 파일 이름 순서로
 
 
 @pytest.fixture()

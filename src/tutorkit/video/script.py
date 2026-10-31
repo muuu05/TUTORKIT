@@ -254,6 +254,8 @@ def review_script(student: str, misses: list, pool: dict[str, Passage], max_poin
             break
     if not picked:
         raise ValueError(f"{student}: 놓친 포인트가 없어요 — 보충 영상이 필요 없어요")
+    from ..ordering import order_key  # 고른 뒤에는 낮은 번호 지문부터, 지문 안에서는 문장 순서로
+    picked.sort(key=lambda m: (order_key(pool[m.source]) if m.source in pool else (2,), m.s))
     scenes = [_title(f"{student} 보충 설명", f"놓친 포인트 {len(picked)}개",
                      f"{student}, 지난 수업에서 헷갈렸던 부분만 골라서 다시 볼게요.")]
     sources = []

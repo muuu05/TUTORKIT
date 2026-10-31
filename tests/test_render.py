@@ -13,6 +13,9 @@ pytestmark = pytest.mark.slow
 # v1.0으로 만든 PDF의 지문별 쪽수 — 디자인이 그대로인지 보는 회귀 기준
 V1_PAGES = [4, 3, 3, 3, 4, 4, 4, 4, 3, 4, 4, 4]
 V1_MODES = ["normal"] * 5 + ["sum02", "normal", "tight"] + ["normal"] * 4
+# 위 두 줄은 파일 이름 순서(01~12) — 2026-10-31부터 자료는 낮은 번호 순서(시험 연월 → 번호)로
+# 만들어지므로 파일 이름으로 짝짓는다
+V1 = dict(zip([f"{i:02d}" for i in range(1, 13)], zip(V1_PAGES, V1_MODES, strict=True), strict=True))
 
 
 def layout(r, kind):
@@ -32,10 +35,11 @@ def test_naesin_original_passes_layout(original, teacher):
 
 def test_naesin_examples_match_v1_layout(examples):
     items = naesin.autofit([L.passage for L in examples], log=lambda s: None)
-    assert [it.mode for it in items] == V1_MODES
+    want = [V1[L.path.name[:2]] for L in examples]
+    assert [it.mode for it in items] == [m for _, m in want]
     r = naesin.render_items(items, teacher=True)
     starts = [r.anchors[f"p{i}-start"] for i in range(len(items))] + [r.pages]
-    assert [b - a for a, b in zip(starts, starts[1:], strict=False)] == V1_PAGES
+    assert [b - a for a, b in zip(starts, starts[1:], strict=False)] == [n for n, _ in want]
     assert layout(r, "naesin") == []
 
 

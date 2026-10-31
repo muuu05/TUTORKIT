@@ -87,10 +87,11 @@ def test_review_script_retrieval_first(original):
     s = review_script("학생A", misses_for(p.ref), {p.ref: p})
     kinds = [sc.kind for sc in s.scenes]
     assert kinds == ["title", "quiz", "sentence", "quiz", "sentence", "summary", "recap", "end"]
-    q1 = s.scenes[1]
-    assert q1.quiz.options[q1.quiz.answer] == "strengthens"
+    q1, q3 = s.scenes[1], s.scenes[3]              # 같은 지문은 문장 순서로 (3번 → 5번, 2026-10-31)
+    assert q1.quiz.options[q1.quiz.answer] == "that" and q3.quiz.options[q3.quiz.answer] == "strengthens"
     assert "다시 풀어" in q1.beats[0].say
-    assert "맞는 표현인데" in s.scenes[3].beats[0].say            # misjudged 안내
+    assert "맞는 표현인데" in q1.beats[0].say                     # misjudged 안내
+    assert "한 번 더 풀어" in q3.beats[0].say
     assert s.scenes[5].gist == "데이터가 없으면 근거만."
     assert len(s.scenes[-2].bullets) == 3                       # 중복 제거
     assert s.sources == [p.ref]

@@ -665,3 +665,11 @@ def test_materials_are_in_number_order(srv, claude):
                                               "model": "claude-haiku-5-5"}))
     u = json.loads(con_of(srv).execute("SELECT body FROM units").fetchone()["body"])
     assert [s["key"] for s in u["sections"]] == ["29번", "32번"]
+
+
+def test_pc_commands_load_in_number_order():
+    """PC 명령(tutorkit naesin · variant · video …)도 파일 순서가 아니라 낮은 번호부터."""
+    from tutorkit.io import load_passages
+
+    got = [(L.passage.exam_short, L.passage.no) for L in load_passages([str(NAESIN)])]
+    assert got == sorted(got, key=lambda x: (x[0][:7], x[1])) and got[0] == ("2021.11 고1", 30)

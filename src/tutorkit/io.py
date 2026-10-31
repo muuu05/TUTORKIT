@@ -130,7 +130,9 @@ def load_passages(paths: list[str]) -> list[Loaded]:
         raise DataError(problems)
     if not loaded:
         raise DataError(["읽을 지문 파일이 없음"])
-    return loaded
+    from .ordering import sort_passages
+
+    return sort_passages(loaded, key=lambda L: L.passage)       # 만드는 자료는 늘 낮은 번호부터 (2026-10-31 선생님)
 
 
 # ---------------------------------------------------------------------------
