@@ -39,7 +39,9 @@
   <div class="row" style="margin-top:12px">
   {% if row.confirmed_at %}<span class="chip done">확인함 · {{ row.confirmed_at|kst }}</span>
   {% else %}<form method="post" action="{{ url_for('studio.unit_confirm', uid=row.id) }}" data-confirm="의미 한 줄 · 구문 분석 · 흐름 · 어법 정답을 읽어 보셨나요?">
-    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn primary" type="submit">확인했어요 ★</button></form>{% endif %}
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn primary" type="submit">확인했어요 ★</button>
+    {% if u.sections|selectattr('text')|list|length == u.sections|length and not errs %}
+    <button class="btn" type="submit" name="then" value="analysis">확인하고 지문 분석지 PDF</button>{% endif %}</form>{% endif %}
   </div>
 </div>
 

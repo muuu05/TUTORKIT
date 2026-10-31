@@ -7,7 +7,8 @@
   어법 선택 · 지시어 · 조건영작 · 구조 지도 · 흐름 도식 · O/X · 종합 문제. 단원 JSON은 Claude가 쓰고(교과서 본문을 보내 주면), 선생님이 읽고
   확인(★)한 뒤 PDF · 온라인 숙제로 만들어요.</p>
 <p class="row" style="gap:8px;flex-wrap:wrap"><a class="btn" href="{{ url_for('studio.textbook_page') }}">교과서 사진 · PDF로 만들기</a>
-  <a class="btn" href="{{ url_for('studio.unit_mock_page') }}">모의고사 지문으로 만들기</a></p>
+  <a class="btn" href="{{ url_for('studio.unit_mock_page') }}">모의고사 지문으로 만들기</a>
+  <a class="btn" href="{{ url_for('studio.unit_mock_page', purpose='analysis') }}">모의고사 지문 분석지</a></p>
 {% if error %}<p class="alert small" role="alert">{{ error }}</p>{% endif %}
 {% if results %}<div class="card" style="margin-bottom:12px"><ul class="probs">{% for r in results %}
   {% if r.ok %}<li class="{{ 'error' if r.errors }}"><a href="{{ url_for('studio.unit_page', uid=r.id) }}">{{ r.title }}</a> — {{ '새로 저장' if r.created else '바꿔 저장' }}{% if r.errors %} · 오류 {{ r.errors }}{% endif %}</li>

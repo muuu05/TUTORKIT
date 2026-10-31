@@ -1158,6 +1158,8 @@ def unit_confirm(uid: str):
     check_csrf()
     _unit_or_404(uid)
     units.confirm(get_db(), uid)
+    if request.form.get("then") == "analysis":            # 확인하고 바로 지문 분석지 (모의고사 · 교과서)
+        return _unit_analysis(uid)
     return redirect(url_for("studio.unit_page", uid=uid))
 
 
@@ -1198,6 +1200,10 @@ def unit_pdf(uid: str):
 def unit_analysis(uid: str):
     """지문 분석 수업용 판 — 교과서 본문 · 해석 · 밑줄(어법 선택 번호) · 구문 분석. 본문이 없는 섹션이 있으면 안내."""
     check_csrf()
+    return _unit_analysis(uid)
+
+
+def _unit_analysis(uid: str):
     row = _unit_or_404(uid)
     why = units.ready(row)
     if why:
@@ -1205,7 +1211,7 @@ def unit_analysis(uid: str):
     u = units.unit(row)
     gap = [s.key for s in u.sections if len(s.text) != s.sents]
     if gap:
-        return _unit_refuse(uid, "교과서 본문이 없는 섹션이 있어요: " + ", ".join(gap) + " — 본문을 먼저 넣어 주세요")
+        return _unit_refuse(uid, "본문이 없는 섹션이 있어요: " + ", ".join(gap) + " — 본문을 먼저 넣어 주세요")
     return _print_job("analysis", _title(f"{u.title} 지문 분석 (수업용)"),
                       printing.analysis_spec(u, _title(f"{u.title} 지문 분석 (수업용)")))
 
@@ -1912,6 +1918,7 @@ def _mock_unit_page(status: int = 200, **extra):
     return render_template("web/t_unit_mock.html.j2", nav="passages", groups=groups, picked=picked,
                            key=imports.key_ready(), used=imports.month_usd(con), cap=imports.monthly_cap(),
                            models=C.MODELS, est=TB.EST_WRITE, max_n=units.MAX_MOCK,
+                           purpose="analysis" if f.get("purpose") == "analysis" else "workbook",
                            model=db.get_meta(con, "ai_model") or C.DEFAULT_MODEL, form=f, **extra), status
 
 
@@ -1937,12 +1944,14 @@ def unit_mock_start():
     model = model if model in C.MODELS else C.DEFAULT_MODEL
     write = f.get("write") == "1"
     name = " ".join(f.get("name", "").split())[:60]
+    purpose = "analysis" if f.get("purpose") == "analysis" else "workbook"
     try:
-        units.mock_draft(con, pids, name)                         # 미리 확인 (지문 수 · 해석)
+        units.mock_draft(con, pids, name, purpose)                # 미리 확인 (지문 수 · 해석)
         if write:
             trends.check_budget(con, round(TB.EST_WRITE.get(model, 1.2) * max(1, len(pids) / 2), 3))
     except (units.UnitProblem, trends.TrendProblem) as e:
         return _mock_unit_page(400, error=str(e))
     db.set_meta(con, "ai_model", model)
     return _start_textbook(con, lambda c, progress: units.from_mock(
-        c, pids, name=name, model=model, write=write, progress=progress), name or "워크북")
+        c, pids, name=name, model=model, write=write, progress=progress, purpose=purpose),
+        name or ("지문 분석" if purpose == "analysis" else "워크북"))

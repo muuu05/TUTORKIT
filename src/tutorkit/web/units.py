@@ -290,7 +290,7 @@ def author_passages(con: sqlite3.Connection, pids: list[str], model: str, progre
 MAX_MOCK = 8
 
 
-def mock_draft(con: sqlite3.Connection, pids: list[str], name: str) -> dict:
+def mock_draft(con: sqlite3.Connection, pids: list[str], name: str, purpose: str = "workbook") -> dict:
     """올린 지문(모의고사 가져오기 · 직접 올린 JSON)들 → 단원 초안. 지문 하나 = 섹션 하나 (key '21번').
     영어 · 해석은 지문 데이터 그대로(해설지 [해석] — 이미 S201 · S202로 대조한 것), 요지는 지문 데이터의 요지로 시작."""
     from .. import markup
@@ -322,7 +322,8 @@ def mock_draft(con: sqlite3.Connection, pids: list[str], name: str) -> dict:
             shorts.append(p.exam_short)
     if not secs:
         raise UnitProblem("지문을 찾지 못했어요")
-    title = " ".join((name or "").split())[:60] or f"{' · '.join(shorts)} 워크북"
+    suffix = "지문 분석" if purpose == "analysis" else "워크북"
+    title = " ".join((name or "").split())[:60] or f"{' · '.join(shorts)} {suffix}"
     lic = "original" if all(library.passage(con, x)["license"] == "original" for x in pids
                             if library.passage(con, x)) else "restricted"
     return {"schema": WB.SCHEMA_ID, "title": title, "subtitle": "", "book": " · ".join(shorts)[:60], "license": lic,
@@ -332,8 +333,8 @@ def mock_draft(con: sqlite3.Connection, pids: list[str], name: str) -> dict:
 
 
 def from_mock(con: sqlite3.Connection, pids: list[str], *, name: str, model: str, write: bool, progress,
-              client: C.ClaudeClient | None = None) -> str:
-    draft = mock_draft(con, pids, name)
+              client: C.ClaudeClient | None = None, purpose: str = "workbook") -> str:
+    draft = mock_draft(con, pids, name, purpose)
     uname = clean_name(draft["title"])
     if write:
         return _write(con, uname, draft, model, progress, client or C.ClaudeClient())

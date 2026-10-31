@@ -673,3 +673,27 @@ def test_pc_commands_load_in_number_order():
 
     got = [(L.passage.exam_short, L.passage.no) for L in load_passages([str(NAESIN)])]
     assert got == sorted(got, key=lambda x: (x[0][:7], x[1])) and got[0] == ("2021.11 고1", 30)
+
+
+def test_mock_analysis_sheet(srv, claude):
+    """모의고사 지문 분석지 — 이름 기본값 '… 지문 분석', 단원 화면 [확인하고 지문 분석지 PDF]로 확인과 PDF를 한 번에."""
+    t = srv["t"]
+    upload(srv, BLANK_P)
+    pid = con_of(srv).execute("SELECT id FROM passages").fetchone()["id"]
+    page = t.get(f"/t/units/mock?p={pid}&purpose=analysis").get_data(as_text=True)
+    assert "모의고사 지문 분석지" in page and 'name="purpose" value="analysis"' in page
+    follow(srv, t.post("/t/units/mock", data={"csrf": srv["csrf"], "pid": pid, "purpose": "analysis",
+                                              "model": "claude-haiku-5-5"}))
+    assert con_of(srv).execute("SELECT title FROM units").fetchone()["title"].endswith("지문 분석")
+    # 다 쓴 단원(예시)으로: 확인 + 지문 분석지 PDF를 한 번에
+    from tutorkit.ai import textbook as TB
+
+    body = {**json.loads(TB.EXAMPLE.read_text(encoding="utf-8")), "confirmed": False}
+    r = t.post("/t/units", data={"csrf": srv["csrf"], "name": "예시", "text": json.dumps(body, ensure_ascii=False)})
+    uid = r.headers["Location"].split("/t/u/")[1].split("?")[0]
+    assert "확인하고 지문 분석지 PDF" in t.get(f"/t/u/{uid}").get_data(as_text=True)
+    r = follow(srv, t.post(f"/t/u/{uid}/confirm", data={"csrf": srv["csrf"], "then": "analysis"}))
+    con = con_of(srv)
+    assert con.execute("SELECT confirmed_at FROM units WHERE id = ?", (uid,)).fetchone()["confirmed_at"]
+    job = con.execute("SELECT status, error FROM jobs WHERE kind = 'print'").fetchone()
+    assert job["status"] == "done", job["error"]
