@@ -1,5 +1,12 @@
 # 변경 기록
 
+## 2.0.0.dev26 — 2026-10-31
+
+- **서버 PDF 고침** (선생님: 'PDF를 만들지 못했어요 — ModuleNotFoundError: No module named lxml'). PDF 레이아웃 검사(`rules/layout.py`)가 lxml로
+  HTML을 읽는데 서버 이미지(Dockerfile)에 lxml이 없었다 — dev22부터 서버의 모든 PDF(내신 자료 · 시험지 · 워크북 · 보충 자료지 · 리포트)가 실패.
+  PC 시험은 lxml이 깔린 환경이라 잡지 못했다. Dockerfile에 lxml을 더하고(작은 층 하나 — 나머지 층은 캐시 그대로),
+  `tests/test_server_image.py`가 Dockerfile의 pip 줄에 없는 패키지를 막은 채로 서버 모듈 · PDF 만들기를 돌려 같은 일을 미리 잡는다.
+
 ## 2.0.0.dev25 — 2026-10-30
 
 - **오류 · 경고 고침** (선생님: 교과서 지문 화면의 오류 1 · 경고 3). 원인: 교과서 단원을 [지문으로 올리기] 하면 본문 · 해석만 들어가

@@ -25,6 +25,9 @@ RUN fc-cache -f >/dev/null
 RUN pip install --no-cache-dir "flask>=3.0" "pydantic>=2" "jinja2>=3.1" "cryptography>=41" "gunicorn>=22" \
       "numpy>=1.24" "imageio-ffmpeg>=0.4.9" "tinycss2>=1.2" "pdfplumber>=0.10" "pypdfium2>=4"
 RUN pip install --no-cache-dir "weasyprint>=62"
+# PDF 레이아웃 검사(rules/layout.py)가 lxml로 HTML을 읽는다 — 빠져서 서버 PDF가 모두 실패했었다 (2026-10-31).
+# 서버에 없는 부품을 쓰면 tests/test_server_image.py가 잡는다.
+RUN pip install --no-cache-dir "lxml>=5"
 # ③ tutorkit 코드 (부품은 위에서 설치 — --no-deps)
 COPY pyproject.toml README.md ./
 COPY src ./src
