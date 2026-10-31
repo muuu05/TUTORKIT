@@ -72,7 +72,8 @@
 </form>
 
 <h2>변형 숙제 만들기</h2>
-<p class="small"><a class="btn small" href="{{ url_for('studio.craft_page', p=row.id) }}">유형 × 난이도로 많이 만들기 (Claude) →</a></p>
+<p class="small row" style="gap:6px;flex-wrap:wrap"><a class="btn small" href="{{ url_for('studio.craft_page', p=row.id) }}">유형 × 난이도로 많이 만들기 (Claude) →</a>
+  <a class="btn small" href="{{ url_for('studio.unit_mock_page', p=row.id) }}">이 지문으로 워크북 →</a></p>
 <form method="post" action="{{ url_for('studio.make_homework', pid=row.id) }}" class="card form-grid">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <div class="checks">

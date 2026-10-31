@@ -282,3 +282,60 @@ def author_passages(con: sqlite3.Connection, pids: list[str], model: str, progre
     if not last:
         raise RuntimeError(" / ".join(notes) or "쓴 지문이 없어요")
     return last, notes
+
+
+# ---------------------------------------------------------------------------
+# 모의고사(기출) 지문 → 단원 워크북 (2.0.0.dev27, 선생님: 모의고사도 교과서처럼 워크북을)
+# ---------------------------------------------------------------------------
+MAX_MOCK = 8
+
+
+def mock_draft(con: sqlite3.Connection, pids: list[str], name: str) -> dict:
+    """올린 지문(모의고사 가져오기 · 직접 올린 JSON)들 → 단원 초안. 지문 하나 = 섹션 하나 (key '21번').
+    영어 · 해석은 지문 데이터 그대로(해설지 [해석] — 이미 S201 · S202로 대조한 것), 요지는 지문 데이터의 요지로 시작."""
+    from .. import markup
+    from . import library
+
+    if not pids:
+        raise UnitProblem("지문을 하나 이상 골라 주세요")
+    if len(pids) > MAX_MOCK:
+        raise UnitProblem(f"단원 하나에 지문 {MAX_MOCK}개까지예요 — 나눠서 만들어 주세요")
+    secs, shorts, keys = [], [], set()
+    for pid in pids:
+        row = library.passage(con, pid)
+        if row is None:
+            continue
+        p = library.loaded(row).passage
+        en = [markup.plain(a) for a, _ in p.sents]
+        ko = [markup.plain(b) for _, b in p.sents]
+        if any(not k.strip() for k in ko):
+            raise UnitProblem(f"{p.ref}: 해석이 없는 문장이 있어요 (해석은 지어내지 않아요)")
+        key = f"{p.no}번"
+        if key in keys:
+            key = f"{p.exam_short} {p.no}번"
+        keys.add(key)
+        sec = {"key": key, "title": p.title or p.ref, "ko": p.type, "sents": len(en), "text": en, "trans": ko}
+        if p.summary and p.summary.gist:
+            sec["gist"] = markup.plain(p.summary.gist)
+        secs.append(sec)
+        if p.exam_short not in shorts:
+            shorts.append(p.exam_short)
+    if not secs:
+        raise UnitProblem("지문을 찾지 못했어요")
+    title = " ".join((name or "").split())[:60] or f"{' · '.join(shorts)} 워크북"
+    lic = "original" if all(library.passage(con, x)["license"] == "original" for x in pids
+                            if library.passage(con, x)) else "restricted"
+    return {"schema": WB.SCHEMA_ID, "title": title, "subtitle": "", "book": " · ".join(shorts)[:60], "license": lic,
+            "intro": "모의고사 지문 워크북 — 지문은 시험지(또는 내신 자료)를 펴고 번호 · 문장 번호로 따라가요.",
+            "confirmed": False, "sections": secs,
+            "note": "모의고사 지문에서 만든 단원 — 영어 · 해석은 지문 데이터 그대로(해설지), 풀이는 Claude가 쓴 것"}
+
+
+def from_mock(con: sqlite3.Connection, pids: list[str], *, name: str, model: str, write: bool, progress,
+              client: C.ClaudeClient | None = None) -> str:
+    draft = mock_draft(con, pids, name)
+    uname = clean_name(draft["title"])
+    if write:
+        return _write(con, uname, draft, model, progress, client or C.ClaudeClient())
+    row, _ = save(con, uname, json.dumps(draft, ensure_ascii=False))
+    return row["id"]

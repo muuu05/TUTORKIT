@@ -1861,3 +1861,58 @@ def student_vocab_test(sid: str):
     items = [{"w": r, "mode": "ko" if i % 2 == 0 else "en"} for i, r in enumerate(rows)]
     rng.shuffle(items)
     return render_template("web/t_vocab_test.html.j2", s=s, items=items, today=db.today_kst())
+
+
+# ---------------------------------------------------------------------------
+# 모의고사 지문 → 단원 워크북 (2.0.0.dev27)
+# ---------------------------------------------------------------------------
+def _mock_unit_page(status: int = 200, **extra):
+    from ..ai import claude as C
+    from ..ai import textbook as TB
+
+    con = get_db()
+    rows = [r for r in library.passages(con) if not any(x["severity"] == "error" for x in library.problems(r))]
+    groups: dict[str, list] = {}
+    for r in rows:
+        groups.setdefault(_craft_source(r), []).append(r)
+    order = ["모의고사 · 기출", "교과서", "자작"]
+    groups = {k: groups[k] for k in order if k in groups}
+    f = request.form if request.method == "POST" else request.args
+    picked = set(f.getlist("pid")) or ({request.args["p"]} if request.args.get("p") else set())
+    return render_template("web/t_unit_mock.html.j2", nav="passages", groups=groups, picked=picked,
+                           key=imports.key_ready(), used=imports.month_usd(con), cap=imports.monthly_cap(),
+                           models=C.MODELS, est=TB.EST_WRITE, max_n=units.MAX_MOCK,
+                           model=db.get_meta(con, "ai_model") or C.DEFAULT_MODEL, form=f, **extra), status
+
+
+@bp.get("/units/mock")
+@teacher_required
+def unit_mock_page():
+    return _mock_unit_page()
+
+
+@bp.post("/units/mock")
+@teacher_required
+def unit_mock_start():
+    """고른 지문들 → 단원 초안(영어 · 해석은 지문 그대로) → (선택) Claude가 풀이 →
+    단원 화면에서 확인(★) → 워크북 PDF."""
+    from ..ai import claude as C
+    from ..ai import textbook as TB
+
+    check_csrf()
+    con = get_db()
+    f = request.form
+    pids = [p for p in f.getlist("pid") if library.passage(con, p)]
+    model = f.get("model", "")
+    model = model if model in C.MODELS else C.DEFAULT_MODEL
+    write = f.get("write") == "1"
+    name = " ".join(f.get("name", "").split())[:60]
+    try:
+        units.mock_draft(con, pids, name)                         # 미리 확인 (지문 수 · 해석)
+        if write:
+            trends.check_budget(con, round(TB.EST_WRITE.get(model, 1.2) * max(1, len(pids) / 2), 3))
+    except (units.UnitProblem, trends.TrendProblem) as e:
+        return _mock_unit_page(400, error=str(e))
+    db.set_meta(con, "ai_model", model)
+    return _start_textbook(con, lambda c, progress: units.from_mock(
+        c, pids, name=name, model=model, write=write, progress=progress), name or "워크북")

@@ -599,3 +599,40 @@ def test_new_version_rechecks_saved_passages(srv):
     prepare(srv["data"])
     probs = json.loads(con_of(srv).execute("SELECT problems FROM passages").fetchone()["problems"])
     assert not any(p["rule"] == "D107" for p in probs)
+
+
+# ---------------------------------------------------------------------------
+# 모의고사 지문 → 단원 워크북
+# ---------------------------------------------------------------------------
+def test_mock_unit_from_passages(srv, claude):
+    from tutorkit import markup
+    from tutorkit import workbook as WB
+    from tutorkit.render import workbook as RW
+
+    t = srv["t"]
+    upload(srv, BLANK_P, GRAMMAR_P)
+    con = con_of(srv)
+    rows = con.execute("SELECT id, name FROM passages ORDER BY name").fetchall()
+    pids = [r["id"] for r in rows]
+    assert "모의고사 지문으로 워크북" in t.get(f"/t/units/mock?p={pids[0]}").get_data(as_text=True)
+    # 본문만 (풀이 없이)
+    r = follow(srv, t.post("/t/units/mock", data={"csrf": srv["csrf"], "pid": pids, "name": "11월 고1 워크북",
+                                                  "model": "claude-haiku-5-5"}))
+    assert r.status_code == 200 and "11월 고1 워크북" in r.get_data(as_text=True)
+    u = json.loads(con_of(srv).execute("SELECT body, license FROM units").fetchone()["body"])
+    assert sorted(s["key"] for s in u["sections"]) == ["29번", "32번"]
+    p = json.loads(BLANK_P.read_text(encoding="utf-8"))
+    sec = next(s for s in u["sections"] if s["key"] == f"{p['no']}번")
+    assert sec["text"] == [markup.plain(a) for a, _ in p["sents"]] and sec["trans"][0] == markup.plain(p["sents"][0][1])
+    assert u["license"] == "restricted" and u["confirmed"] is False
+    RW.html(WB.Unit.model_validate(u), teacher=True)                       # 템플릿이 '32번' 같은 key로 그려짐
+    # 풀이까지 (가짜 Claude) — 영어 · 해석은 그대로 잠김
+    r = follow(srv, t.post("/t/units/mock", data={"csrf": srv["csrf"], "pid": pids[:1], "name": "한 지문",
+                                                  "write": "1", "model": "claude-haiku-5-5"}))
+    assert r.status_code == 200
+    u2 = json.loads(con_of(srv).execute("SELECT body FROM units WHERE name = '한 지문'").fetchone()["body"])
+    assert all("TAMPERED" not in x for s in u2["sections"] for x in s["text"])
+    assert any("TUTORKIT-TEXTBOOK-WRITE" in b["system"][0]["text"] for b in claude.got)
+    # 너무 많으면 막는다
+    many = {"csrf": srv["csrf"], "pid": pids * 5, "name": "x"}
+    assert "까지예요" in t.post("/t/units/mock", data=many).get_data(as_text=True)
