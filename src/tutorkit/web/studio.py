@@ -874,7 +874,7 @@ def _title(default: str) -> str:
 @teacher_required
 def print_page():
     con = get_db()
-    rows = library.passages(con)
+    rows = _picker_rows(con, errors=True)
     pick = set(request.args.getlist("p"))
     return render_template("web/t_print.html.j2", nav="passages", rows=rows, problems=library.problems, pick=pick,
                            max_n=printing.MAX_PASSAGES, today=db.today_kst(), ready=printing.ready())
@@ -1586,6 +1586,36 @@ CRAFT_PRESETS = {
 }
 
 
+def _sorted_pids(con, pids: list[str]) -> list[str]:
+    """고른 지문 ID → 있는 것만, 낮은 번호부터 (ordering.py)."""
+    from ..ordering import sort_passages
+
+    rows = []
+    for pid in dict.fromkeys(pids):
+        row = library.passage(con, pid)
+        if row is not None:
+            try:
+                rows.append((pid, library.loaded(row).passage))
+            except Exception:  # noqa: BLE001 — 읽히지 않는 지문은 뺀다
+                continue
+    return [pid for pid, _ in sort_passages(rows, key=lambda x: x[1])]
+
+
+def _picker_rows(con, errors: bool = False) -> list:
+    """고르는 화면의 지문 목록 — 낮은 번호부터 (errors=False면 검사 오류가 없는 것만)."""
+    from ..ordering import order_key
+
+    out = []
+    for r in library.passages(con):
+        if not errors and any(x["severity"] == "error" for x in library.problems(r)):
+            continue
+        try:
+            out.append((order_key(library.loaded(library.passage(con, r["id"])).passage), r))
+        except Exception:  # noqa: BLE001
+            continue
+    return [r for _, r in sorted(out, key=lambda x: x[0])]
+
+
 def _craft_source(row) -> str:
     if row["license"] == "original":
         return "자작"
@@ -1597,7 +1627,7 @@ def _craft_page(status: int = 200, **extra):
     from ..ai import craft as K
 
     con = get_db()
-    rows = [r for r in library.passages(con) if not any(x["severity"] == "error" for x in library.problems(r))]
+    rows = _picker_rows(con)
     groups: dict[str, list] = {}
     for r in rows:
         groups.setdefault(_craft_source(r), []).append(r)
@@ -1629,7 +1659,7 @@ def craft_start():
     check_csrf()
     con = get_db()
     f = request.form
-    pids = [p for p in f.getlist("pid") if library.passage(con, p)]
+    pids = _sorted_pids(con, f.getlist("pid"))
     counts = {c: max(0, min(10, int(f.get("c:" + c) or 0))) for c in K.CELLS if (f.get("c:" + c) or "0").isdigit()}
     want = K.expand(counts)
     total = len(want) * len(pids)
@@ -1871,7 +1901,7 @@ def _mock_unit_page(status: int = 200, **extra):
     from ..ai import textbook as TB
 
     con = get_db()
-    rows = [r for r in library.passages(con) if not any(x["severity"] == "error" for x in library.problems(r))]
+    rows = _picker_rows(con)
     groups: dict[str, list] = {}
     for r in rows:
         groups.setdefault(_craft_source(r), []).append(r)
@@ -1902,7 +1932,7 @@ def unit_mock_start():
     check_csrf()
     con = get_db()
     f = request.form
-    pids = [p for p in f.getlist("pid") if library.passage(con, p)]
+    pids = _sorted_pids(con, f.getlist("pid"))
     model = f.get("model", "")
     model = model if model in C.MODELS else C.DEFAULT_MODEL
     write = f.get("write") == "1"

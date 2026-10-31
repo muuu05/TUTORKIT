@@ -38,10 +38,12 @@ def build_set(passages: list[Passage], types: list[str], seed: int = 1, name: st
     unknown = [t for t in types if t not in GENERATORS]
     if unknown:
         raise ValueError(f"모르는 유형 {unknown} — 가능한 유형: {', '.join(GENERATORS)}")
+    from ..ordering import sort_passages
+
     planner = AnswerPlanner(random.Random(f"{seed}:answers"))
     questions: list[Question] = []
     skipped: list[Skipped] = []
-    for p in passages:
+    for p in sort_passages(passages):
         for t in types:
             rng = random.Random(f"{seed}:{p.ref}:{t}")
             try:
@@ -93,7 +95,11 @@ def can_make(p: Passage, gen: str, online: bool = True) -> bool:
 
 def build_picks(picks: list[tuple[Passage, str]], seed: int = 1, name: str = "연습 문제",
                 online: bool = True) -> QuestionSet:
-    """(지문, 생성기) 짝마다 문항 하나 — 기출 경향 연습 숙제 (trends.plan). 정답 번호는 세트 전체에서 고르게."""
+    """(지문, 생성기) 짝마다 문항 하나 — 기출 경향 연습 숙제 (trends.plan). 정답 번호는 세트 전체에서 고르게.
+    문항은 지문 번호 순서로 (같은 지문 안에서는 고른 순서)."""
+    from ..ordering import sort_passages
+
+    picks = sort_passages(list(picks), key=lambda pg: pg[0])
     planner = AnswerPlanner(random.Random(f"{seed}:answers"))
     questions: list[Question] = []
     skipped: list[Skipped] = []

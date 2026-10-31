@@ -634,5 +634,34 @@ def test_mock_unit_from_passages(srv, claude):
     assert all("TAMPERED" not in x for s in u2["sections"] for x in s["text"])
     assert any("TUTORKIT-TEXTBOOK-WRITE" in b["system"][0]["text"] for b in claude.got)
     # 너무 많으면 막는다
-    many = {"csrf": srv["csrf"], "pid": pids * 5, "name": "x"}
+    upload(srv, *sorted(NAESIN.glob("*.json"))[:9])
+    allp = [r["id"] for r in con_of(srv).execute("SELECT id FROM passages")]
+    many = {"csrf": srv["csrf"], "pid": allp, "name": "x"}
     assert "까지예요" in t.post("/t/units/mock", data=many).get_data(as_text=True)
+
+
+def test_materials_are_in_number_order(srv, claude):
+    """자료를 만들면 낮은 번호부터 — 고른 순서 · 올린 순서와 상관없이 (2026-10-31 선생님)."""
+    from tutorkit.model import Passage
+    from tutorkit.ordering import sort_passages
+    from tutorkit.variants import build_set
+
+    base = json.loads(FORGET.read_text(encoding="utf-8"))
+    def P(exam, short, no):
+        return Passage.model_validate({**base, "exam": exam, "exam_short": short, "no": no})
+    ps = [P("2025년 9월 고2 전국연합학력평가", "2025.09 고2", 31), P("교과서 10과", "교과서", 1),
+          P("2025년 9월 고2 전국연합학력평가", "2025.09 고2", 21),
+          P("2024년 11월 고1 전국연합학력평가", "2024.11 고1", 40),
+          P("교과서 2과", "교과서", 3)]
+    assert [(p.exam_short, p.no) for p in sort_passages(ps)] == [
+        ("2024.11 고1", 40), ("2025.09 고2", 21), ("2025.09 고2", 31), ("교과서", 3), ("교과서", 1)]
+    qs = build_set([ps[0], ps[2]], ["mc"], seed=1).questions
+    assert [q.source for q in qs][0].endswith("21번")
+    # 서버: 높은 번호부터 골라도 워크북 섹션은 낮은 번호부터
+    t = srv["t"]
+    upload(srv, GRAMMAR_P, BLANK_P)                         # 29번 · 32번
+    rows = {json.loads(r["body"])["no"]: r["id"] for r in con_of(srv).execute("SELECT id, body FROM passages")}
+    follow(srv, t.post("/t/units/mock", data={"csrf": srv["csrf"], "pid": [rows[32], rows[29]], "name": "순서",
+                                              "model": "claude-haiku-5-5"}))
+    u = json.loads(con_of(srv).execute("SELECT body FROM units").fetchone()["body"])
+    assert [s["key"] for s in u["sections"]] == ["29번", "32번"]

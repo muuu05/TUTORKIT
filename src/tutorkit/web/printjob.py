@@ -44,11 +44,13 @@ def _out(r, out: Path, stem: str, vs) -> dict:
 
 
 def naesin(job: dict, out: Path) -> list[dict]:
+    from ..ordering import sort_passages
     from ..render import naesin as N
     from ..rules import Context, Scope, run
     from . import builder
 
-    loaded = [builder.read_passage(p["body"], p["name"]) for p in job["passages"]]
+    loaded = sort_passages([builder.read_passage(p["body"], p["name"]) for p in job["passages"]],
+                           key=lambda L: L.passage)              # 낮은 번호부터
     ctx = Context(profile="personal", doc_kind="naesin")
     data = []
     for L in loaded:
