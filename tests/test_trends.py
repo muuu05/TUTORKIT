@@ -697,3 +697,39 @@ def test_mock_analysis_sheet(srv, claude):
     assert con.execute("SELECT confirmed_at FROM units WHERE id = ?", (uid,)).fetchone()["confirmed_at"]
     job = con.execute("SELECT status, error FROM jobs WHERE kind = 'print'").fetchone()
     assert job["status"] == "done", job["error"]
+
+
+# ---------------------------------------------------------------------------
+# 만들기 = 자료 고르기 → 지문 고르기 (2.0.0.dev31)
+# ---------------------------------------------------------------------------
+def test_make_flow_pick_material_then_passages(srv, claude):
+    t = srv["t"]
+    upload(srv, BLANK_P, GRAMMAR_P, ORDER_P)                    # 2022.11 32번 · 29번, 2021.11 37번
+    home = t.get("/t/passages").get_data(as_text=True)
+    assert "무엇을 만들까요?" in home and "/t/make/naesin" in home and "/t/make/craft" in home
+    page = t.get("/t/make/naesin").get_data(as_text=True)
+    i21, i22 = page.index("2021년"), page.index("2022년")
+    assert i21 < i22                                            # 먼저 치른 시험부터
+    a, b = page.index(">29<", i22), page.index(">32<", i22)
+    assert a < b                                                # 같은 시험은 낮은 번호부터
+    ids = {json.loads(r["body"])["no"]: r["id"] for r in con_of(srv).execute("SELECT id, body FROM passages")}
+    # 지문 하나짜리 자료는 지문 화면의 그 칸으로
+    r = t.get(f"/t/make/lesson/go?p={ids[32]}")
+    assert r.status_code == 302 and r.headers["Location"].endswith(f"/t/p/{ids[32]}#lesson")
+    assert "지문을 골라" in follow(srv, t.get("/t/make/craft/go")).get_data(as_text=True)
+    # 여러 지문 — 자동이면 그냥, 직접이면 순서를 들고 감
+    r = t.get(f"/t/make/naesin/go?p={ids[32]}&p={ids[29]}")
+    assert "/t/print?" in r.headers["Location"] and "order=manual" not in r.headers["Location"]
+    r = follow(srv, t.get(f"/t/make/craft/go?order=manual&p={ids[32]}&p={ids[29]}"))
+    html = r.get_data(as_text=True)
+    assert "순서: 내가 고른 순서" in html and html.index('name="porder" value="' + ids[32]) < \
+        html.index('name="porder" value="' + ids[29])
+    # 직접 정한 순서(32 → 29)대로 문항이 나온다
+    form = {"csrf": srv["csrf"], "pid": [ids[29], ids[32]], "order": "manual", "porder": [ids[32], ids[29]],
+            "c:title:고등(하)": "1", "model": "claude-haiku-5-5"}
+    follow(srv, t.post("/t/craft", data=form))
+    qs = json.loads(con_of(srv).execute("SELECT qset FROM drafts").fetchone()["qset"])["questions"]
+    assert [q["source"][-3:] for q in qs] == ["32번", "29번"]
+    # 너무 많이 고르면 돌려보냄
+    r = follow(srv, t.get("/t/make/naesin/go?" + "&".join(f"p={x}" for x in ids.values()) + "&p=x1&p=x2"))
+    assert r.status_code == 200

@@ -127,7 +127,7 @@ def passages_page():
     con = get_db()
     return render_template("web/t_passages.html.j2", nav="passages", rows=library.passages(con),
                            drafts=library.drafts(con, 10), results=None, problems=library.problems,
-                           info=library.draft_info)
+                           info=library.draft_info, make=MAKE, groups=_source_groups(con))
 
 
 @bp.post("/passages")
@@ -143,7 +143,7 @@ def passages_upload():
         return redirect(url_for("studio.passage_page", pid=results[0]["id"], saved=1))
     return render_template("web/t_passages.html.j2", nav="passages", rows=library.passages(con),
                            drafts=library.drafts(con, 10), results=results, problems=library.problems,
-                           info=library.draft_info), status
+                           info=library.draft_info, make=MAKE, groups=_source_groups(con)), status
 
 
 def _passage_or_404(pid: str):
@@ -877,6 +877,7 @@ def print_page():
     rows = _picker_rows(con, errors=True)
     pick = set(request.args.getlist("p"))
     return render_template("web/t_print.html.j2", nav="passages", rows=rows, problems=library.problems, pick=pick,
+                           order=_order_ctx(request.args),
                            max_n=printing.MAX_PASSAGES, today=db.today_kst(), ready=printing.ready())
 
 
@@ -885,11 +886,12 @@ def print_page():
 def print_naesin():
     check_csrf()
     con = get_db()
-    rows = [library.passage(con, pid) for pid in request.form.getlist("pids")]
+    rows = [library.passage(con, pid) for pid in _ordered_pids(con, request.form, "pids")]
     rows = [r for r in rows if r is not None]
     title = _title(f"내신 자료 {db.today_kst()}")
     try:
         spec = printing.naesin_spec(rows, title, request.form.getlist("editions"))
+        spec["keep_order"] = request.form.get("order") == "manual"
     except printing.PrintProblem as e:
         return render_template("web/t_message.html.j2", nav="passages", title="PDF를 만들 수 없어요", message=str(e),
                                back=url_for("studio.print_page")), 400
@@ -1230,7 +1232,8 @@ def unit_passages(uid: str):
     results = _save_items(con, items)
     return render_template("web/t_passages.html.j2", nav="passages", rows=library.passages(con),
                            drafts=library.drafts(con, 10), results=results, problems=library.problems,
-                           info=library.draft_info), 200 if all(r["ok"] for r in results) else 400
+                           info=library.draft_info, make=MAKE, groups=_source_groups(con)), \
+        200 if all(r["ok"] for r in results) else 400
 
 
 def _start_author(con, pids: list[str], model: str):
@@ -1592,6 +1595,26 @@ CRAFT_PRESETS = {
 }
 
 
+def _order_ctx(f) -> dict:
+    """'내가 정한 순서'로 고른 경우 — {"manual": True, "pids": [...], "titles": {...}}
+    (화면에 순서를 보여 주고 다음 단계로 넘긴다)."""
+    pids = [p for p in (f.getlist("porder") or (f.getlist("p") if f.get("order") == "manual" else [])) if p]
+    if f.get("order") != "manual" or not pids:
+        return {"manual": False, "pids": [], "titles": {}}
+    con = get_db()
+    titles = {p: (library.passage(con, p) or {"title": "?"})["title"] for p in pids}
+    return {"manual": True, "pids": list(dict.fromkeys(pids)), "titles": titles}
+
+
+def _ordered_pids(con, f, field: str = "pid") -> list[str]:
+    """POST 받은 지문들 → 순서: '내가 정한 순서'(order=manual + porder)면 그 순서, 아니면 낮은 번호부터."""
+    checked = [p for p in dict.fromkeys(f.getlist(field)) if library.passage(con, p)]
+    if f.get("order") == "manual":
+        first = [p for p in dict.fromkeys(f.getlist("porder")) if p in checked]
+        return first + [p for p in checked if p not in first]
+    return _sorted_pids(con, checked)
+
+
 def _sorted_pids(con, pids: list[str]) -> list[str]:
     """고른 지문 ID → 있는 것만, 낮은 번호부터 (ordering.py)."""
     from ..ordering import sort_passages
@@ -1641,8 +1664,9 @@ def _craft_page(status: int = 200, **extra):
     preset = CRAFT_PRESETS.get(request.args.get("preset", ""), {})
     counts = {c: (int(f.get("c:" + c) or 0) if (f.get("c:" + c) or "").isdigit() else preset.get(c, 0))
               for c in K.CELLS}
-    picked = set(f.getlist("pid")) or ({request.args["p"]} if request.args.get("p") else set())
+    picked = set(f.getlist("pid")) or set(request.args.getlist("p"))
     return render_template("web/t_craft.html.j2", nav="passages", groups=groups, groups_k=K.GROUPS, counts=counts,
+                           order=_order_ctx(f),
                            picked=picked, key=imports.key_ready(), used=imports.month_usd(con),
                            cap=imports.monthly_cap(), models=C.MODELS, est=K.EST_Q, max_total=K.MAX_TOTAL,
                            model=db.get_meta(con, "ai_model") or C.DEFAULT_MODEL, presets=CRAFT_PRESETS,
@@ -1665,7 +1689,7 @@ def craft_start():
     check_csrf()
     con = get_db()
     f = request.form
-    pids = _sorted_pids(con, f.getlist("pid"))
+    pids = _ordered_pids(con, f)
     counts = {c: max(0, min(10, int(f.get("c:" + c) or 0))) for c in K.CELLS if (f.get("c:" + c) or "0").isdigit()}
     want = K.expand(counts)
     total = len(want) * len(pids)
@@ -1914,8 +1938,9 @@ def _mock_unit_page(status: int = 200, **extra):
     order = ["모의고사 · 기출", "교과서", "자작"]
     groups = {k: groups[k] for k in order if k in groups}
     f = request.form if request.method == "POST" else request.args
-    picked = set(f.getlist("pid")) or ({request.args["p"]} if request.args.get("p") else set())
+    picked = set(f.getlist("pid")) or set(request.args.getlist("p"))
     return render_template("web/t_unit_mock.html.j2", nav="passages", groups=groups, picked=picked,
+                           order=_order_ctx(f),
                            key=imports.key_ready(), used=imports.month_usd(con), cap=imports.monthly_cap(),
                            models=C.MODELS, est=TB.EST_WRITE, max_n=units.MAX_MOCK,
                            purpose="analysis" if f.get("purpose") == "analysis" else "workbook",
@@ -1939,7 +1964,7 @@ def unit_mock_start():
     check_csrf()
     con = get_db()
     f = request.form
-    pids = _sorted_pids(con, f.getlist("pid"))
+    pids = _ordered_pids(con, f)
     model = f.get("model", "")
     model = model if model in C.MODELS else C.DEFAULT_MODEL
     write = f.get("write") == "1"
@@ -1955,3 +1980,84 @@ def unit_mock_start():
     return _start_textbook(con, lambda c, progress: units.from_mock(
         c, pids, name=name, model=model, write=write, progress=progress, purpose=purpose),
         name or ("지문 분석" if purpose == "analysis" else "워크북"))
+
+
+# ---------------------------------------------------------------------------
+# 만들기 = 자료 고르기 → 지문 고르기 (2.0.0.dev31, 선생님: 기능은 좋은데 난잡해서 쓰기 어려움 —
+# 만들 자료를 먼저 고르고 그 안에서 지문을 고르게, 순서는 미리 정하거나 자동 오름차순)
+# ---------------------------------------------------------------------------
+MAKE = {
+    # 종류: (이름, 한 줄 설명, 지문 수 'one' | 'many', 어디서)
+    "lesson": ("수업 페이지 (설명 영상)", "지문 하나를 목소리 · 장면 · 퀴즈로 — 학생 폰으로 배정", "one", "학생 폰"),
+    "homework": ("변형 숙제", "지문 하나로 어법 · 순서 · 삽입 … 온라인 숙제 — 학생 폰으로 배정", "one", "학생 폰"),
+    "craft": ("유형 × 난이도 변형 문제", "여러 지문 · 칸마다 문제 수를 정해 많이 — 종이 PDF · 온라인 숙제",
+              "many", "종이 · 폰"),
+    "naesin": ("내신 자료 PDF", "완성 지문 · 핵심 정리 · 문장별 대조 · 출제 포인트 (학생용 · 교사용)", "many", "종이"),
+    "analysis": ("지문 분석지", "문장별 원문 · 해석 · 밑줄 번호 · 구문 분석 · 핵심 어휘 (수업용)", "many", "종이"),
+    "workbook": ("워크북", "본문 없이 문장 번호로: 단어 시험 · 어법 선택 · 조건영작 · O/X · 종합 문제",
+                 "many", "종이 · 폰"),
+    "board": ("수업 화면 (판서)", "지문 하나를 큰 화면에 띄워 문장마다 설명 (노트북 · 아이패드)", "one", "화면"),
+}
+MAKE_MAX = {"craft": 20, "naesin": 6, "analysis": 8, "workbook": 8}
+
+
+def _source_groups(con) -> list[tuple[str, list[tuple[str, list]]]]:
+    """지문 → [(출처, [(시험 이름, [(행, Passage)…])…])…] — 모의고사 · 기출은 시험별, 모두 낮은 번호부터."""
+    from ..ordering import order_key
+
+    items = []
+    for r in library.passages(con):
+        try:
+            p = library.loaded(library.passage(con, r["id"])).passage
+        except Exception:  # noqa: BLE001 — 읽히지 않는 지문은 뺀다
+            continue
+        items.append((order_key(p), r, p))
+    items.sort(key=lambda x: x[0])
+    out: dict[str, dict[str, list]] = {}
+    for _, r, p in items:
+        src = _craft_source(r)
+        grp = p.exam if src != "자작" else "자작 지문"
+        out.setdefault(src, {}).setdefault(grp, []).append((r, p))
+    order = ["모의고사 · 기출", "교과서", "자작"]
+    return [(s, list(out[s].items())) for s in order if s in out]
+
+
+@bp.get("/make/<kind>")
+@teacher_required
+def make_pick(kind: str):
+    """2단계: 이 자료에 쓸 지문 고르기 — 출처 · 시험별로 묶고 낮은 번호부터. 여러 지문이면 순서(자동 · 직접)도."""
+    if kind not in MAKE:
+        abort(404)
+    con = get_db()
+    name, desc, count, where = MAKE[kind]
+    return render_template("web/t_make_pick.html.j2", nav="passages", kind=kind, name=name, desc=desc, count=count,
+                           where=where, groups=_source_groups(con), problems=library.problems,
+                           max_n=MAKE_MAX.get(kind, 1), error=request.args.get("error"))
+
+
+@bp.get("/make/<kind>/go")
+@teacher_required
+def make_go(kind: str):
+    """고른 지문을 들고 그 자료의 설정 화면으로."""
+    if kind not in MAKE:
+        abort(404)
+    con = get_db()
+    pids = [p for p in dict.fromkeys(request.args.getlist("p")) if library.passage(con, p)]
+    manual = request.args.get("order") == "manual" and len(pids) > 1
+    if not pids:
+        return redirect(url_for("studio.make_pick", kind=kind, error="지문을 골라 주세요"))
+    if MAKE[kind][2] == "one":
+        pid = pids[0]
+        if kind == "board":
+            return redirect(url_for("studio.board_page", pid=pid))
+        return redirect(url_for("studio.passage_page", pid=pid) + ("#lesson" if kind == "lesson" else "#homework"))
+    if len(pids) > MAKE_MAX[kind]:
+        return redirect(url_for("studio.make_pick", kind=kind,
+                                error=f"{MAKE[kind][0]}는 지문 {MAKE_MAX[kind]}개까지예요 — 나눠서 만들어 주세요"))
+    extra = {"order": "manual"} if manual else {}
+    if kind == "craft":
+        return redirect(url_for("studio.craft_page", p=pids, **extra))
+    if kind == "naesin":
+        return redirect(url_for("studio.print_page", p=pids, **extra))
+    return redirect(url_for("studio.unit_mock_page", p=pids, **extra,
+                            **({"purpose": "analysis"} if kind == "analysis" else {})))

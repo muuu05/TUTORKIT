@@ -325,7 +325,7 @@ def test_upload_files_and_list(srv):
     assert r.status_code == 302
     lst = t.get("/t/units").get_data(as_text=True)
     assert "자작 단원 · 1과" in lst and "확인함" in lst                                       # JSON의 confirmed: true
-    assert "단원 워크북" in t.get("/t/passages").get_data(as_text=True)
+    assert "워크북" in t.get("/t/passages").get_data(as_text=True)
 
 
 def test_textbook_verify_against_text_layer():

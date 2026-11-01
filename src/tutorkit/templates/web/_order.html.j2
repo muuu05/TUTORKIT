@@ -1,0 +1,7 @@
+{#- '내가 고른 순서'로 넘어온 경우 — 순서를 보여 주고 다음 단계로 넘긴다 (2.0.0.dev31) -#}
+{% if order and order.manual %}
+<input type="hidden" name="order" value="manual">
+{% for p in order.pids %}<input type="hidden" name="porder" value="{{ p }}">{% endfor %}
+<div class="note small"><b>순서: 내가 고른 순서</b>{% for p in order.pids %}<div>{{ '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'[loop.index0] if loop.index0 < 20 else loop.index }} {{ order.titles[p] }}</div>{% endfor %}
+  <div class="muted">아래에서 더 고르면 그 지문은 뒤에 번호 순으로 붙어요.</div></div>
+{% endif %}

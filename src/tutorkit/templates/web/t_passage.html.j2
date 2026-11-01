@@ -56,7 +56,7 @@
   </details>
 </details>
 
-<h2>수업 페이지 만들기</h2>
+<h2 id="lesson">수업 페이지 만들기</h2>
 <form method="post" action="{{ url_for('studio.make_lesson', pid=row.id) }}" class="card"
       data-confirm="{{ '목소리를 넣어 만들어요 — 글자 약 ' ~ '{:,}'.format(est) ~ '자를 ElevenLabs로 보내요 (이미 받은 소리는 다시 사지 않아요). 만들까요?' if voice_on else '자막 + 효과음으로 만들까요?' }}">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
@@ -71,7 +71,7 @@
   {% if errs %}<p class="alert small" style="margin:10px 0 0">검사 오류를 먼저 고쳐 주세요.</p>{% endif %}
 </form>
 
-<h2>변형 숙제 만들기</h2>
+<h2 id="homework">변형 숙제 만들기</h2>
 <p class="small row" style="gap:6px;flex-wrap:wrap"><a class="btn small" href="{{ url_for('studio.craft_page', p=row.id) }}">유형 × 난이도로 많이 만들기 (Claude) →</a>
   <a class="btn small" href="{{ url_for('studio.unit_mock_page', p=row.id) }}">이 지문으로 워크북 →</a>
   <a class="btn small" href="{{ url_for('studio.unit_mock_page', p=row.id, purpose='analysis') }}">이 지문으로 지문 분석지 →</a></p>

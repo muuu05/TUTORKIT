@@ -1,0 +1,45 @@
+{% extends "web/t_base.html.j2" %}
+{% block title %}{{ name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{{ url_for('studio.passages_page') }}">← 만들기</a></p>
+<p class="steps small"><span>① 자료</span> → <b>② 지문</b> → <span>③ 설정</span></p>
+<h1>{{ name }}</h1>
+<p class="muted small">{{ desc }}</p>
+{% if error %}<p class="alert small" role="alert">{{ error }}</p>{% endif %}
+{% if not groups %}
+<p class="note">아직 올린 지문이 없어요 — <a href="{{ url_for('studio.import_form') }}">모의고사 PDF에서 가져오기</a>나
+  <a href="{{ url_for('studio.textbook_page') }}">교과서 사진 · PDF</a>로 먼저 지문을 만들어 주세요.</p>
+{% else %}
+<form method="get" action="{{ url_for('studio.make_go', kind=kind) }}" class="stack" data-picker="{{ count }}" data-max="{{ max_n }}">
+  {% if count == 'many' %}
+  <div class="card order-box">
+    <b class="small">순서</b>
+    <div class="row" style="gap:12px;flex-wrap:wrap">
+      <label class="small"><input type="radio" name="order" value="auto" checked> 번호 순 (자동 오름차순)</label>
+      <label class="small"><input type="radio" name="order" value="manual"> 내가 고른 순서대로</label>
+    </div>
+    <p class="muted small" style="margin:4px 0 0">'내가 고른 순서'는 누른 순서대로 ①②③이 붙어요. 지문 {{ max_n }}개까지.</p>
+  </div>
+  {% endif %}
+  {% for src, exams in groups %}
+  <section class="card">
+    <h2 style="margin-top:0">{{ src }}</h2>
+    {% for exam, items in exams %}
+    <details {{ 'open' if loop.length <= 3 or loop.first }}><summary class="small"><b>{{ exam }}</b> <span class="muted">{{ items|length }}개</span></summary>
+      <div class="stack" style="gap:4px;margin:6px 0 10px">
+      {% for r, p in items %}{% set ne = problems(r)|selectattr('severity', 'equalto', 'error')|list|length %}
+        <label class="pick-line {{ 'off' if ne }}">
+          <input type="{{ 'radio' if count == 'one' else 'checkbox' }}" name="p" value="{{ r.id }}" {{ 'disabled' if ne }}>
+          <span class="no">{{ p.no }}</span><span class="grow">{{ p.title }}</span>
+          <span class="seq" aria-hidden="true"></span>
+          {% if ne %}<span class="chip late">오류 {{ ne }}</span>{% endif %}
+        </label>{% endfor %}
+      </div>
+    </details>{% endfor %}
+  </section>{% endfor %}
+  <div class="row sticky-go"><button class="btn primary" type="submit">다음 — 설정으로</button>
+    <span class="muted small" data-picked>{{ '지문 하나를 골라 주세요' if count == 'one' else '0개 고름' }}</span></div>
+</form>
+{% endif %}
+{% endblock %}
+{% block after %}<script src="{{ url_for('static', filename='teacher.js') }}"></script>{% endblock %}

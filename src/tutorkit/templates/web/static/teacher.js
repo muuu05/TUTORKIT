@@ -59,3 +59,44 @@
   f.addEventListener("input", show);
   f.addEventListener("change", show);
 })();
+
+/* 만들기 ② 지문 고르기 — 고른 수 · '내가 고른 순서'(누른 순서대로 ①②③) */
+(() => {
+  "use strict";
+  const f = document.querySelector("form[data-picker]");
+  if (!f) return;
+  const many = f.dataset.picker === "many";
+  const max = parseInt(f.dataset.max || "1", 10);
+  const seq = [];
+  const C = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳";
+  const manual = () => many && (f.querySelector("input[name=order]:checked") || {}).value === "manual";
+  const show = () => {
+    const boxes = [...f.querySelectorAll("input[name=p]:checked")];
+    f.querySelectorAll(".seq").forEach((s) => { s.textContent = ""; });
+    if (manual()) seq.forEach((v, i) => {
+      const box = f.querySelector(`input[name=p][value="${v}"]`);
+      if (box) box.closest(".pick-line").querySelector(".seq").textContent = C[i] || `${i + 1}`;
+    });
+    const n = boxes.length;
+    const msg = f.querySelector("[data-picked]");
+    if (msg) msg.textContent = many ? `${n}개 고름${n > max ? ` — ${max}개까지예요` : ""}` : (n ? "골랐어요" : "지문 하나를 골라 주세요");
+  };
+  f.addEventListener("change", (e) => {
+    const t = e.target;
+    if (t.name === "p" && many) {
+      const i = seq.indexOf(t.value);
+      if (t.checked && i < 0) seq.push(t.value);
+      if (!t.checked && i >= 0) seq.splice(i, 1);
+    }
+    show();
+  });
+  f.addEventListener("submit", () => {
+    if (!manual()) return;                    // 자동: 화면 순서(= 번호 순서) 그대로 보낸다
+    f.querySelectorAll("input[name=p]").forEach((b) => { b.disabled = true; });
+    seq.forEach((v) => {
+      const h = document.createElement("input");
+      h.type = "hidden"; h.name = "p"; h.value = v; f.appendChild(h);
+    });
+  });
+  show();
+})();

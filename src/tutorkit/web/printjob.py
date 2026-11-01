@@ -49,8 +49,9 @@ def naesin(job: dict, out: Path) -> list[dict]:
     from ..rules import Context, Scope, run
     from . import builder
 
-    loaded = sort_passages([builder.read_passage(p["body"], p["name"]) for p in job["passages"]],
-                           key=lambda L: L.passage)              # 낮은 번호부터
+    loaded = [builder.read_passage(p["body"], p["name"]) for p in job["passages"]]
+    if not job.get("keep_order"):                                # 선생님이 순서를 정하지 않았으면 낮은 번호부터
+        loaded = sort_passages(loaded, key=lambda L: L.passage)
     ctx = Context(profile="personal", doc_kind="naesin")
     data = []
     for L in loaded:

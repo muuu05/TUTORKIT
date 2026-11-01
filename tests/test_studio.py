@@ -69,7 +69,7 @@ def test_upload_check_list_and_errors(srv):
     assert "스토리보드" in page and "수업 페이지 만들기" in page and "변형 숙제 만들기" in page and "저장했어요" in page
     assert "자막 + 효과음" in page                                              # 서버에 키 · ElevenLabs 설정이 없음
     lst = t.get("/t/passages").get_data(as_text=True)
-    assert "02_first_speech" in lst and "검사 통과" in lst or "경고" in lst
+    assert "떨리는 첫 발표" in lst                                  # 목록은 시험별 · 번호 · 제목 (2.0.0.dev31)
     # 같은 이름은 바꿔 저장, 여러 개 · 틀린 JSON은 결과 목록으로
     r = upload(srv, STORY, FORGET, text="{not json", name="망가진")
     body = r.get_data(as_text=True)
@@ -105,7 +105,7 @@ def test_lesson_build_preview_assign(srv):
     assert [s["alias"] for s in a["students"] if s["assigned"]] == ["민지"]
     assert (srv["data"] / "bank" / "sets" / f"{a['set_id']}.json").exists()          # 서버 문항 은행
     assert "What if I forget everything?" in student(srv, "민지").get(f"/a/{aid}").get_data(as_text=True)
-    assert "배정 전 초안" not in t.get("/t/passages").get_data(as_text=True)
+    assert 'id="drafts"' not in t.get("/t/passages").get_data(as_text=True)
     assert t.post(f"/t/d/{did}/assign", data={"csrf": srv["csrf"]}).headers["Location"].endswith(aid)   # 두 번 X
 
 
@@ -364,8 +364,8 @@ def test_cli_push_secret_and_sync_sets(srv, tmp_path, monkeypatch):
         assert "목소리 설정 올림 — 엔진 elevenlabs" in r.output
         t = srv["t"]
         listing = t.get("/t/passages").get_data(as_text=True)
-        assert "02_first_speech" in listing and "01_forgetting" in listing
-        pid = re.search(r'href="/t/p/(p_[a-z0-9]+)"[^>]*>(?:(?!</a>).)*01_forgetting', listing, re.S).group(1)
+        assert "떨리는 첫 발표" in listing and "망각은" in listing
+        pid = re.search(r'href="/t/p/(p_[a-z0-9]+)"[^>]*>(?:(?!</a>).)*망각은', listing, re.S).group(1)
         r = t.post(f"/t/p/{pid}/homework", data={"csrf": srv["csrf"], "types": ["grammar", "vocab"]})
         hw = r.headers["Location"].rsplit("/", 1)[-1]
         aid = t.post(f"/t/d/{hw}/assign", data={"csrf": srv["csrf"], "sids": [srv["sids"]["민지"]]}).headers[

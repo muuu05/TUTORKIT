@@ -1,30 +1,41 @@
 {% extends "web/t_base.html.j2" %}
-{% block title %}만들기 · 지문{% endblock %}
+{% block title %}만들기{% endblock %}
 {% block content %}
 <h1>만들기</h1>
-<p class="muted small">모의고사 PDF를 올리면 서버가 지문 데이터를 써 주고, 직접 만든 지문 JSON도 올릴 수 있어요. 지문을 누르면
-  수업 페이지(목소리)나 변형 숙제를 만들 수 있어요.</p>
-<a class="card import-card" href="{{ url_for('studio.import_form') }}" style="text-decoration:none;display:block;margin-bottom:12px">
-  <b>모의고사 PDF에서 가져오기 →</b>
-  <div class="muted small">문제지 · 해설지 PDF + 번호 → Claude가 출제 포인트 · 변형 · 스토리보드까지 (원문 · 해석은 PDF와 대조)</div>
-</a>
-<a class="card import-card" href="{{ url_for('studio.craft_page') }}" style="text-decoration:none;display:block;margin-bottom:12px">
-  <b>유형 × 난이도 변형 문제 (많이 풀리기) →</b>
-  <div class="muted small">모의고사 · 교과서 지문을 골라 요지 · 제목 · 빈칸 · 요약 · 어법 · 어휘 · 순서 · 삽입 … 칸마다 문제 수를 정하면 Claude가 써요 → 종이 PDF · 온라인 숙제</div>
-</a>
-<a class="card import-card" href="{{ url_for('studio.units_page') }}" style="text-decoration:none;display:block;margin-bottom:12px">
-  <b>단원 워크북 (교과서 · 모의고사) →</b>
-  <div class="muted small">한 과를 본문 없이: 지문 분석 · 단어 시험 · 어법 선택 · 조건영작 · 구조 지도 · O/X · 종합 문제 → 워크북 PDF · 확인 숙제</div>
-</a>
-<a class="card import-card" href="{{ url_for('studio.print_page') }}" style="text-decoration:none;display:block;margin-bottom:12px">
-  <b>인쇄 자료 · 수업 화면 (노트북) →</b>
-  <div class="muted small">지문을 골라 내신 자료 PDF(학생용 · 교사용) · 만든 PDF 내려받기 · 지문을 큰 화면에 띄워 문장마다 설명</div>
-</a>
-<a class="card import-card" href="{{ url_for('studio.trends_page') }}" style="text-decoration:none;display:block;margin-bottom:12px">
-  <b>기출 경향 · 자주 나오는 유형 연습 →</b>
-  <div class="muted small">모의고사 · 내신 시험지를 Claude가 유형 · 어법 영역으로 분류 → 학교 · 학년별로 세고 그 비율대로 연습 숙제</div>
-</a>
+<p class="muted small">① 만들 자료를 고르고 → ② 지문을 고르면 → ③ 설정 화면으로 가요. 지문은 늘 낮은 번호부터 나오고, 순서를 직접 정할 수도 있어요.</p>
 
+<h2>무엇을 만들까요?</h2>
+<div class="make-grid">
+  {% for k, m in make.items() %}
+  <a class="card make-card" href="{{ url_for('studio.make_pick', kind=k) }}">
+    <span class="make-where">{{ m[3] }}</span>
+    <b>{{ m[0] }}</b>
+    <span class="muted small">{{ m[1] }}</span>
+    <span class="make-n">{{ '지문 1개' if m[2] == 'one' else '여러 지문' }}</span>
+  </a>{% endfor %}
+  <a class="card make-card" href="{{ url_for('studio.trends_page') }}">
+    <span class="make-where">학생 폰</span><b>기출 경향 연습</b>
+    <span class="muted small">모의고사 · 내신 시험지의 자주 나온 유형 비율대로 연습 숙제 · 학교별</span><span class="make-n">지문 자동</span></a>
+  <a class="card make-card" href="{{ url_for('studio.vocab_page') }}">
+    <span class="make-where">학생 폰</span><b>단어</b>
+    <span class="muted small">단어장 · 오늘의 단어(간격 반복) · 종이 단어 시험</span><span class="make-n">단어 목록</span></a>
+</div>
+
+<h2>진행 중</h2>
+<div class="row" style="gap:8px;flex-wrap:wrap">
+  <a class="btn small" href="#drafts">배정 전 초안 {{ drafts|length }}</a>
+  <a class="btn small" href="{{ url_for('studio.prints_page') }}">만든 PDF</a>
+  <a class="btn small" href="{{ url_for('studio.units_page') }}">단원 (워크북 · 분석지)</a>
+</div>
+
+<h2>지문 준비</h2>
+<div class="make-grid small-cards">
+  <a class="card make-card" href="{{ url_for('studio.import_form') }}"><b>모의고사 PDF에서 가져오기</b>
+    <span class="muted small">문제지 · 해설지 PDF + 번호 → 지문 데이터 (원문 · 해석 대조)</span></a>
+  <a class="card make-card" href="{{ url_for('studio.textbook_page') }}"><b>교과서 사진 · PDF</b>
+    <span class="muted small">본문을 글자 그대로 → 단원 → 확인(★) → 지문</span></a>
+</div>
+<details class="fold" {{ 'open' if results }}><summary>지문 JSON 올리기</summary>
 {% if results %}
 <div class="card" style="margin-bottom:12px">
   <div class="small" style="font-weight:700">올린 결과</div>
@@ -51,9 +62,10 @@
   <div class="row"><button class="btn primary" type="submit">올리기</button>
     <span class="muted small">같은 이름이면 새 내용으로 바꿔요</span></div>
 </form>
+</details>
 
 {% if drafts %}
-<h2>배정 전 초안 <span class="muted small">{{ drafts|length }}</span></h2>
+<h2 id="drafts">배정 전 초안 <span class="muted small">{{ drafts|length }}</span></h2>
 <div class="stack">
 {% for d in drafts %}{% set i = info(d) %}
 <a class="card" href="{{ url_for('studio.draft_page', did=d.id) }}" style="text-decoration:none;display:block">
@@ -64,24 +76,21 @@
 </div>
 {% endif %}
 
-<h2>지문 <span class="muted small">{{ rows|length }}</span></h2>
-{% if rows %}
-<div class="stack">
-{% for r in rows %}{% set probs = problems(r) %}{% set ne = probs|selectattr('severity', 'equalto', 'error')|list|length %}{% set nw = probs|selectattr('severity', 'equalto', 'warn')|list|length %}
-<a class="card" href="{{ url_for('studio.passage_page', pid=r.id) }}" style="text-decoration:none;display:block">
-  <div class="row">
-    {% if r.has_anim %}<span class="badge">스토리보드</span>{% endif %}
-    {% if r.license == 'restricted' %}<span class="badge">기출 · 학생에게만</span>{% elif r.license == 'original' %}<span class="badge">자작</span>{% endif %}
-    {% if (r.origin or '').startswith('ai:') %}<span class="badge ai">AI 작성</span>{% endif %}
-    {% if ne %}<span class="chip late">오류 {{ ne }}</span>{% elif nw %}<span class="chip">경고 {{ nw }}</span>{% else %}<span class="chip done">검사 통과</span>{% endif %}
-  </div>
-  <div style="font-weight:700;margin-top:6px">{{ r.title }}</div>
-  <div class="muted small">{{ r.name }} · {{ r.updated_at|kst }}</div>
-</a>
+<h2>올린 지문 <span class="muted small">{{ rows|length }}</span></h2>
+{% if groups %}
+{% for src, exams in groups %}
+<details class="fold" {{ 'open' if loop.first and exams|length == 1 }}><summary>{{ src }} <span class="muted small">{{ exams|sum(attribute='1', start=[])|length }}개</span></summary>
+  {% for exam, items in exams %}
+  <div class="exam-group"><div class="small" style="font-weight:700;margin:8px 0 4px">{{ exam }}</div>
+    <div class="stack" style="gap:4px">{% for r, p in items %}{% set probs = problems(r) %}{% set ne = probs|selectattr('severity', 'equalto', 'error')|list|length %}{% set nw = probs|selectattr('severity', 'equalto', 'warn')|list|length %}
+      <a class="card pline" href="{{ url_for('studio.passage_page', pid=r.id) }}">
+        <span class="no">{{ p.no }}</span><span class="grow">{{ p.title }}{% if (r.origin or '').startswith('ai:') %} <span class="badge ai">AI</span>{% endif %}</span>
+        {% if ne %}<span class="chip late">오류 {{ ne }}</span>{% elif nw %}<span class="chip">경고 {{ nw }}</span>{% endif %}</a>{% endfor %}</div></div>
+  {% endfor %}
+</details>
 {% endfor %}
-</div>
 {% else %}
-<p class="note">아직 올린 지문이 없어요. 폰에서 Claude에게 지문 사진이나 PDF를 보내 "tutorkit 지문 JSON으로 만들어 줘"라고 하면 파일을 받을 수 있어요. 받은 파일을 위에서 올리세요.
+<p class="note">아직 올린 지문이 없어요 — 위의 [모의고사 PDF에서 가져오기]나 [교과서 사진 · PDF]로 시작해 주세요.
   PC의 지문을 한꺼번에 올리려면 <span class="mono">tutorkit web push 지문폴더</span>.</p>
 {% endif %}
 {% endblock %}

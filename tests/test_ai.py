@@ -169,7 +169,7 @@ def test_import_writes_checked_passage(srv, claude, monkeypatch):
     assert "모의고사 PDF에서 가져오기" in page and "이번 달 약 $0.00 / 상한 $20" in page
     assert re.search(r'value="claude-haiku-5-5" selected>Haiku 5.5 · 가장 쌈 · 약 \$0.01', page), page[:4000]
     assert "Opus 5.5 · 가장 좋음 · 약 $0.35" in page
-    assert "모의고사 PDF에서 가져오기 →" in t.get("/t/passages").get_data(as_text=True)
+    assert "모의고사 PDF에서 가져오기" in t.get("/t/passages").get_data(as_text=True)
     r = follow(srv, start(srv))
     body = r.get_data(as_text=True)
     assert r.status_code == 200 and "2025.09 고2 · 21번" in body, body[:3000]

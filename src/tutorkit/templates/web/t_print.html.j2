@@ -1,7 +1,8 @@
 {% extends "web/t_base.html.j2" %}
 {% block title %}인쇄 자료{% endblock %}
 {% block content %}
-<p class="small"><a href="{{ url_for('studio.passages_page') }}">← 만들기</a></p>
+<p class="small"><a href="{{ url_for('studio.passages_page') }}">← 만들기</a> · <a href="{{ url_for('studio.make_pick', kind='naesin') }}">지문 다시 고르기</a></p>
+<p class="steps small"><span>① 자료</span> → <span>② 지문</span> → <b>③ 설정</b></p>
 <h1>인쇄 자료 · 수업 화면</h1>
 <p class="muted small">노트북에서 수업 준비할 때 — 지문을 골라 내신 자료 PDF를 만들거나, 지문을 큰 화면에 띄워 설명해요.
   PDF는 PC의 <span class="mono">tutorkit naesin</span>과 같은 모양 · 같은 검사예요. 기출 원문이 들어 있으니 수업용으로만 써 주세요.</p>
@@ -10,6 +11,7 @@
 
 <form method="post" action="{{ url_for('studio.print_naesin') }}" class="card form-grid" data-busy="PDF를 만드는 중…">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  {% include "web/_order.html.j2" %}
   <div class="small"><b>내신 자료 PDF</b> <span class="muted">— 지문 {{ max_n }}편까지 · 검사 오류가 있는 지문은 고를 수 없어요</span></div>
   {% if rows %}
   <div class="pick-list">{% for r in rows %}{% set ne = problems(r)|selectattr('severity', 'equalto', 'error')|list|length %}
