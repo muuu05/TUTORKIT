@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 from urllib.parse import quote
 
 from flask import (
@@ -1163,6 +1164,34 @@ def unit_confirm(uid: str):
     if request.form.get("then") == "analysis":            # 확인하고 바로 지문 분석지 (모의고사 · 교과서)
         return _unit_analysis(uid)
     return redirect(url_for("studio.unit_page", uid=uid))
+
+
+@bp.post("/u/<uid>/para")
+@teacher_required
+def unit_para(uid: str):
+    """섹션의 문단 시작 번호 저장 — 지문 분석지 · 지문으로 올린 자료에서 문단을 나눠 보여 준다."""
+    check_csrf()
+    _unit_or_404(uid)
+    nums = [int(x) for x in re.findall(r"\d+", request.form.get("para", ""))]
+    try:
+        units.set_para(get_db(), uid, request.form.get("key", ""), nums)
+    except units.UnitProblem as e:
+        return _unit_refuse(uid, str(e))
+    return redirect(url_for("studio.unit_page", uid=uid, saved=1))
+
+
+@bp.post("/u/<uid>/split")
+@teacher_required
+def unit_split(uid: str):
+    """섹션을 둘로 (교과서 소제목대로) — 그 섹션의 요약 풀이는 비워지고 확인(★)이 풀린다."""
+    check_csrf()
+    _unit_or_404(uid)
+    try:
+        at = int(request.form.get("at") or 0)
+        units.split_section(get_db(), uid, request.form.get("key", ""), at, request.form.get("title", ""))
+    except (units.UnitProblem, ValueError) as e:
+        return _unit_refuse(uid, str(e) if isinstance(e, units.UnitProblem) else "나눌 문장 번호를 적어 주세요")
+    return redirect(url_for("studio.unit_page", uid=uid, saved=1))
 
 
 @bp.post("/u/<uid>/delete")

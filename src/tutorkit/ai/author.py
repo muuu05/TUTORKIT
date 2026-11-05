@@ -349,6 +349,8 @@ def textbook_lock(p_json: dict):
         obj = json.loads(text)
         for k in ("exam", "exam_short", "no", "type", "title", "license"):
             obj[k] = p_json[k]
+        if p_json.get("para"):                       # 교과서 문단 나눔도 그대로
+            obj["para"] = p_json["para"]
         obj["done"] = ""
         return json.dumps(obj, ensure_ascii=False, indent=1)
     return lock

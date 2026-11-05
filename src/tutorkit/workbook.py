@@ -101,6 +101,8 @@ class Section(_Strict):
                              description="문장별 해석 — 교과서 · 자습서 해설에 있는 것 그대로 "
                                          "(Claude가 새로 쓰지 않음, "
                                          "모르는 문장은 빈 글). 있으면 sents와 개수가 같아야 함")
+    para: list[int] = Field(default_factory=list,
+                            description="새 문단이 시작하는 문장 번호 (2부터, 오름차순) — 문단을 나눠 보여 준다")
     gist: str = Field(default="", description="요지 (굵은 두 줄 안팎)")
     flow: list[Flow] = Field(default_factory=list)
     points: list[str] = Field(default_factory=list, description="독해 포인트 줄")
@@ -110,6 +112,12 @@ class Section(_Strict):
     writing: list[Writing] = Field(default_factory=list)
     chain: list[str] = Field(default_factory=list, description="흐름 도식 줄 — 빈칸은 {답}")
     ox: list[OX] = Field(default_factory=list)
+
+    def paragraphs(self) -> list[list[int]]:
+        """문장 번호를 문단별로 — para가 없으면 한 문단."""
+        starts = [1] + sorted({p for p in self.para if 1 < p <= self.sents})
+        ends = starts[1:] + [self.sents + 1]
+        return [list(range(a, b)) for a, b in zip(starts, ends, strict=True)]
 
     @property
     def has_check(self) -> bool:

@@ -213,3 +213,21 @@ def trans_and_places(u, ctx):
             if not m or sec is None or not 1 <= int(m.group(2)) <= sec.sents:
                 yield Finding(f"'{r.name}'의 위치 '{place}'", where="어법 총정리",
                               hint="섹션 key 뒤에 -문장 번호 (예: §2-1, 도입-4)")
+
+
+@rule("U114", "문단 시작 번호(para)가 문장 범위 안 · 오름차순", severity=E, scope=U,
+      principle="교과서 · 모의고사 지문은 문단 · 소제목별로 나눠 보여야 읽힌다 (2026-11-05 선생님: 구성이 한 덩어리)")
+def para_range(u, ctx):
+    for sec in u.sections:
+        if any(not 1 < p <= sec.sents for p in sec.para) or sec.para != sorted(set(sec.para)):
+            yield Finding(f"문단 시작 {sec.para} — 이 섹션은 {sec.sents}문장", where=sec.key,
+                          hint="2부터 문장 수까지, 겹치지 않게 오름차순")
+
+
+@rule("U115", "긴 섹션은 문단이나 소제목으로 나눔", severity=W, scope=U,
+      principle="한 덩어리로 된 긴 본문은 읽기 어렵다 — 사진에서 소제목 · 문단을 못 읽었을 수 있다")
+def long_section(u, ctx):
+    for sec in u.sections:
+        if sec.sents >= 12 and not sec.para:
+            yield Finding(f"{sec.sents}문장이 한 덩어리", where=sec.key,
+                          hint="단원 화면에서 [문단 나누기] · [섹션 나누기]로 교과서처럼 나눠 주세요")

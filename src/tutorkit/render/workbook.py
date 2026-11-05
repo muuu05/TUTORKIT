@@ -69,7 +69,8 @@ def analysis_html(u: WB.Unit) -> str:
         for i, sent in enumerate(s.text, 1):
             lines.append({"no": i, "plain": sent, "parts": WB.mark_spans(sent, by_s.get(i, [])),
                           "trans": s.trans[i - 1] if i - 1 < len(s.trans) else ""})
-        secs.append({"s": s, "lines": lines, "simple": not (s.gist or s.flow or s.points)})
+        paras = [[lines[i - 1] for i in grp] for grp in s.paragraphs()]
+        secs.append({"s": s, "lines": lines, "paras": paras, "simple": not (s.gist or s.flow or s.points)})
     return env().get_template("analysis.html.j2").render(u=u, secs=secs, teacher=False, **_tables_ctx(u))
 
 

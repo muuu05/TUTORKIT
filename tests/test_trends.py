@@ -733,3 +733,82 @@ def test_make_flow_pick_material_then_passages(srv, claude):
     # 너무 많이 고르면 돌려보냄
     r = follow(srv, t.get("/t/make/naesin/go?" + "&".join(f"p={x}" for x in ids.values()) + "&p=x1&p=x2"))
     assert r.status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# 문단 · 섹션 나누기 (2.0.0.dev32)
+# ---------------------------------------------------------------------------
+def test_textbook_read_keeps_paragraphs():
+    from tutorkit.ai import textbook as TB
+
+    class Fake:
+        def message(self, **kw):
+            body = {"title": "T", "sections": [
+                {"key": "§1", "title": "A", "paragraphs": [{"sents": ["One.", "Two."], "trans": ["하나.", "둘."]},
+                                                          {"sents": ["Three."], "trans": ["셋."]}]},
+                {"key": "§2", "title": "B", "sents": ["Four.", "Five."], "trans": []}]}
+            return json.dumps(body), {"input_tokens": 1, "output_tokens": 1}, "end_turn"
+
+    got = TB.read_text(Fake(), "claude-haiku-5-5", [("image/png", b"x")], "x")
+    s1, s2 = got.sections
+    assert s1["sents"] == ["One.", "Two.", "Three."] and s1["para"] == [3] and s1["trans"][2] == "셋."
+    assert s2["para"] == [] and s2["trans"] == []
+    d = TB.draft_unit("T", got.sections)
+    assert d["sections"][0]["para"] == [3]
+
+
+def _unit_with(srv, body):
+    text = json.dumps(body, ensure_ascii=False)
+    r = srv["t"].post("/t/units", data={"csrf": srv["csrf"], "name": "구성", "text": text})
+    return r.headers["Location"].split("/t/u/")[1].split("?")[0]
+
+
+def test_unit_para_and_split(srv):
+    from tutorkit import workbook as WB
+    from tutorkit.ai import textbook as TB
+    from tutorkit.render import workbook as RW
+
+    t, csrf = srv["t"], srv["csrf"]
+    body = json.loads(TB.EXAMPLE.read_text(encoding="utf-8"))
+    uid = _unit_with(srv, body)
+    first = body["sections"][0]
+    page = t.get(f"/t/u/{uid}").get_data(as_text=True)
+    assert "본문 구성" in page and "섹션 나누기" in page
+    # 문단: 확인(★)은 그대로, 지문 분석지에 '문단 2'
+    assert t.post(f"/t/u/{uid}/para", data={"csrf": csrf, "key": first["key"], "para": "3"}).status_code == 302
+    row = con_of(srv).execute("SELECT body, confirmed_at FROM units WHERE id = ?", (uid,)).fetchone()
+    u = WB.Unit.model_validate(json.loads(row["body"]))
+    assert u.sections[0].para == [3] and row["confirmed_at"]
+    html = RW.analysis_html(u)
+    assert "문단 2" in html and html.count('<p class="whole">') >= 2
+    bad = t.post(f"/t/u/{uid}/para", data={"csrf": csrf, "key": first["key"], "para": "99"})
+    assert "2~" in bad.get_data(as_text=True)
+    # 섹션 나누기: 뒤쪽 문장 · 구문 분석 · 단어가 새 섹션으로, key는 §n 차례로, 확인은 풀림
+    n = first["sents"]
+    words_after = [w for w in body.get("words", []) if w["sec"] == first["key"] and w["s"] >= 3]
+    assert t.post(f"/t/u/{uid}/split", data={"csrf": csrf, "key": first["key"], "at": "3", "title": "Part B"}
+                  ).status_code == 302
+    row = con_of(srv).execute("SELECT body, confirmed_at FROM units WHERE id = ?", (uid,)).fetchone()
+    nb = json.loads(row["body"])
+    a, b = nb["sections"][0], nb["sections"][1]
+    assert row["confirmed_at"] is None and nb["confirmed"] is False
+    assert a["sents"] == 2 and b["sents"] == n - 2 and b["title"] == "Part B"
+    assert b["text"][0] == first["text"][2] and all(x["s"] <= n - 2 for x in b["analysis"])
+    assert [s["key"] for s in nb["sections"]][:3] == ["§1", "§2", "§3"] if first["key"] == "§1" else True
+    assert sum(1 for w in nb.get("words", []) if w["sec"] == b["key"]) >= len(words_after)
+    probs = json.loads(con_of(srv).execute("SELECT problems FROM units WHERE id = ?", (uid,)).fetchone()["problems"])
+    assert not [p for p in probs if p["rule"] in ("U113", "U114")]          # 어법 총정리 위치도 함께 옮김
+    assert "풀이 쓰기" in t.get(f"/t/u/{uid}").get_data(as_text=True)
+
+
+def test_paragraphs_carry_into_passages_and_mock_units(srv, claude):
+    t = srv["t"]
+    upload(srv, ORDER_P)                                     # para [2, 4, 6]
+    pid = con_of(srv).execute("SELECT id FROM passages").fetchone()["id"]
+    follow(srv, t.post("/t/units/mock", data={"csrf": srv["csrf"], "pid": pid, "model": "claude-haiku-5-5"}))
+    u = json.loads(con_of(srv).execute("SELECT body FROM units").fetchone()["body"])
+    assert u["sections"][0]["para"] == [2, 4, 6]
+    from tutorkit.web import units
+    row = con_of(srv).execute("SELECT * FROM units").fetchone()
+    name, text = units.to_passages(row)[0]
+    assert json.loads(text)["para"] == [2, 4, 6]

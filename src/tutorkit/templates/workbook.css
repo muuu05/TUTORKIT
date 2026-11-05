@@ -132,3 +132,8 @@ p.whole { font-family: var(--en); font-size: 9.4pt; line-height: 1.95; text-alig
 .sl .en .mk { font-family: var(--ko); font-size: 7.6pt; margin-left: .4mm; }
 .sl .tr { font-size: 8.4pt; color: #333; margin-top: 1mm; padding-left: 2.2mm; border-left: 1pt solid #6B6B6B; }
 .h.sec { font-size: 10.6pt; }
+
+/* 문단 나눔 (2.0.0.dev32 — 선생님: 문단 · 소제목이 한 덩어리) */
+p.whole + p.whole { text-indent: 0; margin-top: 2.4mm; padding-top: 2.4mm; border-top: .5pt dashed #9A9A9A; }
+.sl .pbreak { font-size: 7.8pt; font-weight: 700; letter-spacing: .02em; margin: 3.2mm 0 0; padding: 1mm 0 .6mm; border-bottom: 1.2pt solid #161616; break-after: avoid; }
+.sl .pbreak:first-child { margin-top: 0; }

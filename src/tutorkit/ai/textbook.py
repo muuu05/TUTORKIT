@@ -74,15 +74,18 @@ READ_SYSTEM = f"""{MARK_READ}
 규칙
 - 영어 본문은 한 글자도 고치지 않고 옮깁니다 (철자 · 구두점 · 대소문자 그대로, 줄바꿈으로 갈라진 단어만 이어 붙임).
   이상해 보여도 고치지 않습니다. 읽을 수 없는 부분은 지어내지 말고 그 문장을 건너뛰고 notes에 적습니다.
-- 지면의 소제목(문단 제목)마다 섹션 하나. 제목이 없는 첫 문단은 key를 '도입'으로.
-  key는 '§1', '§2' …(소제목 순서) 또는 '도입'.
+- 지면의 소제목(문단 제목)마다 섹션 하나. 제목이 없는 첫 부분은 key를 '도입'으로.
+  key는 '§1', '§2' …(소제목 순서) 또는 '도입'. 과 전체를 한 섹션으로 뭉치지 않습니다 — 소제목이 없으면
+  들여쓰기 · 빈 줄로 나뉜 문단마다 섹션 하나('§1', '§2' …, title은 빈 글).
+- 한 섹션 안에서도 지면의 문단(들여쓰기 · 빈 줄)이 바뀌면 paragraphs를 나눕니다.
 - 문장은 마침표 · 물음표 · 느낌표 기준으로 나눕니다 (약어 Mr. · Dr. · e.g. 의 점에서는 나누지 않음).
 - 문장 옆에 한국어 해석이 인쇄돼 있으면 같은 순서로 trans에 그대로 옮깁니다. 인쇄돼 있지 않으면 trans는 빈 목록 —
   해석을 새로 쓰지 않습니다.
 - 어휘 풀이 · 문제 · 삽화 설명 같은 본문이 아닌 글은 옮기지 않습니다.
 - 답은 JSON 하나만:
   {{"title": "과 제목(영어)",
-    "sections": [{{"key": "§1", "title": "소제목", "sents": ["문장", …], "trans": ["해석", …]}}, …],
+    "sections": [{{"key": "§1", "title": "소제목",
+                  "paragraphs": [{{"sents": ["문장", …], "trans": ["해석", …]}}, …]}}, …],
     "notes": ["읽지 못한 곳 …"]}}
 """
 
@@ -150,15 +153,30 @@ def read_text(client: C.ClaudeClient, model: str, files: list[tuple[str, bytes]]
     for i, raw_sec in enumerate(obj.get("sections") or [], 1):
         if not isinstance(raw_sec, dict):
             continue
-        sents = [" ".join(str(x).split()) for x in raw_sec.get("sents") or [] if str(x).strip()]
+        paras = raw_sec.get("paragraphs")
+        if not isinstance(paras, list) or not paras:          # 옛 모양 {"sents", "trans"}도 받는다
+            paras = [{"sents": raw_sec.get("sents") or [], "trans": raw_sec.get("trans") or []}]
+        sents, trans, starts, ok_trans = [], [], [], True
+        for p in paras:
+            if not isinstance(p, dict):
+                continue
+            ps = [" ".join(str(x).split()) for x in p.get("sents") or [] if str(x).strip()]
+            if not ps:
+                continue
+            pt = [" ".join(str(x).split()) for x in p.get("trans") or []]
+            if len(pt) != len(ps):
+                ok_trans = False                                # 개수가 안 맞으면 해석은 버린다 (지어내지 않게)
+            if sents:
+                starts.append(len(sents) + 1)
+            sents += ps
+            trans += pt
         if not sents:
             continue
-        trans = [" ".join(str(x).split()) for x in raw_sec.get("trans") or []]
-        if trans and len(trans) != len(sents):
-            trans = []                                          # 개수가 안 맞으면 해석은 버린다 (지어내지 않게)
+        if not ok_trans or len(trans) != len(sents) or not any(trans):
+            trans = []
         key = " ".join(str(raw_sec.get("key") or "").split()) or f"§{i}"
         got.sections.append({"key": key, "title": " ".join(str(raw_sec.get("title") or "").split()),
-                             "sents": sents, "trans": trans})
+                             "sents": sents, "trans": trans, "para": starts})
     if not got.sections:
         why = " (답이 길어 잘렸어요 — 좋은 모델로 다시)" if stop == "max_tokens" else ""
         raise TextbookError("지면에서 본문을 하나도 읽지 못했어요" + why)
@@ -172,7 +190,7 @@ def draft_unit(title: str, sections: list[dict], book: str = "") -> dict:
     return {"schema": WB.SCHEMA_ID, "title": title, "subtitle": "", "book": book, "license": "restricted",
             "intro": "", "confirmed": False,
             "sections": [{"key": s["key"], "title": s["title"], "sents": len(s["sents"]), "text": s["sents"],
-                          "trans": s.get("trans") or []} for s in sections],
+                          "trans": s.get("trans") or [], "para": s.get("para") or []} for s in sections],
             "note": "교과서 본문 초안 — 풀이(요지 · 흐름 · 구문 분석 · 어법 · 어휘)는 아직"}
 
 
@@ -222,7 +240,8 @@ def _lock_source(unit: dict, draft: dict) -> dict:
     for key in keys:
         s = next((x for x in secs if isinstance(x, dict) and x.get("key") == key), None) or {"key": key}
         d = old[key]
-        s.update(key=key, title=d["title"], sents=d["sents"], text=d["text"], trans=d.get("trans") or [])
+        s.update(key=key, title=d["title"], sents=d["sents"], text=d["text"], trans=d.get("trans") or [],
+                 para=d.get("para") or [])
         out.append(s)
     unit = {**unit, "sections": out}
     for k in ("schema", "title", "book", "license"):

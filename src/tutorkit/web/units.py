@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 
 from .. import workbook as WB
@@ -181,6 +182,10 @@ def from_textbook(con: sqlite3.Connection, files: list[tuple[str, bytes]], *, na
         notes.append("PDF 글자와 달라 확인이 필요한 문장: " + ", ".join(bad[:20]))
     elif not layer:
         notes.append("사진에서 읽은 글이에요 — 원문과 한 번 대조해 주세요")
+    lumps = [s["key"] for s in got.sections if len(s["sents"]) >= 12 and not s.get("para")]
+    if lumps:
+        notes.append("문단이 나뉘지 않은 긴 섹션: " + ", ".join(lumps)
+                     + " — 단원 화면에서 [문단 나누기] · [섹션 나누기]로 확인해 주세요")
     draft = TB.draft_unit(got.unit["title"] or name, got.sections, book)
     draft["note"] = " / ".join(notes) or draft["note"]
     if write:
@@ -232,7 +237,7 @@ def to_passages(row: sqlite3.Row) -> list[tuple[str, str]]:
             raise UnitProblem(f"{s.key}에 해석이 없는 문장이 있어요 — 교과서 · 자습서의 해석을 단원에 넣어야 해요 "
                               "(해석은 지어내지 않아요)")
         d = {"schema": SCHEMA_ID, "exam": f"교과서 {u.title}", "exam_short": "교과서", "no": i, "type": "교과서",
-             "title": s.title or s.key, "license": "restricted",
+             "title": s.title or s.key, "license": "restricted", "para": [x for x in s.para if 1 < x <= s.sents],
              "sents": [[a, b] for a, b in zip(s.text, s.trans, strict=True)]}
         out.append((clean_name(f"교과서_{row['name']}_{i}"), json.dumps(d, ensure_ascii=False)))
     return out
@@ -314,7 +319,8 @@ def mock_draft(con: sqlite3.Connection, pids: list[str], name: str, purpose: str
         if key in keys:
             key = f"{p.exam_short} {p.no}번"
         keys.add(key)
-        sec = {"key": key, "title": p.title or p.ref, "ko": p.type, "sents": len(en), "text": en, "trans": ko}
+        sec = {"key": key, "title": p.title or p.ref, "ko": p.type, "sents": len(en), "text": en, "trans": ko,
+               "para": sorted({x for x in p.para if 1 < x <= len(en)})}
         if p.summary and p.summary.gist:
             sec["gist"] = markup.plain(p.summary.gist)
         secs.append(sec)
@@ -340,3 +346,110 @@ def from_mock(con: sqlite3.Connection, pids: list[str], *, name: str, model: str
         return _write(con, uname, draft, model, progress, client or C.ClaudeClient())
     row, _ = save(con, uname, json.dumps(draft, ensure_ascii=False))
     return row["id"]
+
+
+# ---------------------------------------------------------------------------
+# 문단 · 섹션 나누기 (2.0.0.dev32, 선생님: 교과서 지문 자료의 문단 · 소제목이 한 덩어리라 읽기 어려움)
+# ---------------------------------------------------------------------------
+def _store(con: sqlite3.Connection, uid: str, body: dict, *, keep_confirm: bool) -> None:
+    if not keep_confirm:
+        body["confirmed"] = False
+    u = WB.Unit.model_validate(body)
+    row = get(con, uid)
+    confirmed = row["confirmed_at"] if keep_confirm else None
+    con.execute("UPDATE units SET body = ?, problems = ?, confirmed_at = ?, updated_at = ? WHERE id = ?",
+                (json.dumps(body, ensure_ascii=False), json.dumps(check(u), ensure_ascii=False), confirmed,
+                 db.now(), uid))
+
+
+def set_para(con: sqlite3.Connection, uid: str, key: str, starts: list[int]) -> None:
+    """섹션의 문단 시작 문장 번호 — 보여 주는 모양만 바뀌므로 확인(★)은 그대로."""
+    row = get(con, uid)
+    if row is None:
+        raise UnitProblem("단원이 없어요")
+    body = json.loads(row["body"])
+    sec = next((s for s in body["sections"] if s["key"] == key), None)
+    if sec is None:
+        raise UnitProblem("섹션을 찾지 못했어요")
+    bad = [n for n in starts if not 1 < n <= sec["sents"]]
+    if bad:
+        raise UnitProblem(f"{key}는 {sec['sents']}문장이에요 — 문단 시작은 2~{sec['sents']} 사이로 ({bad})")
+    sec["para"] = sorted(set(starts))
+    _store(con, uid, body, keep_confirm=True)
+
+
+_SECT = re.compile(r"§(\d+)")
+
+
+def split_section(con: sqlite3.Connection, uid: str, key: str, at: int, title: str = "") -> str:
+    """섹션을 at번 문장 앞에서 둘로 — 본문 · 해석 · 문단 · 구문 분석 · 어법 선택 · 지시어 · 단어는
+    나눈 쪽으로 옮기고,
+    섹션 전체를 설명하던 요지 · 흐름 · 독해 포인트 · 흐름 도식 · O/X는 비운다 (다시 [풀이 쓰기]).
+    확인(★)이 풀린다. → 새 섹션 key."""
+    row = get(con, uid)
+    if row is None:
+        raise UnitProblem("단원이 없어요")
+    body = json.loads(row["body"])
+    secs = body["sections"]
+    idx = next((i for i, s in enumerate(secs) if s["key"] == key), None)
+    if idx is None:
+        raise UnitProblem("섹션을 찾지 못했어요")
+    a = secs[idx]
+    n = a["sents"]
+    if not 2 <= at <= n:
+        raise UnitProblem(f"{key}는 {n}문장이에요 — 2~{n}번 문장 앞에서 나눌 수 있어요")
+    k = at - 1                                                     # 앞쪽 문장 수
+    b = {"key": "", "title": " ".join((title or "").split())[:80], "sents": n - k,
+         "text": a.get("text", [])[k:], "trans": a.get("trans", [])[k:] if a.get("trans") else [],
+         "para": [p - k for p in a.get("para", []) if p > at]}
+    for field in ("analysis", "grammar", "refs"):
+        items = a.get(field) or []
+        a[field] = [x for x in items if x["s"] < at]
+        b[field] = [{**x, "s": x["s"] - k} for x in items if x["s"] >= at]
+    a.update(sents=k, text=a.get("text", [])[:k], trans=a.get("trans", [])[:k] if a.get("trans") else [],
+             para=[p for p in a.get("para", []) if p < at])
+    for s in (a, b):
+        for field in ("gist",):
+            s[field] = ""
+        for field in ("flow", "points", "chain", "ox"):
+            s[field] = []
+    secs.insert(idx + 1, b)
+    # key: §n 꼴이면 차례대로 다시 매기고(단어 · 어법 총정리의 위치도 함께), 아니면 '<key>(2)'
+    renum = all(s["key"] == "도입" or _SECT.fullmatch(s["key"]) for s in secs if s is not b)
+    rename: dict[str, str] = {}
+    if renum:
+        i = 0
+        for s in secs:
+            if s is b or s["key"] != "도입":
+                i += 1
+                new = f"§{i}"
+                if s is not b:
+                    rename[s["key"]] = new
+                s["key"] = new
+    else:
+        base, j = f"{key}(2)", 2
+        while any(s["key"] == base for s in secs):
+            j += 1
+            base = f"{key}({j})"
+        b["key"] = base
+    for w in body.get("words") or []:
+        old = w["sec"]
+        if old == key and w["s"] >= at:
+            w["sec"], w["s"] = b["key"], w["s"] - k
+        else:
+            w["sec"] = rename.get(old, old)
+    for r in body.get("grammar_rules") or []:
+        places = []
+        for place in r["places"]:
+            m = re.fullmatch(r"\s*(.+?)\s*[-·](\d+)\s*", place)
+            if not m:
+                places.append(place)
+                continue
+            sk, sn = m.group(1), int(m.group(2))
+            if sk == key and sn >= at:
+                places.append(f"{b['key']}-{sn - k}")
+            else:
+                places.append(f"{rename.get(sk, sk)}-{sn}")
+        r["places"] = places
+    _store(con, uid, body, keep_confirm=False)
+    return b["key"]
