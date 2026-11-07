@@ -1011,3 +1011,11 @@ def test_delete_assignment(server):
     assert t.get(f"/t/a/{aid}").status_code == 404
     assert c.get(f"/a/{aid}").status_code == 404
     assert t.get("/t/more").status_code == 200
+
+
+def test_grid_cards_have_no_sibling_margin():
+    """여러 칸 격자 안 카드는 '.card + .card' 위 여백을 지워야 첫 칸만 커지지 않는다 (2.0.0.dev33)."""
+    from pathlib import Path
+    css = (Path(__file__).parent.parent / "src/tutorkit/templates/web/static/web.css").read_text(encoding="utf-8")
+    assert ".student-grid > .card, .action-grid > .card { margin: 0; }" in css
+    assert ".make-grid > .card { margin: 0; }" in css
