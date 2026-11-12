@@ -913,7 +913,7 @@ def test_web_watch_uploads_only_exam4you_textbooks_once(tmp_path, monkeypatch):
     r = run(cli.app, ["web", "watch", str(folder), "--once", "--existing", "--model", "opus"], input="n\n")
     assert r.exit_code == 0 and sent == [] and "4과_본문.pdf" in r.output     # 목록을 보여 주고 묻는다 — 아니요
     r = run(cli.app, ["web", "watch", str(folder), "--once", "--existing", "--match", "미래엔", "-y"])
-    assert sent == [] and "올릴 파일이 없어요" in r.output
+    assert sent == [] and "올릴 교과서 파일이 없어요" in r.output
     r = run(cli.app, ["web", "watch", str(folder), "--once", "--existing", "--model", "opus", "--match", "YBM", "-y"])
     assert r.exit_code == 0, r.output
     assert sent == [("(2022개정)2025년_공통영어2_YBM(박준언)_4과_본문.pdf", "공통영어2 YBM 박준언 4과", "opus")]
@@ -959,3 +959,74 @@ def test_json_download_with_korean_name(srv):
     pid = con_of(srv).execute("SELECT id FROM passages").fetchone()["id"]
     con_of(srv).execute("UPDATE passages SET name = '모의고사 21번' WHERE id = ?", (pid,))
     assert srv["t"].get(f"/t/p/{pid}.json").status_code == 200
+
+
+def test_unit_batch_makes_everything_in_order(srv, claude, monkeypatch):
+    """확인(★)한 단원 → [한꺼번에 만들기] — 워크북 · 분석지 PDF · 확인 숙제 초안 · 수업 페이지 초안을 차례로.
+    확인 전 단원은 건너뛰고, 하나가 실패해도 나머지는 계속 (dev42)."""
+    from tutorkit.web import printing
+
+    calls = []
+
+    def fake_run(spec, data, timeout=0):
+        calls.append(spec["kind"])
+        if spec["kind"] == "analysis":
+            raise RuntimeError("분석지 실패 (시험)")
+        out = printing.root(data) / f"r_{len(calls)}"
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "a.pdf").write_bytes(b"%PDF-1.5")
+        return out, [{"file": "a.pdf", "label": "학생용", "pages": 1, "errors": []}]
+
+    monkeypatch.setattr(printing, "run_job", fake_run)
+    follow(srv, _textbook(srv))
+    follow(srv, _textbook(srv, name="확인 안 함"))
+    con = con_of(srv)
+    ids = {r["name"]: r["id"] for r in con.execute("SELECT id, name FROM units")}
+    uid, other = ids["영어II 3과"], ids["확인 안 함"]
+    t = srv["t"]
+    assert "한꺼번에 만들기" not in t.get("/t/units").get_data(as_text=True)          # 확인한 단원이 없으면 안 보임
+    t.post(f"/t/u/{uid}/confirm", data={"csrf": srv["csrf"]})
+    assert "고른 단원 만들기" in t.get("/t/units").get_data(as_text=True)
+    assert "고른 자료 만들기" in t.get(f"/t/u/{uid}").get_data(as_text=True)
+    r = t.post("/t/units/batch", data={"csrf": srv["csrf"], "units": [uid, other],
+                                       "kinds": ["workbook", "analysis", "homework", "lesson"]})
+    assert r.status_code == 302 and "/t/batch/" in r.headers["Location"]
+    page = follow(srv, r).get_data(as_text=True)
+    assert calls == ["workbook", "analysis"]
+    assert page.count("끝남") >= 3 and "분석지 실패" in page and "건너뜀" in page
+    drafts = {d["kind"] for d in con_of(srv).execute("SELECT kind FROM drafts")}
+    assert drafts == {"homework", "lesson"}
+    jobs_page = t.get("/t/jobs").get_data(as_text=True)
+    assert "수업 페이지(단원)" in jobs_page and "실패" in jobs_page
+    # PC 명령 · 자동화용 API — 단원 이름으로
+    api = srv["app"].test_client()
+    H = {"Authorization": f"Bearer {srv['key']}"}
+    names = [u["name"] for u in api.get("/api/t/units", headers=H).json["units"]]
+    assert "영어II 3과" in names
+    b = api.post("/api/t/units/batch", json={"units": ["영어II 3과"], "kinds": ["homework"]}, headers=H).json
+    st = api.get(f"/api/t/batch/{b['batch']}", headers=H).json
+    assert st["done"] == 1 and st["left"] == 0
+    assert api.post("/api/t/units/batch", json={"units": ["없는 단원"]}, headers=H).status_code == 404
+
+
+def test_mock_role_from_first_page():
+    from tutorkit.cli import mock_role
+
+    assert mock_role("2026학년도 10월 고2 전국연합학력평가 문제지 영어 영역 제 3 교시") == ("mun", "2026.10 고2")
+    assert mock_role("2026학년도 10월 고2 전국연합학력평가 정답 및 해설 • 3교시 영어 영역 •") == ("hsj", "2026.10 고2")
+    assert mock_role("2026학년도 10월 고2 전국연합학력평가 문제지 수학 영역") is None
+    assert mock_role("팀프로젝트 중간 보고서") is None
+
+
+def test_watch_install_writes_startup_launcher(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from tutorkit import cli
+
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    run = CliRunner().invoke
+    r = run(cli.app, ["web", "watch", "--install", "--model", "opus"])
+    f = tmp_path / "Microsoft/Windows/Start Menu/Programs/Startup/tutorkit-watch.cmd"
+    assert r.exit_code == 0 and f.exists() and "-m tutorkit web watch --model opus" in f.read_text(encoding="utf-8")
+    run(cli.app, ["web", "watch", "--uninstall"])
+    assert not f.exists()

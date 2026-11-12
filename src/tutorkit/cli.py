@@ -1921,6 +1921,137 @@ def web_textbook(files: list[Path] = typer.Argument(..., help="교과서 본문 
         raise typer.Exit(0 if _report_job(_wait_job(jid, server)) else 1)
 
 
+def _tk_home() -> Path:
+    return Path.home() / ".tutorkit"
+
+
+def _wlog(msg: str) -> None:
+    """화면 + 기록 파일(홈/.tutorkit/watch.log) — 창을 닫아도 무엇이 됐는지 볼 수 있게 (dev42)."""
+    import datetime as dt
+
+    _echo(msg)
+    try:
+        _tk_home().mkdir(parents=True, exist_ok=True)
+        with (_tk_home() / "watch.log").open("a", encoding="utf-8") as f:
+            f.write(f"{dt.datetime.now():%Y-%m-%d %H:%M:%S} {msg}\n")
+    except OSError:
+        pass
+
+
+def mock_role(first_page: str) -> tuple[str, str] | None:
+    """모의고사 PDF 첫 쪽 글 → (역할 'mun'|'hsj', 시험 짧은 이름). 영어 시험지 · 해설지가 아니면 None."""
+    import re
+
+    from .ai.author import detect_exam
+
+    t = " ".join((first_page or "").split())
+    if "영어" not in t:
+        return None
+    _, short = detect_exam(t)
+    if not short:
+        return None
+    if re.search(r"정답\s*(?:및|과)\s*해설|해\s*설\s*지", t):
+        return "hsj", short
+    if "문제지" in t or "영역" in t:
+        return "mun", short
+    return None
+
+
+def _first_page(path: Path) -> str:
+    try:
+        from .ai.author import first_page_text
+
+        return first_page_text(path)
+    except Exception:  # noqa: BLE001 — 읽히지 않는 PDF는 모의고사가 아닌 것으로
+        return ""
+
+
+def _upload_mock(mun: Path, hsj: Path, numbers: str, model: str, server: str) -> str:
+    import base64
+
+    for f in (mun, hsj):
+        if f.stat().st_size > 20 * 1024 * 1024:
+            _echo(f"✗ PDF가 너무 커요 (20MB까지): {f.name}")
+            raise typer.Exit(2)
+    body = {"mun": base64.b64encode(mun.read_bytes()).decode("ascii"),
+            "hsj": base64.b64encode(hsj.read_bytes()).decode("ascii"),
+            "numbers": numbers, "model": MODEL_ALIAS.get(model, model), "variants": True, "anim": True}
+    r = _web_call("POST", "/api/t/import", server, body)
+    _wlog(f"  올림 — 모의고사 {numbers}번 · 작업 {r['job']}")
+    return r["job"]
+
+
+@web_app.command("mock")
+def web_mock(mun: Path = typer.Argument(..., help="문제지 PDF"),
+             hsj: Path = typer.Argument(..., help="해설지 PDF"),
+             numbers: str = typer.Option(..., "--numbers", "-n", help="가져올 번호 (예: 21,29,31-34 · 41-45)"),
+             model: str = typer.Option("haiku", "--model", help="haiku(가장 쌈) · sonnet · opus(가장 좋음)"),
+             wait: bool = typer.Option(True, "--wait/--no-wait", help="다 될 때까지 기다리기"),
+             server: str = W_SERVER):
+    """모의고사 문제지 · 해설지 PDF를 서버로 보내 지문을 가져온다 — 웹 [모의고사 PDF에서 가져오기]와 같다."""
+    for f in (mun, hsj):
+        if not f.is_file():
+            _echo(f"✗ 파일이 없어요: {f}")
+            raise typer.Exit(2)
+    jid = _upload_mock(mun, hsj, numbers, model, server)
+    if wait:
+        r = _wait_job(jid, server, limit=3600)
+        _echo("  ✓ 가져오기가 끝났어요 — 결과 화면에서 번호마다 확인해 주세요" if r["status"] == "done"
+              else f"  ✗ {r.get('error', '아직 끝나지 않았어요')[:300]}")
+
+
+@web_app.command("units")
+def web_units(server: str = W_SERVER):
+    """서버의 단원 목록 (확인(★) 여부) — `tutorkit web make`에 이름을 그대로 쓴다."""
+    r = _web_call("GET", "/api/t/units", server)
+    for u in r["units"]:
+        _echo(f"  {'✓' if u['confirmed'] else '★'} {u['name']} — {u['title']}")
+    _echo("✓ 확인함 · ★ 확인 전 (확인 전 단원은 만들지 않아요)")
+
+
+BATCH_ALIAS = {"워크북": "workbook", "분석지": "analysis", "숙제": "homework", "수업": "lesson", "영상": "lesson"}
+
+
+@web_app.command("make")
+def web_make(units: list[str] = typer.Argument(..., help="단원 이름 (tutorkit web units로 보기) · 여러 개"),
+             kinds: str = typer.Option("workbook,analysis,homework,lesson", "--kinds",
+                                       help="workbook · analysis · homework · lesson (워크북·분석지·숙제·수업)"),
+             model: str = typer.Option("", "--model", help="수업 페이지용 지문 데이터를 쓸 모델 (기본: 서버 설정)"),
+             wait: bool = typer.Option(True, "--wait/--no-wait", help="다 될 때까지 기다리기"),
+             server: str = W_SERVER):
+    """확인(★)한 단원으로 자료를 한꺼번에 — 서버가 차례로 만들고, 숙제 · 수업 페이지는 초안(미리보기 ★ 뒤 배정)."""
+    import time
+
+    ks = [BATCH_ALIAS.get(k.strip(), k.strip()) for k in kinds.split(",") if k.strip()]
+    r = _web_call("POST", "/api/t/units/batch", server, {"units": units, "kinds": ks,
+                                                        "model": MODEL_ALIAS.get(model, model)})
+    _echo(f"시작 — 진행 화면: {r['url']}")
+    if not wait:
+        return
+    seen: dict[str, str] = {}
+    while True:
+        st = _web_call("GET", f"/api/t/batch/{r['batch']}", server)
+        for row in st["rows"]:
+            key = f"{row['unit']}|{row['kind']}"
+            state = row.get("status", "")
+            if seen.get(key) != state:
+                seen[key] = state
+                mark = {"done": "✓", "error": "✗", "skip": "–", "running": "…"}.get(state, " ")
+                note = f" — {row['note'][:160]}" if row.get("note") else ""
+                _echo(f"  {mark} {row['unit']} · {row['label']}{note}")
+        if not st["left"]:
+            _echo(f"끝 — 끝남 {st['done']} · 실패 {st['failed']}  ({r['url']})")
+            raise typer.Exit(1 if st["failed"] else 0)
+        time.sleep(8)
+
+
+def _startup_cmd() -> Path:
+    import os
+
+    base = Path(os.environ.get("APPDATA", str(Path.home())))
+    return base / "Microsoft/Windows/Start Menu/Programs/Startup/tutorkit-watch.cmd"
+
+
 @web_app.command("watch")
 def web_watch(folder: Path = typer.Argument(None, help="지켜볼 폴더 (기본: 내 다운로드 폴더)"),
               model: str = typer.Option("haiku", "--model", help="haiku(가장 쌈) · sonnet · opus(가장 좋음)"),
@@ -1929,35 +2060,57 @@ def web_watch(folder: Path = typer.Argument(None, help="지켜볼 폴더 (기본
               match: str = typer.Option("", "--match", help="이 글자가 이름에 든 파일만 (예: YBM · 3과)"),
               yes: bool = typer.Option(False, "--yes", "-y", help="--existing 목록을 묻지 않고 올리기"),
               verbose: bool = typer.Option(False, "--verbose", "-v", help="건너뛴 파일과 까닭도 보여 주기"),
+              mock: bool = typer.Option(True, "--mock/--no-mock", help="모의고사 문제지 · 해설지 짝도 알아보기"),
+              numbers: str = typer.Option("", "--numbers", help="모의고사 짝을 찾으면 가져올 번호 (비우면 물어봄)"),
+              install: bool = typer.Option(False, "--install", help="Windows 로그인 때 저절로 켜지게"),
+              uninstall: bool = typer.Option(False, "--uninstall", help="저절로 켜지기 끄기"),
               server: str = W_SERVER):
-    """다운로드 폴더를 지켜보다가 exam4you 교과서 본문 PDF가 새로 생기면 서버로 올려 단원을 만든다.
+    """다운로드 폴더를 지켜보다가 자료 PDF가 생기면 서버로 올린다.
 
-    올리는 것: 이름이 '(2022개정)2025년_과목_출판사_N과_본문.pdf' 모양인 PDF만 (다른 파일은 건드리지 않음).
-    같은 파일은 한 번만 (기록: 홈 폴더의 .tutorkit/watch.json). 멈추기: Ctrl+C."""
+    교과서: 이름이 '(2022개정)2025년_과목_출판사_N과_본문.pdf' 모양인 PDF → 단원.
+    모의고사: 첫 쪽이 영어 문제지 · 해설지인 PDF 두 개(같은 시험)가 모이면 → 번호를 물어 가져오기.
+    같은 파일은 한 번만 (기록: 홈/.tutorkit/watch.json · 로그: watch.log). 멈추기: Ctrl+C."""
+    import sys
     import time
+    import unicodedata
 
+    if install or uninstall:
+        target = _startup_cmd()
+        if uninstall:
+            if target.exists():
+                target.unlink()
+            _echo("저절로 켜지기를 껐어요" + (f" ({target})" if target else ""))
+            return
+        target.parent.mkdir(parents=True, exist_ok=True)
+        args = f'web watch --model {model}' + (f' "{folder}"' if folder else "")
+        target.write_text(f'@echo off\r\ntitle tutorkit 감시\r\n"{sys.executable}" -m tutorkit {args}\r\npause\r\n',
+                          encoding="utf-8")
+        _echo(f"다음 로그인부터 저절로 켜져요: {target}\n  지금 바로 켜려면: tutorkit web watch --model {model}"
+              "\n  끄려면: tutorkit web watch --uninstall")
+        return
     folder = folder or Path.home() / "Downloads"
     if not folder.is_dir():
         _echo(f"✗ 폴더가 없어요: {folder}")
         raise typer.Exit(2)
-    state_path = Path.home() / ".tutorkit" / "watch.json"
+    state_path = _tk_home() / "watch.json"
     state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
     seen = set(state.get("done", []))
+    roles: dict[str, tuple[str, str] | None] = {}               # 파일 키 → 모의고사 역할 (첫 쪽은 한 번만 읽음)
     started = time.time()
 
     def save():
         state_path.parent.mkdir(parents=True, exist_ok=True)
         state_path.write_text(json.dumps({"done": sorted(seen)}, ensure_ascii=False, indent=1), encoding="utf-8")
 
-    import unicodedata
+    def keyof(f: Path) -> str:
+        return f"{f.name}|{f.stat().st_size}"
 
     def why_skip(f: Path, meta) -> str:
-        key = f"{f.name}|{f.stat().st_size}"
         if not meta:
             return "exam4you 교과서 본문 파일 이름이 아님"
         if match and unicodedata.normalize("NFC", match) not in unicodedata.normalize("NFC", f.name):
             return f"이름에 '{match}'가 없음"
-        if key in seen:
+        if keyof(f) in seen:
             return "이미 올림"
         if not existing and f.stat().st_mtime < started:
             return "켜기 전부터 있던 파일 (--existing이면 올림)"
@@ -1968,7 +2121,7 @@ def web_watch(folder: Path = typer.Argument(None, help="지켜볼 폴더 (기본
     if existing:                     # 이미 있는 파일은 목록을 보여 주고 묻는다
         todo = [f for f in sorted(folder.glob("*.pdf")) if not why_skip(f, textbook_meta(f.name))]
         if not todo:
-            _echo(f"올릴 파일이 없어요 ({folder}{' · ' + match if match else ''}) — -v로 까닭을 볼 수 있어요")
+            _echo(f"올릴 교과서 파일이 없어요 ({folder}{' · ' + match if match else ''}) — -v로 까닭을 볼 수 있어요")
         else:
             _echo(f"이미 있는 파일 중 올릴 것 {len(todo)}개 (모델 {model}):")
             for f in todo:
@@ -1976,27 +2129,71 @@ def web_watch(folder: Path = typer.Argument(None, help="지켜볼 폴더 (기본
             if not yes and not typer.confirm("이 파일들을 올려 단원을 만들까요?", default=False):
                 _echo("올리지 않았어요 — --match로 좁혀 보세요 (예: --match YBM)")
                 raise typer.Exit(0)
-    _echo(f"지켜보는 중: {folder} — exam4you 교과서 본문 PDF가 생기면 올려요 (모델 {model}, 멈추기 Ctrl+C)")
+    _wlog(f"지켜보는 중: {folder} — 교과서 본문{' · 모의고사' if mock else ''} PDF가 생기면 올려요 "
+          f"(모델 {model}, 멈추기 Ctrl+C)")
+
+    def mock_pairs():
+        """새로 생긴(또는 --existing) 영어 문제지 · 해설지를 시험별로 짝짓는다."""
+        found: dict[str, dict[str, Path]] = {}
+        for f in sorted(folder.glob("*.pdf"), key=lambda x: x.stat().st_mtime):
+            if textbook_meta(f.name) or keyof(f) in seen:
+                continue
+            if not existing and f.stat().st_mtime < started:
+                continue
+            if time.time() - f.stat().st_mtime < 3:
+                continue
+            k = keyof(f)
+            if k not in roles:
+                roles[k] = mock_role(_first_page(f))
+            if roles[k]:
+                role, short = roles[k]
+                found.setdefault(short, {})[role] = f
+        return {s: v for s, v in found.items() if "mun" in v and "hsj" in v}
+
     while True:
         for f in sorted(folder.glob("*.pdf"), key=lambda x: x.stat().st_mtime):
             meta = textbook_meta(f.name)
-            key = f"{f.name}|{f.stat().st_size}"
             reason = why_skip(f, meta)
             if reason:
-                if verbose:
+                if verbose and meta:
                     _echo(f"  건너뜀: {f.name} — {reason}")
                 continue
-            _echo(f"새 파일: {f.name}")
+            _wlog(f"새 교과서 파일: {f.name}")
             try:
                 jid = _upload_textbook([f], meta[0], meta[1], model, True, server)
-                seen.add(key)
+                seen.add(keyof(f))
                 save()
-                _report_job(_wait_job(jid, server))
+                ok = _report_job(_wait_job(jid, server))
+                _wlog(f"  {'✓ 단원 완성 — 확인(★)해 주세요' if ok else '✗ 단원을 만들지 못했어요'}: {meta[0]}")
             except typer.Exit:                       # 실패한 파일은 기록하지 않는다 (dev39)
-                _echo("  (올리지 못했어요 — 위 안내를 고친 뒤 다시 실행하면 이 파일부터 올려요)")
+                _wlog("  (올리지 못했어요 — 위 안내를 고친 뒤 다시 실행하면 이 파일부터 올려요)")
                 if once:
                     raise
-                time.sleep(60)                                  # 계속 지켜보는 중이면 1분 쉬고 다시
+                time.sleep(60)
+        if mock:
+            for short, pair in mock_pairs().items():
+                _wlog(f"모의고사 짝을 찾았어요: {short} — 문제지 {pair['mun'].name} · 해설지 {pair['hsj'].name}")
+                nums = numbers
+                if not nums:
+                    nums = typer.prompt("  가져올 번호 (예: 21,29,31-34 · 비우면 건너뜀)", default="",
+                                        show_default=False).strip()
+                if not nums:
+                    _wlog("  건너뛰었어요 (다음에 또 묻지 않음 — 다시 하려면 tutorkit web mock)")
+                    seen.update({keyof(pair["mun"]), keyof(pair["hsj"])})
+                    save()
+                    continue
+                try:
+                    jid = _upload_mock(pair["mun"], pair["hsj"], nums, model, server)
+                    seen.update({keyof(pair["mun"]), keyof(pair["hsj"])})
+                    save()
+                    r = _wait_job(jid, server, limit=3600)
+                    done = r["status"] == "done"
+                    _wlog("  ✓ 가져오기 끝 — 번호마다 확인해 주세요" if done else "  ✗ " + r.get("error", "")[:200])
+                except typer.Exit:
+                    _wlog("  (가져오지 못했어요 — 위 안내를 고친 뒤 다시 실행하면 이 짝부터)")
+                    if once:
+                        raise
+                    time.sleep(60)
         if once:
             return
         time.sleep(5)

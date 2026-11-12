@@ -1,0 +1,21 @@
+{% extends "web/t_base.html.j2" %}
+{% block title %}한꺼번에 만들기{% endblock %}
+{% block content %}
+<p class="small"><a href="{{ url_for('studio.units_page') }}">← 단원 워크북</a> · <a href="{{ url_for('studio.jobs_page') }}">작업 목록</a></p>
+<span class="badge">한꺼번에 만들기</span>
+<h1>{% if b.left %}만드는 중 — 남은 것 {{ b.left }}{% else %}다 끝났어요{% endif %}</h1>
+<p class="muted small">끝남 {{ b.done }} · 실패 {{ b.failed }} · 서버가 하나씩 차례로 만들어요 (하나가 실패해도 나머지는 계속). 이 화면은 저절로 바뀌어요 — 닫아도 계속 만들어요.</p>
+<div class="stack">{% for r in b.rows %}
+<div class="card">
+  <div class="row"><b>{{ r.unit }}</b><span class="muted small">· {{ r.label }}</span><span class="grow"></span>
+    {% if r.status == 'done' %}<span class="chip done">끝남</span>{% elif r.status == 'error' %}<span class="chip late">실패</span>
+    {% elif r.status == 'skip' %}<span class="chip">건너뜀</span>{% elif r.status == 'running' %}<span class="chip doing">만드는 중</span>
+    {% else %}<span class="chip todo">차례 기다림</span>{% endif %}</div>
+  {% if r.progress and r.status in ('running', 'done') %}<div class="muted small" style="margin-top:4px">{{ r.progress }}</div>{% endif %}
+  {% if r.note %}<div class="hint small" style="margin-top:4px;white-space:pre-wrap">{{ r.note }}</div>{% endif %}
+  {% if r.status == 'done' %}<div class="row small" style="margin-top:6px">
+    {% if r.kind in ('workbook', 'analysis') %}<a href="{{ url_for('studio.prints_page') }}">만든 PDF 보기 →</a>
+    {% elif r.kind == 'homework' and r.draft %}<a href="{{ url_for('studio.draft_page', did=r.draft) }}">초안 미리보기(★) →</a>
+    {% elif r.kind == 'lesson' %}<a href="{{ url_for('studio.passages_page') }}#drafts">수업 페이지 초안 미리보기(★) →</a>{% endif %}</div>{% endif %}
+</div>{% endfor %}</div>
+{% endblock %}

@@ -400,3 +400,16 @@ def test_hsj_set_translation_and_page_numbers(monkeypatch):
         "43_passage": "[43~45] 다음 글 " + "y" * 200, "43": "43. q", "44": "44. q", "45": "45. q"})
     u41, u43 = A.extract_units("m.pdf", "h.pdf", [41, 43])
     assert u41.translation == "장문 하나의 해석이다." and u43.translation.endswith("장문 둘의 해석이다.")
+
+
+def test_api_import_checks_like_web(srv, claude):
+    """자동 업로더용 모의고사 가져오기 입구 — 선생님 키로만, 웹과 같은 검사 (dev42)."""
+    import base64
+
+    api = srv["app"].test_client()
+    H = {"Authorization": f"Bearer {srv['key']}"}
+    junk = base64.b64encode(b"not a pdf").decode()
+    assert api.post("/api/t/import", json={"mun": junk, "hsj": junk, "numbers": "21"}).status_code == 401
+    assert api.post("/api/t/import", json={"mun": "!!", "hsj": junk, "numbers": "21"}, headers=H).status_code == 400
+    r = api.post("/api/t/import", json={"mun": junk, "hsj": junk, "numbers": "21"}, headers=H)
+    assert r.status_code == 400 and "PDF가 아니에요" in r.json["error"]

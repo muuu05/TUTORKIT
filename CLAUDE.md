@@ -137,6 +137,10 @@ tutorkit은 김병무 선생님의 수능·내신 영어 과외 자료를 만드
   → ③ 설정. 새 자료 기능을 더하면 `MAKE`에 카드로 넣고 같은 흐름을 따른다 — 만들기 첫 화면에 단추를 늘어놓지 않는다.
   '내가 고른 순서'(order=manual · porder)는 끝까지 그 순서로, 아니면 `sort_passages`.
 - **선생님 홈**(`/t/`)은 학생별 카드(정보를 줄여 눈이 편하게), 학생 화면에서 관리. 과제 삭제는 학습 분석 기록을 남긴다.
+- **한꺼번에 만들기 · 자동화**(2026-11-12 선생님: 간단한 명령 한 번으로 자동으로): 단원 화면 · 단원 목록 · `web make` · `/api/t/units/batch`가 같은 함수
+  (`studio.start_unit_batch`) — 확인(★)한 단원만, 작업은 서버가 하나씩(jobs 잠금), 하나가 실패해도 나머지는 계속. 숙제 · 수업 페이지는 초안까지(배정은 선생님).
+  감시(`web watch`)는 이름 규칙에 맞는 교과서 본문 PDF와 첫 쪽이 영어 문제지 · 해설지인 PDF 짝만 올리고, 실패는 '올림'으로 적지 않는다.
+  exam4you 등 사이트 로그인 · 비밀번호는 Claude가 넣지 않는다 (선생님이 로그인해 둔 브라우저만).
 - **종이 답 입력**(`/t/s/<학생>/paper`, `service.record_paper`): 종이로 푼 워크북 · 시험지 · 보충 자료지 · 직접 만든 시험의 답을 선생님이 넣으면 서버가
   세트의 정답으로 채점해 학생 화면에 안 보이는 과제(`paper=1`)로 적는다 — 리포트 · 학부모 분석지 · web sync가 함께 센다. 서술형은 [점수, 만점].
 
@@ -172,6 +176,9 @@ tutorkit web status | sync | add-student 별칭                                 
 tutorkit web connect [--remove]                                              # 선생님 키: 입력 칸 → 서버 확인 → 사용자 환경 변수
 tutorkit ai key [--remove]                                                   # Claude API 키(모의고사 가져오기): 입력 칸 → 확인
 tutorkit web textbook 파일.pdf [--model haiku|sonnet|opus] · web watch [폴더]   # 교과서 PDF → 단원 (exam4you 파일 이름 인식, 확인(★)은 선생님)
+tutorkit web watch --install | --uninstall                                   # 노트북 로그인 때 감시 저절로 (교과서 · 모의고사 짝, 로그 ~/.tutorkit/watch.log)
+tutorkit web mock 문제지.pdf 해설지.pdf -n 21,29,41-45 [--model]               # 모의고사 가져오기 (웹과 같은 검사)
+tutorkit web units · web make 단원이름… [--kinds workbook,analysis,homework,lesson]   # 확인(★)한 단원 → 자료 한꺼번에 (초안은 미리보기 ★ 뒤 배정)
 tutorkit web push 지문들 [--voices] · web secret                              # 지문 · 목소리 설정을 서버로 · 키들을 서버 비밀값으로
 tutorkit web init | key | serve --data webdata                               # 서버 저장소 · 선생님 키 · 내 PC에서 시험
 python -m tutorkit.web init | key | prepare | remind --data 저장소           # 서버 콘솔 (Fly.io: fly ssh console -C "…")

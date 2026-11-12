@@ -1,0 +1,16 @@
+{% extends "web/t_base.html.j2" %}
+{% block title %}작업 목록{% endblock %}
+{% block content %}
+<p class="small"><a href="{{ url_for('studio.passages_page') }}">← 만들기</a></p>
+<h1>작업 목록</h1>
+<p class="muted small">최근 40개 — 만드는 중 · 끝남 · 실패(까닭). 서버는 한 번에 하나씩 만들어요. 이 화면은 만드는 중인 것이 있으면 저절로 바뀌어요.</p>
+{% if rows %}<div class="stack">{% for j in rows %}
+<a class="card" href="{{ url_for('studio.job_page', jid=j.id) }}" style="text-decoration:none;display:block">
+  <div class="row"><b>{{ labels.get(j.kind, j.kind) }}</b><span class="muted small">· {{ j.created_at|kst }}</span><span class="grow"></span>
+    {% if j.status == 'done' %}<span class="chip done">끝남</span>{% elif j.status == 'error' %}<span class="chip late">실패</span>
+    {% elif j.status == 'running' %}<span class="chip doing">만드는 중</span>{% else %}<span class="chip todo">차례 기다림</span>{% endif %}</div>
+  {% if j.status == 'error' %}<div class="hint small" style="margin-top:4px;white-space:pre-wrap">{{ (j.error or '')[:300] }}</div>
+  {% elif j.progress %}<div class="muted small" style="margin-top:4px">{{ (j.progress or '').split('|')[0] }}</div>{% endif %}
+</a>{% endfor %}</div>
+{% else %}<p class="muted">아직 작업이 없어요.</p>{% endif %}
+{% endblock %}

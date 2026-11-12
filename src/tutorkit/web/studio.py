@@ -269,7 +269,7 @@ def job_page(jid: str):
         return redirect(url_for("studio.import_page", iid=imp["id"]))      # 결과 화면에 까닭 · 된 번호가 함께
     row = library.passage(con, job["passage_id"]) if job["passage_id"] else None
     resp = current_app.make_response(render_template("web/t_job.html.j2", nav="passages", job=job, row=row,
-                                                     imp=imp))
+                                                     imp=imp, label=JOB_LABELS.get(job["kind"], "만들기")))
     if job["status"] in ("queued", "running"):
         resp.headers["Refresh"] = "2"                     # 2초마다 다시 — 끝나면 초안으로 넘어감
     resp.headers["Cache-Control"] = "no-store"
@@ -327,6 +327,10 @@ def import_start():
 
 
 def _start_import(con, iid: str):
+    return redirect(url_for("studio.job_page", jid=import_job(con, iid)))
+
+
+def import_job(con, iid: str) -> str:
     jid = jobs.create(con, "import")
     imports.set_job(con, iid, jid)
     data = _data()
@@ -336,7 +340,7 @@ def _start_import(con, iid: str):
         return None
 
     jobs.start(_paths(), jid, work, inline=_inline())
-    return redirect(url_for("studio.job_page", jid=jid))
+    return jid
 
 
 def _import_or_404(iid: str):
@@ -1027,7 +1031,7 @@ def report_pdf(sid: str):
 def _units_page(status: int = 200, **extra):
     con = get_db()
     return render_template("web/t_units.html.j2", nav="passages", rows=units.items(con), problems=units.problems,
-                           **extra), status
+                           batch_kinds=BATCH_KINDS, **extra), status
 
 
 @bp.get("/units")
@@ -1074,7 +1078,7 @@ def unit_page(uid: str):
     row = _unit_or_404(uid)
     u = units.unit(row)
     probs = units.problems(row)
-    return render_template("web/t_unit.html.j2", nav="passages", row=row, u=u, problems=probs,
+    return render_template("web/t_unit.html.j2", nav="passages", row=row, u=u, problems=probs, batch_kinds=BATCH_KINDS,
                            errs=[p for p in probs if p["severity"] == "error"], why=units.ready(row),
                            saved=request.args.get("saved"), ready=printing.ready(), today=db.today_kst())
 
@@ -1190,6 +1194,11 @@ def unit_confirm(uid: str):
     units.confirm(get_db(), uid)
     if request.form.get("then") == "analysis":            # 확인하고 바로 지문 분석지 (모의고사 · 교과서)
         return _unit_analysis(uid)
+    if request.form.get("then") == "batch":               # 확인하고 고른 자료를 한꺼번에 (dev42)
+        bid = start_unit_batch(get_db(), [uid], request.form.getlist("kinds") or BATCH_DEFAULT,
+                               request.form.get("model", ""), data=_data(), paths=_paths(), inline=_inline(),
+                               today=db.today_kst())
+        return redirect(url_for("studio.batch_page", bid=bid))
     return redirect(url_for("studio.unit_page", uid=uid))
 
 
@@ -2117,3 +2126,173 @@ def make_go(kind: str):
         return redirect(url_for("studio.print_page", p=pids, **extra))
     return redirect(url_for("studio.unit_mock_page", p=pids, **extra,
                             **({"purpose": "analysis"} if kind == "analysis" else {})))
+
+
+# ---------------------------------------------------------------------------
+# 한꺼번에 만들기 (2.0.0.dev42, 선생님: 명령 한 번이면 자동으로) — 확인(★)한 단원 → 고른 자료를 차례로
+# ---------------------------------------------------------------------------
+BATCH_KINDS = {"workbook": "워크북 PDF", "analysis": "지문 분석지 PDF", "homework": "확인 숙제 초안",
+               "lesson": "수업 페이지"}
+BATCH_DEFAULT = list(BATCH_KINDS)
+
+
+def _batch_meta(con, bid: str) -> dict | None:
+    raw = db.get_meta(con, f"batch:{bid}")
+    return json.loads(raw) if raw else None
+
+
+def start_unit_batch(con, uids: list[str], kinds: list[str], model: str, *, data, paths: dict, inline: bool,
+                     today: str) -> str:
+    """단원마다 고른 자료를 작업으로 줄 세운다 — 작업은 서버가 한 번에 하나씩(jobs 잠금), 하나가 실패해도 나머지는 계속.
+    확인(★) 안 된 단원은 건너뛰고 까닭을 남긴다. → 묶음 ID (진행은 /t/batch/<ID>)."""
+    from ..ai import claude as C
+
+    kinds = [k for k in BATCH_KINDS if k in kinds] or BATCH_DEFAULT
+    model = model if model in C.MODELS else (db.get_meta(con, "ai_model") or C.DEFAULT_MODEL)
+    entries: list[dict] = []
+
+    def add(uname, kind, **kw):
+        entries.append({"unit": uname, "kind": kind, "label": BATCH_KINDS[kind], **kw})
+
+    def job(kind: str, make_work) -> str:
+        """make_work(작업 ID) → work(con, progress). PDF는 작업 ID로 저장되니 ID를 먼저 만든다."""
+        jid = jobs.create(con, kind)
+        jobs.start(paths, jid, make_work(jid), inline=inline)
+        return jid
+
+    for uid in uids:
+        row = units.get(con, uid)
+        if row is None:
+            entries.append({"unit": uid, "kind": "-", "label": "단원", "status": "skip",
+                            "note": "단원을 찾지 못했어요"})
+            continue
+        u = units.unit(row)
+        why = units.ready(row)
+        if why:
+            for k in kinds:
+                add(u.title, k, status="skip", note=why)
+            continue
+        for k in kinds:
+            try:
+                if k == "workbook":
+                    title = f"{u.title} 워크북"
+                    spec = printing.workbook_spec(u, title, ["student", "teacher"])
+                    qset = units.paper_set(row, data, today)
+                    sid = qset.set_id if qset else ""
+                    add(u.title, k, job=job("print", lambda jid, s=spec, t=title, q=sid: lambda c, p:
+                                            printing.make(c, jid, data, "workbook", t, s, p, q)))
+                elif k == "analysis":
+                    gap = [s.key for s in u.sections if len(s.text) != s.sents]
+                    if gap:
+                        raise units.UnitProblem("본문이 없는 섹션이 있어요: " + ", ".join(gap))
+                    title = f"{u.title} 지문 분석 (수업용)"
+                    spec = printing.analysis_spec(u, title)
+                    add(u.title, k, job=job("print", lambda jid, s=spec, t=title: lambda c, p:
+                                            printing.make(c, jid, data, "analysis", t, s, p)))
+                elif k == "homework":
+                    made = units.homework(row, data, f"{u.title} 확인 숙제", seed=int(today.replace("-", "")) % 10000,
+                                          date=today)
+                    did = library.save_draft(con, "homework", None, made["title"], made["qset"], None, made["info"])
+                    add(u.title, k, status="done", draft=did)
+                elif k == "lesson":
+                    if (json.loads(row["body"]).get("note") or "").startswith("모의고사 지문에서"):
+                        raise units.UnitProblem("모의고사 단원은 지문마다 [수업 페이지 만들기]로 — 지문이 이미 있어요")
+                    items = units.to_passages(row)
+                    trends.check_budget(con, 0.03 * len(items))
+                    saved = _save_items(con, items)
+                    bad = [r for r in saved if not r["ok"]]
+                    if bad:
+                        why = " / ".join(r["error"] for r in bad)[:300]
+                        raise units.UnitProblem("지문으로 올리지 못했어요: " + why)
+                    pids = [r["id"] for r in saved]
+                    add(u.title, k, job=job("batch-lesson", lambda jid, w=_lesson_chain(pids, model, data, today): w))
+            except (units.UnitProblem, printing.PrintProblem, trends.TrendProblem, BuildError) as e:
+                add(u.title, k, status="error", note=str(e)[:300])
+    bid = db.new_id("b_", 8)
+    db.set_meta(con, f"batch:{bid}", json.dumps({"created": db.now(), "entries": entries}, ensure_ascii=False))
+    return bid
+
+
+def _lesson_chain(pids: list[str], model: str, data, today: str):
+    """교과서 지문 → Claude가 영상 · 변형 데이터 → 지문마다 수업 페이지 초안 (미리보기 ★ 뒤 배정)."""
+    def work(c, progress):
+        _, notes = units.author_passages(c, pids, model, progress)
+        made_n, fails = 0, []
+        for i, pid in enumerate(pids, 1):
+            prow = library.passage(c, pid)
+            try:
+                L = builder.read_passage(prow["body"], prow["name"])
+                made = builder.build_lesson(L, data, prow["name"], date=today,
+                                            progress=lambda m, i=i: progress(f"수업 페이지 {i}/{len(pids)}: {m}"))
+                library.save_draft(c, "lesson", pid, made["title"], made["qset"], made["page"], made["info"])
+                made_n += 1
+            except Exception as e:  # noqa: BLE001 — 지문 하나가 안 돼도 나머지는 만든다
+                fails.append(f"{prow['name']}: {str(e)[:120]}")
+        msg = f"수업 페이지 초안 {made_n}개" + (" · 안 된 것: " + " / ".join(fails) if fails else "")
+        if notes:
+            msg += " · " + " / ".join(notes)[:150]
+        progress(msg)
+        if not made_n:
+            raise RuntimeError(msg)
+        return None
+    return work
+
+
+def batch_status(con, bid: str) -> dict | None:
+    meta = _batch_meta(con, bid)
+    if meta is None:
+        return None
+    rows = []
+    for e in meta["entries"]:
+        r = dict(e)
+        if e.get("job"):
+            j = jobs.get(con, e["job"])
+            r["status"] = j["status"] if j else "error"
+            r["progress"] = (j["progress"] or "").split("|")[0] if j else ""
+            r["note"] = (j["error"] or "")[:300] if j and j["status"] == "error" else r.get("note", "")
+        rows.append(r)
+    left = sum(r.get("status") in ("queued", "running") for r in rows)
+    return {"id": bid, "created": meta["created"], "rows": rows, "left": left,
+            "done": sum(r.get("status") == "done" for r in rows),
+            "failed": sum(r.get("status") == "error" for r in rows)}
+
+
+@bp.post("/units/batch")
+@teacher_required
+def units_batch():
+    check_csrf()
+    con = get_db()
+    uids = [x for x in request.form.getlist("units") if x]
+    if not uids:
+        return redirect(url_for("studio.units_page"))
+    bid = start_unit_batch(con, uids, request.form.getlist("kinds"), request.form.get("model", ""),
+                           data=_data(), paths=_paths(), inline=_inline(), today=db.today_kst())
+    return redirect(url_for("studio.batch_page", bid=bid))
+
+
+@bp.get("/batch/<bid>")
+@teacher_required
+def batch_page(bid: str):
+    st = batch_status(get_db(), bid) or abort(404)
+    resp = current_app.make_response(render_template("web/t_batch.html.j2", nav="passages", b=st))
+    if st["left"]:
+        resp.headers["Refresh"] = "4"
+    return resp
+
+
+@bp.get("/jobs")
+@teacher_required
+def jobs_page():
+    """만드는 중 · 끝남 · 실패 — 최근 작업 (까닭까지)."""
+    con = get_db()
+    rows = con.execute("SELECT * FROM jobs ORDER BY created_at DESC LIMIT 40").fetchall()
+    resp = current_app.make_response(render_template("web/t_jobs.html.j2", nav="passages", rows=rows,
+                                                      labels=JOB_LABELS))
+    if any(r["status"] in ("queued", "running") for r in rows):
+        resp.headers["Refresh"] = "5"
+    return resp
+
+
+JOB_LABELS = {"lesson": "수업 페이지", "batch-lesson": "수업 페이지(단원)", "print": "PDF",
+              "import": "모의고사 가져오기", "textbook": "교과서 본문", "textbook-author": "교과서 → 지문",
+              "vocab": "단어", "classify": "기출 경향", "craft": "유형 × 난이도 변형"}

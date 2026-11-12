@@ -549,6 +549,70 @@ def api_job(jid: str):
     return jsonify(out)
 
 
+@api.get("/units")
+def api_units():
+    from . import units
+
+    return jsonify(units=[{"id": r["id"], "name": r["name"], "title": r["title"],
+                           "confirmed": bool(r["confirmed_at"])} for r in units.items(get_db())])
+
+
+@api.post("/units/batch")
+def api_units_batch():
+    """확인(★)한 단원 → 고른 자료를 한꺼번에 (단원은 ID 또는 이름). → 묶음 ID · 진행 주소."""
+    from . import studio, units
+
+    p = request.get_json(silent=True) or {}
+    con = get_db()
+    want = [str(x) for x in (p.get("units") or [])]
+    rows = units.items(con)
+    uids = []
+    for w in want:
+        hit = next((r["id"] for r in rows if w in (r["id"], r["name"], r["title"])), None)
+        if hit is None:
+            return jsonify(error=f"단원을 찾지 못함: {w}"), 404
+        uids.append(hit)
+    if not uids:
+        return jsonify(error="단원을 하나 이상"), 400
+    bid = studio.start_unit_batch(con, uids, p.get("kinds") or [], p.get("model", ""),
+                                  data=current_app.config["DATA"], paths=studio._paths(), inline=studio._inline(),
+                                  today=db.today_kst())
+    return jsonify(batch=bid, url=public_url(url_for("studio.batch_page", bid=bid)))
+
+
+@api.get("/batch/<bid>")
+def api_batch(bid: str):
+    from . import studio
+
+    st = studio.batch_status(get_db(), bid)
+    return (jsonify(st), 200) if st else (jsonify(error="묶음을 찾지 못함"), 404)
+
+
+@api.post("/import")
+def api_import():
+    """모의고사 문제지 · 해설지 PDF(base64) + 번호 → 가져오기 작업 (웹 화면의 가져오기와 같은 검사 · 예산)."""
+    import base64
+    import binascii
+
+    from . import imports, studio
+
+    p = request.get_json(silent=True) or {}
+    try:
+        mun = base64.b64decode(p.get("mun", ""), validate=True)
+        hsj = base64.b64decode(p.get("hsj", ""), validate=True)
+    except (binascii.Error, ValueError):
+        return jsonify(error="파일을 읽지 못함 (base64)"), 400
+    con = get_db()
+    try:
+        iid = imports.create(con, current_app.config["DATA"], mun=mun, hsj=hsj, numbers_text=str(p.get("numbers", "")),
+                             exam_short=str(p.get("exam", "")), model=str(p.get("model", "")),
+                             variants=bool(p.get("variants", True)), anim=bool(p.get("anim", True)))
+    except imports.ImportProblem as e:
+        return jsonify(error=str(e)), 400
+    jid = studio.import_job(con, iid)
+    return jsonify(job=jid, url=public_url(url_for("studio.import_page", iid=iid)))
+
+
 @api.get("/sync")
 def api_sync():
     con = get_db()
