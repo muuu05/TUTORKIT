@@ -354,3 +354,27 @@ def test_source_label_shows_set_range():
     assert source_label("2025.11 수능 43번") == "2025.11 수능 43~45번"
     assert source_label("2022.11 고1 21번") == "2022.11 고1 21번"
     assert source_label("교과서 3과 41번") == "교과서 3과 41번"
+
+
+def test_anim_level_out_of_range_is_clamped():
+    from tutorkit.model import CompareItem
+
+    assert CompareItem(text="a", level=0).level == 1 and CompareItem(text="a", level=7).level == 3
+
+
+def test_salvage_drops_broken_optional_section(monkeypatch):
+    """anim · variants 형식 오류만 남으면 그 칸만 빼고 지문은 살린다 — 원문 대조 문제가 남으면 손대지 않는다."""
+    calls = []
+
+    def fake_must_fix(text, name, **kw):
+        calls.append(json.loads(text))
+        return ([], ["ok"]) if "anim" not in json.loads(text) else (["형식: x.json: anim.panels.2.type: bad"], [])
+
+    monkeypatch.setattr(A, "must_fix", fake_must_fix)
+    bad = ["형식: x.json: anim.panels.2.type: bad"]
+    res = A.Authored(41, text=json.dumps({"no": 41, "anim": {"panels": []}}), fix=bad)
+    A._salvage(res, "x", exam_short="2026.10 고2", no=41, sources={})
+    assert res.ok and res.dropped == ["anim"] and "anim" not in json.loads(res.text)
+    res = A.Authored(41, text=json.dumps({"no": 41}), fix=["S201 1번 문장 조각이 원문에 없음"])
+    A._salvage(res, "x", exam_short="2026.10 고2", no=41, sources={})
+    assert not res.ok and not res.dropped

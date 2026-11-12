@@ -248,6 +248,15 @@ class CompareItem(_Strict):
     text: str
     level: int = Field(default=2, ge=1, le=3, description="상대적 크기 1~3 (숫자는 화면에 나오지 않음)")
 
+    @field_validator("level", mode="before")
+    @classmethod
+    def _clamp_level(cls, v):
+        # 막대 길이일 뿐 — 범위 밖 숫자는 가까운 끝으로 (이 숫자 하나로 41번 지문 전체가 저장되지 않았다, dev39)
+        try:
+            return min(3, max(1, int(v)))
+        except (TypeError, ValueError):
+            return v
+
 
 class ComparePanel(_Panel):
     """두세 대상의 상대 비교 (막대)."""

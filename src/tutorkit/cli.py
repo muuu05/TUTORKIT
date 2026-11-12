@@ -1992,10 +1992,11 @@ def web_watch(folder: Path = typer.Argument(None, help="지켜볼 폴더 (기본
                 seen.add(key)
                 save()
                 _report_job(_wait_job(jid, server))
-            except typer.Exit:
-                _echo("  (이 파일은 건너뛰어요 — 위 안내를 확인해 주세요)")
-                seen.add(key)
-                save()
+            except typer.Exit:                       # 실패한 파일은 기록하지 않는다 (dev39)
+                _echo("  (올리지 못했어요 — 위 안내를 고친 뒤 다시 실행하면 이 파일부터 올려요)")
+                if once:
+                    raise
+                time.sleep(60)                                  # 계속 지켜보는 중이면 1분 쉬고 다시
         if once:
             return
         time.sleep(5)

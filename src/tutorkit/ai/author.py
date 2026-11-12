@@ -279,6 +279,7 @@ class Authored:
     usd: float = 0.0
     fix: list[str] = field(default_factory=list)      # 마지막에도 남은 고칠 것
     problems: list = field(default_factory=list)      # 마지막 검사 결과 전체
+    dropped: list[str] = field(default_factory=list)  # 형식 오류로 뺀 선택 칸 (anim · variants)
 
 
 def author(client: C.ClaudeClient, model: str, u: Unit, *, exam: str, exam_short: str, name: str,
@@ -317,7 +318,38 @@ def author(client: C.ClaudeClient, model: str, u: Unit, *, exam: str, exam_short
             break
         messages += [{"role": "assistant", "content": reply}, {"role": "user", "content": fix_text(fix)}]
     res.fix = [] if res.ok else (best if best is not None else fix)
+    if not res.ok and res.text:
+        _salvage(res, name, exam_short=exam_short, no=u.no, sources=sources)
     return res
+
+
+OPTIONAL = ("anim", "variants")   # 없어도 지문은 쓸 수 있는 칸 — 여기 형식 오류 때문에 지문 전체를 버리지 않는다
+
+
+def _salvage(res: Authored, name: str, *, exam_short: str, no: int, sources: dict[str, str]) -> None:
+    """고쳐 쓰고도 남은 문제가 선택 칸(anim · variants)의 형식 오류뿐이면 그 칸만 빼고 지문은 살린다.
+    (2026-11-12, 41~42 장문: 스토리보드 숫자 하나(level 0) 때문에 지문 전체가 저장되지 않았다 — dev39)"""
+    bad = set()
+    for f in res.fix:
+        if not f.startswith("형식:"):
+            return                                           # 원문 대조 · 데이터 오류가 남았으면 손대지 않는다
+        path = f.split(": ")[-2] if f.count(": ") >= 2 else ""
+        top = path.split(".")[0].strip()
+        if top not in OPTIONAL:
+            return
+        bad.add(top)
+    if not bad:
+        return
+    obj = json.loads(res.text)
+    for k in bad:
+        obj.pop(k, None)
+    text = json.dumps(obj, ensure_ascii=False, indent=1)
+    fix, problems = must_fix(text, name, exam_short=exam_short, no=no, sources=sources)
+    if fix:
+        return
+    res.text, res.problems, res.ok = text, problems, True
+    res.dropped = sorted(bad)
+    res.fix = []
 
 
 # ---------------------------------------------------------------------------

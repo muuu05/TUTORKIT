@@ -919,3 +919,28 @@ def test_web_watch_uploads_only_exam4you_textbooks_once(tmp_path, monkeypatch):
     assert sent == [("(2022개정)2025년_공통영어2_YBM(박준언)_4과_본문.pdf", "공통영어2 YBM 박준언 4과", "opus")]
     r = run(cli.app, ["web", "watch", str(folder), "--once", "--existing", "-y", "-v"])
     assert len(sent) == 1 and "이미 올림" in r.output                               # 같은 파일은 한 번만
+
+
+def test_web_watch_does_not_record_failed_upload(tmp_path, monkeypatch):
+    import os
+    import time
+
+    import typer
+    from typer.testing import CliRunner
+
+    from tutorkit import cli
+
+    folder = tmp_path / "dl"
+    folder.mkdir()
+    f = folder / "(2022개정)2025년_공통영어2_YBM(박준언)_3과_본문.pdf"
+    f.write_bytes(b"%PDF-1.5 x")
+    os.utime(f, (time.time() - 60, time.time() - 60))
+    monkeypatch.setattr(cli.Path, "home", staticmethod(lambda: tmp_path))
+
+    def fail(*a, **k):
+        raise typer.Exit(2)
+
+    monkeypatch.setattr(cli, "_upload_textbook", fail)
+    r = CliRunner().invoke(cli.app, ["web", "watch", str(folder), "--once", "--existing", "-y"])
+    assert r.exit_code == 2 and "다시 실행하면" in r.output
+    assert not (tmp_path / ".tutorkit" / "watch.json").exists()      # 실패는 '올림'으로 남지 않음

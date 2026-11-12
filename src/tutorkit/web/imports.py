@@ -19,7 +19,7 @@ from pathlib import Path
 
 from ..ai import author as A
 from ..ai import claude as C
-from . import db, library
+from . import builder, db, library
 
 DIR = "imports"
 MONTHLY_ENV, DEFAULT_MONTHLY = "TUTORKIT_AI_MONTHLY_USD", 20.0
@@ -233,13 +233,25 @@ def run(con, data: str | Path, iid: str, progress) -> None:
             raise RuntimeError(f"{u.label}에서 멈췄어요 — {e}") from e
         add_month(con, got.usage, got.usd, calls=got.rounds)
         entry.update(usd=got.usd, rounds=got.rounds, tokens=got.usage)
+        saved = None
         if got.text:
-            row_p, _ = library.save_passage(con, name, got.text, sources=u.sources(short), origin=f"ai:{model}:{iid}")
+            try:
+                saved, _ = library.save_passage(con, name, got.text, sources=u.sources(short),
+                                                origin=f"ai:{model}:{iid}")
+            except builder.BuildError as e:                    # 이 번호만 실패 — 나머지 번호는 계속
+                entry["message"] = "형식이 맞지 않아 저장하지 못했어요: " + str(e).splitlines()[0][:200]
+        if saved is not None:
             errs = [v for v in got.problems if v["severity"] == "error"]
             warns = [v for v in got.problems if v["severity"] == "warn"]
-            entry.update(pid=row_p["id"], name=row_p["name"], title=row_p["title"], errors=len(errs),
-                         warnings=len(warns), status="ok" if got.ok and not warns else ("warn" if got.ok else "error"),
-                         message="" if got.ok else "고쳐 쓰고도 남은 문제: " + " / ".join(got.fix[:3]))
+            dropped = getattr(got, "dropped", [])
+            note = (f"{' · '.join(dropped)}는 형식이 맞지 않아 뺐어요 — 지문 화면에서 다시 쓸 수 있어요"
+                    if dropped else "")
+            entry.update(pid=saved["id"], name=saved["name"], title=saved["title"], errors=len(errs),
+                         warnings=len(warns),
+                         status="ok" if got.ok and not warns and not dropped else ("warn" if got.ok else "error"),
+                         message=note if got.ok else "고쳐 쓰고도 남은 문제: " + " / ".join(got.fix[:3]))
+        elif got.text:
+            pass
         else:
             entry["message"] = "Claude가 쓴 글을 지문으로 읽지 못했어요: " + " / ".join(got.fix[:2])
         out.append(entry)
