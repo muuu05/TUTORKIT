@@ -139,6 +139,8 @@ def extract_units(mun: str | Path, hsj: str | Path, numbers: list[int]) -> list[
         u.passage = q.get(f"{first}_passage", "") if len(nums) > 1 else ""
         u.questions = "\n".join(q[str(k)] for k in nums if str(k) in q)
         u.explanation = "\n".join(h[str(k)] for k in nums if str(k) in h)
+        if len(nums) > 1:                                # 장문은 묶음 머리 아래의 해석을 먼저 (dev40)
+            u.translation = X.translation_only(h.get(f"{first}_set", ""))
         for k in nums:
             u.translation = u.translation or X.translation_only(h.get(str(k), ""))
         u.answers = {k: answers[str(k)] for k in nums if str(k) in answers}

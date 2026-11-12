@@ -77,25 +77,42 @@ def question_blocks(mun_path, numbers=None):
     return res
 
 
+# 해설지의 장문 묶음 머리 — '41~42 장문의 이해' · '[43∼45]' (물결 모양은 PDF마다 다름). 장문 해석은 이 머리 바로 아래에
+# 한 번만 있고, 앞뒤 문항 블록에 섞여 들어갔다 (2026.10 고2: 41~42 해석이 40번에, 43~45 해석이 42번에 — 2.0.0.dev40)
+HSET = re.compile(r'^\s*\[?\s*(\d{2})\s*(?:번\s*)?[~～∼〜˜\-–—‐]\s*(\d{2})\s*(?:번\s*)?\]?\s*(?:장문|\[해석\]|$)')
+
+
 def explanation_blocks(hsj_path, numbers=None):
-    """해설지에서 문항별 블록([해석] 포함)과, 텍스트로 읽히는 경우의 정답표."""
+    """해설지에서 문항별 블록([해석] 포함)과, 텍스트로 읽히는 경우의 정답표.
+    장문 묶음(41~42 · 43~45)의 해석은 '41_set' 같은 키로 따로 준다."""
     text = column_stream(hsj_path, 3)
     lines = text.split('\n')
     starts = sorted([(i, int(m.group(1))) for i, ln in enumerate(lines) for m in [HNUM.match(ln)] if m])
+    sets = [(i, int(m.group(1))) for i, ln in enumerate(lines) for m in [HSET.match(ln)]
+            if m and 18 <= int(m.group(1)) < int(m.group(2)) <= 45]
+    cuts = sorted([i for i, _ in starts] + [i for i, _ in sets])
     res = {}
-    for k, (i, n) in enumerate(starts):
-        end = starts[k + 1][0] if k + 1 < len(starts) else len(lines)
+    for i, n in starts:
+        end = next((c for c in cuts if c > i), len(lines))
         res.setdefault(str(n), "\n".join(lines[i:end]).strip())
+    for i, first in sets:
+        end = next((c for c in cuts if c > i), len(lines))
+        res.setdefault(f"{first}_set", "\n".join(lines[i:end]).strip())
     answers = {a: b for a, b in re.findall(r'(\d{1,2})\s+([①②③④⑤])', "\n".join(lines[:80]))}
     if numbers:
-        res = {k: v for k, v in res.items() if k in {str(n) for n in numbers}}
+        keep = {str(n) for n in numbers} | {f"{n}_set" for n in numbers}
+        res = {k: v for k, v in res.items() if k in keep}
     return res, answers
 
 
 def translation_only(block):
     """해설 블록에서 [해석] 부분만 잘라낸다(다음 대괄호 항목 전까지)."""
     m = re.search(r'\[해석\](.*?)(?=\n\[[^\]]+\]|\Z)', block, re.S)
-    return re.sub(r'\s+', ' ', m.group(1)).strip() if m else ''
+    if not m:
+        return ''
+    # 단 사이에 끼어든 쪽 번호('3' 한 줄)는 뺀다 — 해석 문장 가운데 '…자신의 5 바이올린…'처럼 섞여 S202가 걸렸다 (dev40)
+    body = "\n".join(ln for ln in m.group(1).split("\n") if not re.fullmatch(r"\s*\d{1,3}\s*", ln))
+    return re.sub(r'\s+', ' ', body).strip()
 
 
 def answer_key_image(hsj_path, out_png, page=1, box=(0, 0, 0.42, 0.36), dpi=110):

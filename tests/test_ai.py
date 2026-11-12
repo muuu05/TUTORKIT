@@ -378,3 +378,25 @@ def test_salvage_drops_broken_optional_section(monkeypatch):
     res = A.Authored(41, text=json.dumps({"no": 41}), fix=["S201 1번 문장 조각이 원문에 없음"])
     A._salvage(res, "x", exam_short="2026.10 고2", no=41, sources={})
     assert not res.ok and not res.dropped
+
+
+def test_hsj_set_translation_and_page_numbers(monkeypatch):
+    """해설지 장문 해석은 '41~42 장문의 이해' 머리 아래 한 번만 — 앞 번호(40)나 다음 묶음에 섞이지 않게,
+    단 사이에 끼어든 쪽 번호 줄은 해석에서 뺀다 (2026.10 고2에서 실제로 남, dev40). 지어낸 글로 시험."""
+    from tutorkit import extract as X
+
+    stream = "\n".join([
+        "정답표", "40. [출제의도] 요약", "[해석] 사십 번 해석이다.", "41~42 장문의 이해", "[해석] 장문 하나의",
+        "3", "해석이다.", "41. [출제의도] 제목", "42. [출제의도] 어휘", "43∼45 장문의 이해", "[해석]", "(A)",
+        "장문 둘의 해석이다.", "43. [출제의도] 순서", "44. [출제의도] 지칭", "45. [출제의도] 내용"])
+    monkeypatch.setattr(X, "column_stream", lambda path, n: stream)
+    h, _ = X.explanation_blocks("x.pdf")
+    assert X.translation_only(h["40"]) == "사십 번 해석이다."
+    assert X.translation_only(h["41_set"]) == "장문 하나의 해석이다."
+    assert X.translation_only(h["43_set"]) == "(A) 장문 둘의 해석이다."
+    assert X.translation_only(h["42"]) == ""                     # 다음 묶음 해석이 42번에 붙지 않음
+    monkeypatch.setattr(X, "question_blocks", lambda *a, **k: {
+        "41_passage": "[41~42] 다음 글 " + "x" * 200, "41": "41. q", "42": "42. q",
+        "43_passage": "[43~45] 다음 글 " + "y" * 200, "43": "43. q", "44": "44. q", "45": "45. q"})
+    u41, u43 = A.extract_units("m.pdf", "h.pdf", [41, 43])
+    assert u41.translation == "장문 하나의 해석이다." and u43.translation.endswith("장문 둘의 해석이다.")
