@@ -141,6 +141,7 @@ def create_app(data: str | Path | None = None, dev: bool = False, testing: bool 
     from flask import Flask, g
     from werkzeug.middleware.proxy_fix import ProxyFix
 
+    from ..model import source_label
     from ..render import TEMPLATES, en_pair, form, rich
     from ..render.variants import stem
     from . import inapp, pwa, student, studio, teacher
@@ -171,7 +172,7 @@ def create_app(data: str | Path | None = None, dev: bool = False, testing: bool 
     env.autoescape = True                      # .html.j2도 반드시 자동 이스케이프
     env.trim_blocks = env.lstrip_blocks = True
     env.filters.update(rich=rich, stem=stem, kst=db.kst_short, en_pair=en_pair, form=form, usd=usd,
-                       fromjson=_fromjson)
+                       fromjson=_fromjson, src=source_label)
     from .. import __version__
 
     env.globals.update(circled=("①", "②", "③", "④", "⑤"), app_name=app.config["APP_NAME"], version=__version__,

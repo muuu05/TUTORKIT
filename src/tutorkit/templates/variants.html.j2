@@ -31,7 +31,7 @@
 {%- macro problem(q, i, last) -%}
 <section class="q{{ ' last' if last }}" id="q{{ i }}-start">
 <div class="qhead"><div class="no"><span>{{ q.no }}</span></div><div class="stem">{{ q.stem | stem }}</div></div>
-<div class="qsrc">{{ q.source }} 변형 &nbsp;·&nbsp; {{ q.type_label }}</div>
+<div class="qsrc">{{ q.source | src }} 변형 &nbsp;·&nbsp; {{ q.type_label }}</div>
 {%- if q.given %}<div class="given">{% for p in q.given %}{{ runs(p.runs) }}{% endfor %}</div>{% endif %}
 <div class="vbody">{% for p in q.body %}<p{% if p.label %} class="chunk"{% endif %}>{% if p.label %}<span class="pl">{{ p.label }}</span>{% endif %}{{ runs(p.runs) }}</p>{% endfor %}</div>
 {%- if q.foot %}<div class="vfoot">{% for f in q.foot %}{{ f | rich }}{% if not loop.last %}<br/>{% endif %}{% endfor %}</div>{% endif %}
@@ -41,7 +41,7 @@
 {%- endmacro -%}
 
 {%- macro solution(q, first, last) -%}
-<section class="sol{{ ' first' if first }}{{ ' last' if last }}"><div class="h"><b>{{ q.no }}</b>{{ q.type_label }} &nbsp;·&nbsp; {{ q.source }} · {{ q.source_title | rich }}</div>
+<section class="sol{{ ' first' if first }}{{ ' last' if last }}"><div class="h"><b>{{ q.no }}</b>{{ q.type_label }} &nbsp;·&nbsp; {{ q.source | src }} · {{ q.source_title | rich }}</div>
 <div class="is-answer">정답 &nbsp;{{ q.solution.answer_text | rich }}</div>
 <div class="why">{% for line in q.solution.lines %}<div>{{ line | rich }}</div>{% endfor %}</div>
 </section>

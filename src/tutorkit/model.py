@@ -27,6 +27,15 @@ License = Literal["restricted", "original", "licensed"]
 
 _RESTRICTED_HINT = re.compile(r"학력평가|학평|모의평가|모평|수학능력시험|수능|교과서|EBS|수능특강|수능완성")
 _ORIGINAL_HINT = re.compile(r"자작|창작|original", re.I)
+_MOCK_REF = re.compile(r"^(\d{4}\.\d{2} \S+) (41|43)번$")
+_SET_RANGE = {"41": "41~42", "43": "43~45"}
+
+
+def source_label(ref: str) -> str:
+    """자료에 보여 줄 출처 번호 — 모의고사 장문은 묶음 번호로 ('2022.03 고1 41번' → '2022.03 고1 41~42번').
+    보여 주기만 바꾼다: 문항 은행 · 리포트가 지문을 찾는 ref(source)는 그대로 둔다."""
+    m = _MOCK_REF.match((ref or "").strip())
+    return f"{m.group(1)} {_SET_RANGE[m.group(2)]}번" if m else (ref or "")
 
 
 # ---------------------------------------------------------------------------

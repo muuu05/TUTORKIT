@@ -10,7 +10,7 @@
 <div class="bd" id="bd" data-n="{{ p.sents|length }}">
   <header class="bd-bar">
     <a class="bd-x" href="{{ url_for('studio.passage_page', pid=row.id) }}" aria-label="나가기">←</a>
-    <div class="bd-title"><b>{{ p.exam_short }} {{ p.no }}번</b> <span>{{ p.title }}</span></div>
+    <div class="bd-title"><b>{{ p.ref|src }}</b> <span>{{ p.title }}</span></div>
     <div class="bd-tools" role="toolbar" aria-label="보기">
       <button type="button" data-k="m" aria-pressed="false" title="한 문장씩 (M)">한 문장씩</button>
       <button type="button" data-k="h" aria-pressed="false" title="출제 포인트 (H)">포인트</button>

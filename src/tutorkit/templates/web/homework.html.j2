@@ -51,7 +51,7 @@
 {% for q in qset.questions %}
 {% set i = loop.index0 %}
 <section class="card hq" id="q{{ i + 1 }}" data-q="{{ i }}">
-  <div class="hq-head"><span class="no">{{ i + 1 }}</span><span class="badge">{{ q.type_label }}</span>
+  <div class="hq-head"><span class="no">{{ i + 1 }}</span><span class="badge">{{ q.type_label }}</span>{% if q.source %}<span class="muted small hq-src">{{ q.source|src }}</span>{% endif %}
     {% if results %}<span class="chip {{ 'done' if results[i].correct else 'late' }}">{{ '맞음' if results[i].correct else '틀림' }}</span>{% endif %}</div>
   <div class="stem">{{ q.stem|stem }}</div>
   {% if q.given %}<div class="given">{% for p in q.given %}{{ runs(p.runs) }}{% endfor %}</div>{% endif %}

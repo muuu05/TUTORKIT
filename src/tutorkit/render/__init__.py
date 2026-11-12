@@ -90,7 +90,9 @@ def env() -> jinja2.Environment:
         lstrip_blocks=True,
         undefined=jinja2.StrictUndefined,
     )
-    e.filters.update(en_full=en_full, en_pair=en_pair, rich=rich, form=form)
+    from ..model import source_label
+
+    e.filters.update(en_full=en_full, en_pair=en_pair, rich=rich, form=form, src=source_label)
     return e
 
 

@@ -144,6 +144,9 @@ def extract_units(mun: str | Path, hsj: str | Path, numbers: list[int]) -> list[
         u.answers = {k: answers[str(k)] for k in nums if str(k) in answers}
         if not u.questions and not u.passage:
             u.problem = f"문제지에서 {u.label}을 찾지 못했어요 (글자가 들어 있는 모의고사 PDF인지 확인해 주세요)"
+        elif len(nums) > 1 and not u.passage:       # 장문 지문 없이 쓰면 원문 대조(S201)가 다 걸린다
+            u.problem = (f"문제지에서 {u.label} 장문 지문([{nums[0]}~{nums[-1]}] 아래 글)을 찾지 못했어요 — "
+                         "글자가 들어 있는 모의고사 PDF인지 확인해 주세요")
         elif not u.translation:
             u.problem = (f"해설지에서 {u.label} [해석]을 찾지 못했어요 — 해석은 해설지 원본만 쓰니, "
                          "그 회차 해설지 PDF를 올렸는지 확인해 주세요")

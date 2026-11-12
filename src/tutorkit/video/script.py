@@ -14,7 +14,7 @@ from __future__ import annotations
 import random
 
 from .. import markup
-from ..model import Passage, Point
+from ..model import Passage, Point, source_label
 from ..tags import point_tags
 from ..variants.locate import locate
 from .model import Beat, Card, Quiz, Scene, Script
@@ -180,7 +180,7 @@ def _end(say: str) -> Scene:
 def passage_script(p: Passage, quizzes: int = 2, seed: int = 1) -> Script:
     rng = random.Random(f"{seed}:{p.ref}")
     heard: set[str] = set()           # 앞에서 소리로 읽은 설명 — 같은 설명을 두 번 읽지 않는다 (variety.py)
-    scenes = [_title(p.title, p.ref, f"오늘은 「{p.title}」 지문을 같이 정리해 볼게요.")]
+    scenes = [_title(p.title, source_label(p.ref), f"오늘은 「{p.title}」 지문을 같이 정리해 볼게요.")]
     if p.summary:
         beats = _said("먼저 큰 그림부터 볼게요. 이 글의 요지는,", p.summary.gist, ["show:gist", "mascot:point"], heard)
         for i, (rng_label, desc) in enumerate(p.summary.flow):

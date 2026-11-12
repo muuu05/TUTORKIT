@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 
 from .. import markup
-from ..model import AnimAsk, Passage, sentence_range
+from ..model import AnimAsk, Passage, sentence_range, source_label
 from ..variants.generators import MC_STEMS
 from ..variants.model import CIRCLED
 from .model import Ask, Beat, Scene, Script
@@ -170,7 +170,7 @@ def anim_script(p: Passage) -> Script:
     if p.anim is None or not (p.anim.panels or p.anim.shots):
         raise ValueError(f"{p.ref}: 스토리보드(anim)가 없음 — docs/VIDEO.md의 '지문 내용 애니메이션' 참고")
     a = p.anim
-    scenes = [_title(p.title, p.ref, f"오늘은 「{p.title}」 지문의 내용을 그림으로 따라가 볼게요.")]
+    scenes = [_title(p.title, source_label(p.ref), f"오늘은 「{p.title}」 지문의 내용을 그림으로 따라가 볼게요.")]
     items = a.panels if a.kind == "concept" else a.shots
     flows = _flow_for(p, [x.s for x in items])
     cast = {c.id: c for c in a.cast}

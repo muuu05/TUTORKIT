@@ -319,3 +319,4 @@ details.fold > summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
 .unit-text { max-height: 420px; overflow: auto; margin-top: 8px; }
 .upara { padding: 6px 0; } .upara + .upara { border-top: 1px dashed var(--line, #ccc); }
 .upara .en { margin: 2px 0; line-height: 1.5; }
+.hq-head .hq-src { margin-left: auto; white-space: nowrap; }

@@ -19,7 +19,7 @@
 <html><head><meta charset="utf-8"><title>{{ title }}</title></head><body>
 {%- for item in items %}
 {%- set P = item.passage %}{% set mode = item.mode %}{% set loop_index = loop.index0 %}
-<section class='psg' id='p{{ loop.index0 }}-start'><div class='runfoot'>{{ P.exam_short }} {{ P.no }}번 · {{ "교사용" if teacher else "학생용" }}</div>{# #}<div class='phead'><div class='l'><div class='meta'><b>{{ P.exam }}</b> &nbsp;·&nbsp; {{ P.no }}번 &nbsp;·&nbsp; {{ P.type }}</div><h1>{{ P.title | rich }}</h1></div><div class='r'>
+<section class='psg' id='p{{ loop.index0 }}-start'><div class='runfoot'>{{ P.ref | src }} · {{ "교사용" if teacher else "학생용" }}</div>{# #}<div class='phead'><div class='l'><div class='meta'><b>{{ P.exam }}</b> &nbsp;·&nbsp; {{ P.no }}번 &nbsp;·&nbsp; {{ P.type }}</div><h1>{{ P.title | rich }}</h1></div><div class='r'>
 {%- if teacher %}<span class='badge tch'>교사용</span>{% else %}<span class='badge stu'>학생용</span>{% endif -%}
 </div></div>
 

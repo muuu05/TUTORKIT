@@ -16,6 +16,7 @@ import sqlite3
 from .. import workbook as WB
 from ..ai import claude as C
 from ..ai import textbook as TB
+from ..model import source_label
 from ..rules import Context, Scope, run
 from . import builder, db, imports
 from .library import clean_name
@@ -315,9 +316,10 @@ def mock_draft(con: sqlite3.Connection, pids: list[str], name: str, purpose: str
         ko = [markup.plain(b) for _, b in p.sents]
         if any(not k.strip() for k in ko):
             raise UnitProblem(f"{p.ref}: 해석이 없는 문장이 있어요 (해석은 지어내지 않아요)")
-        key = f"{p.no}번"
+        label = source_label(p.ref)                 # 장문은 '41~42번'처럼 묶음 번호
+        key = label[len(p.exam_short):].strip() if label.startswith(p.exam_short) else f"{p.no}번"
         if key in keys:
-            key = f"{p.exam_short} {p.no}번"
+            key = label
         keys.add(key)
         sec = {"key": key, "title": p.title or p.ref, "ko": p.type, "sents": len(en), "text": en, "trans": ko,
                "para": sorted({x for x in p.para if 1 < x <= len(en)})}

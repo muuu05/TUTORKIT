@@ -326,3 +326,31 @@ def test_extract_units_from_pdfs_end_to_end(srv, claude, tmp_path):
     assert not [x for x in probs if x["rule"] in ("S201", "S202")], probs
     assert threading.active_count() >= 1
     assert Path(srv["data"] / "imports").exists()
+
+
+@pytest.mark.parametrize("hdr", ["[41~42] 다음 글을 읽고", "[41～42] 다음 글을 읽고", "[41∼42] 다음 글을 읽고",
+                                 "[43〜45] 다음 글을 읽고", " [41 ~ 42] 다음", "[41-42] 다음", "[41번~42번] 다음"])
+def test_set_header_accepts_every_tilde(hdr):
+    """한글 문서에서 만든 PDF는 물결이 ∼(U+223C) — 예전에는 장문 지문을 통째로 놓쳐 41~42 · 43~45가 늘 S201에 걸렸다."""
+    from tutorkit.extract import SET_HDR
+
+    assert SET_HDR.match(hdr)
+
+
+def test_set_without_passage_is_not_written(monkeypatch):
+    """장문 문항은 찾았는데 지문이 없으면 쓰지 않고 까닭을 알린다 (원문 없이 쓰면 대조가 다 걸리고 돈만 듦)."""
+    from tutorkit import extract as X
+
+    monkeypatch.setattr(X, "question_blocks", lambda *a, **k: {"41": "41. 윗글의 제목으로", "42": "42. 밑줄 친"})
+    monkeypatch.setattr(X, "explanation_blocks", lambda *a, **k: ({"41": "41. [출제의도] x\n[해석] 해석"}, {}))
+    u = A.extract_units("m.pdf", "h.pdf", [41])[0]
+    assert u.numbers == (41, 42) and "장문 지문" in u.problem and "41~42" in u.problem
+
+
+def test_source_label_shows_set_range():
+    from tutorkit.model import source_label
+
+    assert source_label("2022.03 고1 41번") == "2022.03 고1 41~42번"
+    assert source_label("2025.11 수능 43번") == "2025.11 수능 43~45번"
+    assert source_label("2022.11 고1 21번") == "2022.11 고1 21번"
+    assert source_label("교과서 3과 41번") == "교과서 3과 41번"
