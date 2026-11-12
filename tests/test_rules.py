@@ -84,3 +84,16 @@ def test_transcription_rule(examples):
 def test_duplicate_passages(examples):
     vs = run(Scope.PASSAGES, [examples[0], examples[0]], Context())
     assert [v.rule for v in vs] == ["D120"]
+
+
+def test_d121_long_reasons_warn(original):
+    p = original.passage.model_copy(deep=True)
+    for pt in p.points:
+        pt.why = "가" * 250
+
+
+    import dataclasses
+
+    vs = run(Scope.PASSAGE, dataclasses.replace(original, passage=p), Context())
+    assert any(v.rule == "D121" for v in vs)
+    assert not any(v.rule == "D121" for v in run(Scope.PASSAGE, original, Context()))

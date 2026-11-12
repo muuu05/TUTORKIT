@@ -944,3 +944,18 @@ def test_web_watch_does_not_record_failed_upload(tmp_path, monkeypatch):
     r = CliRunner().invoke(cli.app, ["web", "watch", str(folder), "--once", "--existing", "-y"])
     assert r.exit_code == 2 and "다시 실행하면" in r.output
     assert not (tmp_path / ".tutorkit" / "watch.json").exists()      # 실패는 '올림'으로 남지 않음
+
+
+def test_json_download_with_korean_name(srv):
+    """한글 이름 지문 · 단원 JSON 내려받기가 500이 나던 것 (헤더 인코딩) — RFC 5987 이름으로 (dev41)."""
+    from tutorkit.web import units
+
+    con = con_of(srv)
+    body = (EXAMPLES / "units" / "01_forgetting_unit.json").read_text(encoding="utf-8")
+    row, _ = units.save(con, "공통영어2 3과", body)
+    r = srv["t"].get(f"/t/u/{row['id']}.json")
+    assert r.status_code == 200 and "filename*=UTF-8''" in r.headers["Content-Disposition"]
+    upload(srv, EXAMPLES / "naesin" / "01_2211_21.json")
+    pid = con_of(srv).execute("SELECT id FROM passages").fetchone()["id"]
+    con_of(srv).execute("UPDATE passages SET name = '모의고사 21번' WHERE id = ?", (pid,))
+    assert srv["t"].get(f"/t/p/{pid}.json").status_code == 200

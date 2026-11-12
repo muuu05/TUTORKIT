@@ -258,7 +258,7 @@ def must_fix(text: str, name: str, *, exam_short: str, no: int, sources: dict[st
         fix.append("license는 \"restricted\" (기출)")
     problems = builder.check(L, sources=sources)
     for v in problems:
-        if v["severity"] == "error" or v["rule"] == "S202":
+        if v["severity"] == "error" or v["rule"] in ("S202", "D121"):     # D121: 근거가 길면 03이 두 쪽 (L402)
             fix.append(f"{v['rule']} {v['message']}" + (f" — {v['hint']}" if v.get("hint") else ""))
     return fix[:25], problems
 

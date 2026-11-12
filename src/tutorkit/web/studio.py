@@ -176,13 +176,21 @@ def passage_page(pid: str):
                            today=db.today_kst(), drafts=[d for d in library.drafts(con, 50) if d["passage_id"] == pid])
 
 
+def _attachment(filename: str) -> str:
+    """내려받기 파일 이름 — 한글 이름은 RFC 5987(filename*)로. 그냥 넣으면 헤더 인코딩 오류로 500이 났다 (dev41)."""
+    from urllib.parse import quote
+
+    ascii_name = filename.encode("ascii", "ignore").decode() or "tutorkit.json"
+    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename)}"
+
+
 @bp.get("/p/<pid>.json")
 @teacher_required
 def passage_json(pid: str):
     row = _passage_or_404(pid)
     body = json.dumps(json.loads(row["body"]), ensure_ascii=False, indent=1)
     return Response(body, mimetype="application/json",
-                    headers={"Content-Disposition": f"attachment; filename={row['name']}.json"})
+                    headers={"Content-Disposition": _attachment(f"{row['name']}.json")})
 
 
 @bp.post("/p/<pid>/delete")
@@ -1171,7 +1179,7 @@ def unit_json(uid: str):
     row = _unit_or_404(uid)
     body = json.dumps(json.loads(row["body"]), ensure_ascii=False, indent=1)
     return Response(body, mimetype="application/json",
-                    headers={"Content-Disposition": f"attachment; filename={row['name']}.json"})
+                    headers={"Content-Disposition": _attachment(f"{row['name']}.json")})
 
 
 @bp.post("/u/<uid>/confirm")

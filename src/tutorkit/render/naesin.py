@@ -2,6 +2,7 @@
 
 1쪽 자동 맞춤: 완성 지문 + 핵심 정리가 1쪽을 넘치면
   ① normal → ② tight (지문 줄 간격만 1.95) → ③ sum02 (핵심 정리를 2쪽 위로) 순서로 시도한다.
+03 자동 맞춤(2.0.0.dev41): 출제 포인트(03)가 한 쪽을 넘치면 03의 여백 · 줄 간격만 조금 줄인다(pts_tight).
 측정은 교사용(정답 줄이 있어 더 긴 쪽)으로 한다.
 """
 
@@ -23,6 +24,7 @@ class Item:
     passage: Passage
     mode: str = "normal"
     tight_line_height: float = TIGHT_LINE_HEIGHT
+    pts_tight: bool = False
 
 
 def html(items: list[Item], teacher: bool, title: str = "내신 대비 자료") -> str:
@@ -43,8 +45,11 @@ def fit(passage: Passage) -> Item:
     item = Item(passage)
     for mode in MODES:
         item = Item(passage, mode)
-        if page_of(render_items([item], teacher=True), "p0-s02") == 1:
+        r = render_items([item], teacher=True)
+        if page_of(r, "p0-s02") == 1:
             break
+    if page_of(r, "p0-s03") != page_of(r, "p0-end"):          # 03이 넘치면 03만 촘촘하게 (못 맞추면 L402가 알린다)
+        item.pts_tight = True
     return item
 
 
@@ -52,6 +57,6 @@ def autofit(passages: list[Passage], log: Callable[[str], None] = print) -> list
     items = []
     for p in passages:
         item = fit(p)
-        log(f"  {p.ref} → {item.mode}")
+        log(f"  {p.ref} → {item.mode}" + (" · 03 촘촘" if item.pts_tight else ""))
         items.append(item)
     return items

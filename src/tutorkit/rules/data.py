@@ -272,6 +272,19 @@ def variant_data(L, ctx):
             yield Finding(f"arrange[{i}] {a.s}번 문장 {k}단어 — 6~20단어만")
 
 
+WHY_TOTAL = 1100   # 교사용 03(포인트 6개)이 한 쪽에 드는 근거 글자 수 — 03 자동 맞춤까지 써서 잰 값 (dev41)
+
+
+@rule("D121", "출제 포인트 근거(why)가 교사용 03 한 쪽에 들어갈 만큼", severity=W, scope=P,
+      principle="03은 마지막 한 쪽 — 근거는 포인트마다 한두 문장 (L402가 PDF에서 다시 확인)")
+def why_fits_one_page(L, ctx):
+    total = sum(len(pt.why or "") for pt in L.passage.points)
+    if total > WHY_TOTAL:
+        longest = max(L.passage.points, key=lambda pt: len(pt.why or ""))
+        yield Finding(f"근거가 합쳐 {total}자 (한 쪽에 약 {WHY_TOTAL}자) — 교사용 03이 두 쪽에 걸칠 수 있음",
+                      hint=f"포인트마다 한두 문장(100자 안팎)으로 — 가장 긴 것: {longest.s}번 문장 '{longest.target}'")
+
+
 @rule("D120", "같은 지문(시험·번호)이 두 번 들어가지 않음", severity=W, scope=Scope.PASSAGES)
 def duplicates(loaded, ctx):
     seen: dict[str, str] = {}

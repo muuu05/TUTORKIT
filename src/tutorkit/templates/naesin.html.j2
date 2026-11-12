@@ -54,7 +54,7 @@
 </div>
 
 {#- 03 어법 · 어휘 출제 포인트 -#}
-<div class='block np'><div class='sec' id='p{{ loop.index0 }}-s03'><span class='n'>03</span>어법 · 어휘 출제 포인트
+<div class='block np{{ " pts-tight" if item.pts_tight }}'><div class='sec' id='p{{ loop.index0 }}-s03'><span class='n'>03</span>어법 · 어휘 출제 포인트
 {%- if teacher %}<span class='sub'>출제 형태 · 정답 · 근거</span>{% else %}<span class='sub'>수업 중 필기</span>{% endif %}</div>
 {%- for pt in P.points -%}
 <div class='pt{{ " first" if loop.first }}'{% if loop.last %} id='p{{ loop_index }}-end'{% endif %}><div class='tg'><span class='tag'>{{ loop.index }}</span></div><div class='bd'>{# #}<div class='hd'><span class='kind {{ kind_class[pt.kind] }}'>{{ pt.kind }}</span>{{ pt.s }}번 문장 &nbsp;·&nbsp; <span class='tx'>{{ pt.target }}</span></div>

@@ -101,3 +101,21 @@ def test_report_pdf_is_grayscale(tmp_path, original, examples):
     r = R.render_pdf(rep, R.recommend(con, "학생A", examples))
     assert layout(r, "report") == []
     assert "학생A" in r.html and "다음 수업 제안" in r.html
+
+
+@pytest.mark.slow
+def test_section03_autofit_when_reasons_are_long():
+    """근거가 길어 03이 두 쪽에 걸치면 03만 촘촘하게 (dev41, 2026.10 고2 39 · 40번 L402). 예시 지문은 그대로."""
+    from tutorkit.io import load_passage
+    from tutorkit.render import naesin, page_of
+
+    from .conftest import EXAMPLES
+
+    base = load_passage(EXAMPLES / "naesin" / "01_2211_21.json").passage
+    assert naesin.fit(base).pts_tight is False
+    p = base.model_copy(deep=True)
+    for pt in p.points:
+        pt.why += " 이 표현은 앞뒤 문장의 흐름과 대조해 확인한다." * 3
+    item = naesin.fit(p)
+    r = naesin.render_items([item], teacher=True)
+    assert item.pts_tight and page_of(r, "p0-s03") == page_of(r, "p0-end")

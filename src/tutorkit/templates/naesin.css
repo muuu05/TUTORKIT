@@ -104,4 +104,10 @@ body { margin: 0; font-family: var(--ko); color: #161616; font-size: 9.8pt; line
 .ok { font-weight: 700; text-decoration: underline; text-decoration-thickness: 1.1pt; text-underline-offset: 2.6px; }
 .pt .form .br { color: #8A8A8A; }
 .memo { margin-top: 2mm; }
+/* 03 자동 맞춤 (2.0.0.dev41): 근거가 길어 03이 한 쪽을 넘칠 때만 — 포인트 사이 여백 · 줄 간격을 조금 줄인다 */
+.pts-tight .pt { padding: 3mm 0 3.2mm 0; }
+.pts-tight .pt .hd { margin-bottom: 1.2mm; }
+.pts-tight .pt .form { line-height: 1.55; }
+.pts-tight .pt .row { margin-top: 1.2mm; }
+.pts-tight .pt .row .v { line-height: 1.55; }
 .memo i { display: block; height: 9mm; border-bottom: .5pt dashed #B9B9B9; }
