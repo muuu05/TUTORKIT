@@ -1847,8 +1847,9 @@ E4Y_TEXTBOOK = r"^\((\d{4})개정\)(\d{4})년_(.+?)_(.+?)_(.+?)_본문\.pdf$"
 def textbook_meta(filename: str) -> tuple[str, str] | None:
     """exam4you 교과서 본문 파일 이름 → (단원 이름, 교재). 규칙에 안 맞으면 None."""
     import re
+    import unicodedata
 
-    m = re.match(E4Y_TEXTBOOK, Path(filename).name)
+    m = re.match(E4Y_TEXTBOOK, unicodedata.normalize("NFC", Path(filename).name))   # 한글이 풀어쓴(NFD) 이름도
     if not m:
         return None
     _, _, subject, publisher, lesson = m.groups()
@@ -1925,6 +1926,9 @@ def web_watch(folder: Path = typer.Argument(None, help="지켜볼 폴더 (기본
               model: str = typer.Option("haiku", "--model", help="haiku(가장 쌈) · sonnet · opus(가장 좋음)"),
               existing: bool = typer.Option(False, "--existing", help="지금 이미 있는 exam4you 본문 파일도 올리기"),
               once: bool = typer.Option(False, "--once", help="한 번만 보고 끝내기 (계속 지켜보지 않음)"),
+              match: str = typer.Option("", "--match", help="이 글자가 이름에 든 파일만 (예: YBM · 3과)"),
+              yes: bool = typer.Option(False, "--yes", "-y", help="--existing 목록을 묻지 않고 올리기"),
+              verbose: bool = typer.Option(False, "--verbose", "-v", help="건너뛴 파일과 까닭도 보여 주기"),
               server: str = W_SERVER):
     """다운로드 폴더를 지켜보다가 exam4you 교과서 본문 PDF가 새로 생기면 서버로 올려 단원을 만든다.
 
@@ -1945,16 +1949,42 @@ def web_watch(folder: Path = typer.Argument(None, help="지켜볼 폴더 (기본
         state_path.parent.mkdir(parents=True, exist_ok=True)
         state_path.write_text(json.dumps({"done": sorted(seen)}, ensure_ascii=False, indent=1), encoding="utf-8")
 
+    import unicodedata
+
+    def why_skip(f: Path, meta) -> str:
+        key = f"{f.name}|{f.stat().st_size}"
+        if not meta:
+            return "exam4you 교과서 본문 파일 이름이 아님"
+        if match and unicodedata.normalize("NFC", match) not in unicodedata.normalize("NFC", f.name):
+            return f"이름에 '{match}'가 없음"
+        if key in seen:
+            return "이미 올림"
+        if not existing and f.stat().st_mtime < started:
+            return "켜기 전부터 있던 파일 (--existing이면 올림)"
+        if time.time() - f.stat().st_mtime < 3:
+            return "아직 내려받는 중일 수 있음"
+        return ""
+
+    if existing:                     # 이미 있는 파일은 목록을 보여 주고 묻는다
+        todo = [f for f in sorted(folder.glob("*.pdf")) if not why_skip(f, textbook_meta(f.name))]
+        if not todo:
+            _echo(f"올릴 파일이 없어요 ({folder}{' · ' + match if match else ''}) — -v로 까닭을 볼 수 있어요")
+        else:
+            _echo(f"이미 있는 파일 중 올릴 것 {len(todo)}개 (모델 {model}):")
+            for f in todo:
+                _echo(f"  · {f.name}")
+            if not yes and not typer.confirm("이 파일들을 올려 단원을 만들까요?", default=False):
+                _echo("올리지 않았어요 — --match로 좁혀 보세요 (예: --match YBM)")
+                raise typer.Exit(0)
     _echo(f"지켜보는 중: {folder} — exam4you 교과서 본문 PDF가 생기면 올려요 (모델 {model}, 멈추기 Ctrl+C)")
     while True:
         for f in sorted(folder.glob("*.pdf"), key=lambda x: x.stat().st_mtime):
             meta = textbook_meta(f.name)
             key = f"{f.name}|{f.stat().st_size}"
-            if not meta or key in seen:
-                continue
-            if not existing and f.stat().st_mtime < started:
-                continue
-            if time.time() - f.stat().st_mtime < 3:          # 아직 내려받는 중일 수 있음
+            reason = why_skip(f, meta)
+            if reason:
+                if verbose:
+                    _echo(f"  건너뜀: {f.name} — {reason}")
                 continue
             _echo(f"새 파일: {f.name}")
             try:

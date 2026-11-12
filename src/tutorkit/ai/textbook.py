@@ -35,7 +35,11 @@ EST_WRITE = {"claude-haiku-5-5": 0.05, "claude-sonnet-5-5": 0.6, "claude-opus-5-
 
 
 class TextbookError(ValueError):
-    """읽지 못함 — 화면에 보여 줄 한국어."""
+    """읽지 못함 — 화면에 보여 줄 한국어. usage · usd: 실패해도 이미 쓴 비용 (한 달 사용액에 넣는다)."""
+
+    def __init__(self, msg: str, usage: dict | None = None, usd: float = 0.0):
+        super().__init__(msg)
+        self.usage, self.usd = usage or {}, usd
 
 
 @dataclass
@@ -172,8 +176,10 @@ def read_text(client: C.ClaudeClient, model: str, files: list[tuple[str, bytes]]
         try:
             one = _read_once(client, model, group, label + part)
         except TextbookError as e:
+            C.add_usage(got.usage, e.usage)
+            got.usd = round(got.usd + e.usd, 4)
             if len(groups) == 1:
-                raise
+                raise TextbookError(str(e), got.usage, got.usd) from e
             errors.append(f"파일 {gi}: {e}")
             continue
         C.add_usage(got.usage, one.usage)
@@ -189,7 +195,7 @@ def read_text(client: C.ClaudeClient, model: str, files: list[tuple[str, bytes]]
         got.problems += one.problems
         title = title or one.unit.get("title", "")
     if not got.sections:
-        raise TextbookError("지면에서 본문을 하나도 읽지 못했어요 — " + "; ".join(errors))
+        raise TextbookError("지면에서 본문을 하나도 읽지 못했어요 — " + "; ".join(errors), got.usage, got.usd)
     got.problems = (errors + got.problems)[:10]
     got.unit = {"title": title}
     return got
@@ -204,9 +210,8 @@ def _read_once(client: C.ClaudeClient, model: str, files: list[tuple[str, bytes]
     try:
         obj = _json(text)
     except TextbookError as e:
-        if stop == "max_tokens":
-            raise TextbookError(f"{e} (답이 길어 잘렸어요 — 좋은 모델로 다시)") from e
-        raise
+        cut = " (답이 길어 잘렸어요 — 좋은 모델로 다시)" if stop == "max_tokens" else ""
+        raise TextbookError(f"{e}{cut}", usage, got.usd) from e
     for i, raw_sec in enumerate(obj.get("sections") or [], 1):
         if not isinstance(raw_sec, dict):
             continue
@@ -236,7 +241,7 @@ def _read_once(client: C.ClaudeClient, model: str, files: list[tuple[str, bytes]
                              "sents": sents, "trans": trans, "para": starts})
     if not got.sections:
         why = " (답이 길어 잘렸어요 — 좋은 모델로 다시)" if stop == "max_tokens" else ""
-        raise TextbookError("지면에서 본문을 하나도 읽지 못했어요" + why)
+        raise TextbookError("지면에서 본문을 하나도 읽지 못했어요" + why, usage, got.usd)
     got.problems = [str(n) for n in obj.get("notes") or []][:10]
     got.unit = {"title": " ".join(str(obj.get("title") or "").split())}
     return got

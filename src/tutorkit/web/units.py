@@ -173,7 +173,11 @@ def from_textbook(con: sqlite3.Connection, files: list[tuple[str, bytes]], *, na
     progress("Claude가 교과서 본문을 옮겨 적는 중")
     try:
         got = TB.read_text(client, model, files, name)
-    except (TB.TextbookError, C.ClaudeError) as e:
+    except TB.TextbookError as e:
+        if e.usage:                                   # 실패해도 쓴 비용은 한 달 사용액에
+            _note(con, e.usage, e.usd)
+        raise RuntimeError(str(e)) from e
+    except C.ClaudeError as e:
         raise RuntimeError(str(e)) from e
     _note(con, got.usage, got.usd)
     layer = [TB.pdf_text(raw) for kind, raw in files if kind == "application/pdf"]

@@ -848,7 +848,11 @@ def test_textbook_reads_each_pdf_separately():
     assert Fake.calls == 3
     assert [s["key"] for s in got.sections] == ["본문", "본문 (2)"]
     assert any("파일 3" in p and "잘렸어요" in p for p in got.problems)
-    assert got.unit["title"] == "T1" and got.usage
+    assert got.unit["title"] == "T1" and got.usage["output_tokens"] == 3       # 실패한 호출의 비용도 셈
+    Fake.calls = 2
+    with pytest.raises(TB.TextbookError) as e:
+        TB.read_text(Fake(), "claude-haiku-5-5", [pdf], "x")
+    assert e.value.usage["output_tokens"] == 1
 
 
 def test_api_textbook_upload_and_job(srv, claude):
@@ -878,6 +882,9 @@ def test_exam4you_textbook_filename():
     assert textbook_meta("C:/x/(2022개정)2025년_영어II_천재(조수경)_Special Lesson_본문.pdf")[0] == \
         "영어II 천재 조수경 Special Lesson"
     assert textbook_meta("5주차_회의록.pdf") is None
+    import unicodedata  # 풀어쓴 한글(NFD) 파일 이름도 (맥에서 만든 파일 · 일부 다운로드)
+    nfd = unicodedata.normalize("NFD", "(2022개정)2025년_공통영어2_YBM(박준언)_3과_본문.pdf")
+    assert textbook_meta(nfd) == ("공통영어2 YBM 박준언 3과", "YBM(박준언) 공통영어2")
     assert textbook_meta("(2022개정)2025년_공통영어2_YBM(박준언)_3과_예상문제.pdf") is None
 
 
@@ -903,8 +910,12 @@ def test_web_watch_uploads_only_exam4you_textbooks_once(tmp_path, monkeypatch):
     run = CliRunner().invoke
     assert run(cli.app, ["web", "watch", str(folder), "--once"]).exit_code == 0
     assert sent == []                                   # 켜기 전부터 있던 파일은 --existing일 때만
-    r = run(cli.app, ["web", "watch", str(folder), "--once", "--existing", "--model", "opus"])
+    r = run(cli.app, ["web", "watch", str(folder), "--once", "--existing", "--model", "opus"], input="n\n")
+    assert r.exit_code == 0 and sent == [] and "4과_본문.pdf" in r.output     # 목록을 보여 주고 묻는다 — 아니요
+    r = run(cli.app, ["web", "watch", str(folder), "--once", "--existing", "--match", "미래엔", "-y"])
+    assert sent == [] and "올릴 파일이 없어요" in r.output
+    r = run(cli.app, ["web", "watch", str(folder), "--once", "--existing", "--model", "opus", "--match", "YBM", "-y"])
     assert r.exit_code == 0, r.output
     assert sent == [("(2022개정)2025년_공통영어2_YBM(박준언)_4과_본문.pdf", "공통영어2 YBM 박준언 4과", "opus")]
-    run(cli.app, ["web", "watch", str(folder), "--once", "--existing"])
-    assert len(sent) == 1                               # 같은 파일은 한 번만
+    r = run(cli.app, ["web", "watch", str(folder), "--once", "--existing", "-y", "-v"])
+    assert len(sent) == 1 and "이미 올림" in r.output                               # 같은 파일은 한 번만
