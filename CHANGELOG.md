@@ -1,5 +1,13 @@
 # 변경 기록
 
+## 2.0.0.dev37 — 교과서 자동 업로드
+
+- 교과서 본문 읽기: PDF는 파일마다 따로 읽고 섹션을 잇는다 (두 개를 한 번에 읽히면 답이 출력 한도에서 잘렸다). 한 파일이 실패해도 나머지는 남고 메모에 적는다.
+- 서버 API: `POST /api/t/textbook`(선생님 키, PDF base64 → 단원 만들기 작업) · `GET /api/t/jobs/<id>`(진행 · 단원 주소). 웹 [올리고 만들기]와 같은 검사 · 예산.
+- PC 명령: `tutorkit web textbook 파일.pdf [--model opus]` — exam4you 파일 이름에서 단원 이름 · 교재를 정한다.
+  `tutorkit web watch [폴더]` — 다운로드 폴더를 지켜보다 exam4you 교과서 본문 PDF가 생기면 올린다(같은 파일은 한 번만).
+  확인(★) · 배정은 그대로 선생님이.
+
 ## 2.0.0.dev36
 
 - Claude API 한 달 상한을 20달러 → 40달러로 (`fly.toml` `[env]` `TUTORKIT_AI_MONTHLY_USD`, 선생님 요청).

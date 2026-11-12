@@ -1839,6 +1839,138 @@ def web_push(data: list[str] = typer.Argument(None, help="서버에 올릴 지�
     raise typer.Exit(1 if bad else 0)
 
 
+MODEL_ALIAS = {"haiku": "claude-haiku-5-5", "sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5"}
+# exam4you에서 받은 교과서 본문 파일 이름: (2022개정)2025년_공통영어2_YBM(박준언)_3과_본문.pdf
+E4Y_TEXTBOOK = r"^\((\d{4})개정\)(\d{4})년_(.+?)_(.+?)_(.+?)_본문\.pdf$"
+
+
+def textbook_meta(filename: str) -> tuple[str, str] | None:
+    """exam4you 교과서 본문 파일 이름 → (단원 이름, 교재). 규칙에 안 맞으면 None."""
+    import re
+
+    m = re.match(E4Y_TEXTBOOK, Path(filename).name)
+    if not m:
+        return None
+    _, _, subject, publisher, lesson = m.groups()
+    short = re.sub(r"\s*\((.+?)\)", r" \1", publisher)      # 단원 이름에는 괄호를 안 씀 (파일 이름용 정리)
+    return f"{subject} {short} {lesson}"[:60], f"{publisher} {subject}"[:60]
+
+
+def _upload_textbook(files: list[Path], name: str, book: str, model: str, write: bool, server: str) -> str:
+    import base64
+
+    total = sum(f.stat().st_size for f in files)
+    if total > 20 * 1024 * 1024:
+        _echo(f"✗ 파일이 너무 커요 ({total / 1048576:.1f}MB, 합쳐 20MB까지) — 필요한 쪽만 잘라서")
+        raise typer.Exit(2)
+    body = {"name": name, "book": book, "model": MODEL_ALIAS.get(model, model), "write": write,
+            "files": [{"name": f.name, "b64": base64.b64encode(f.read_bytes()).decode("ascii")} for f in files]}
+    r = _web_call("POST", "/api/t/textbook", server, body)
+    _echo(f"  올림 — {name} · 작업 {r['job']}")
+    return r["job"]
+
+
+def _wait_job(jid: str, server: str, limit: float = 900) -> dict:
+    import time
+
+    start, last = time.monotonic(), ""
+    while True:
+        r = _web_call("GET", f"/api/t/jobs/{jid}", server)
+        if r.get("progress") and r["progress"] != last:
+            last = r["progress"]
+            _echo(f"    … {last}")
+        if r["status"] in ("done", "error"):
+            return r
+        if time.monotonic() - start > limit:
+            _echo("    (아직 만드는 중 — 선생님 화면의 단원 워크북에서 이어서 볼 수 있어요)")
+            return r
+        time.sleep(8)
+
+
+def _report_job(r: dict) -> bool:
+    if r["status"] == "done":
+        _echo(f"  ✓ 단원이 만들어졌어요 — 읽고 [확인했어요](★): {r.get('unit_url', '')}")
+        return True
+    if r["status"] == "error":
+        _echo(f"  ✗ 실패: {r.get('error', '')[:300]}")
+    return False
+
+
+@web_app.command("textbook")
+def web_textbook(files: list[Path] = typer.Argument(..., help="교과서 본문 PDF · 사진 (exam4you에서 받은 파일 등)"),
+                 name: str = typer.Option("", "--name", help="단원 이름 (기본: exam4you 파일 이름에서)"),
+                 book: str = typer.Option("", "--book", help="교재 (기본: exam4you 파일 이름에서)"),
+                 model: str = typer.Option("haiku", "--model", help="haiku(가장 쌈) · sonnet · opus(가장 좋음)"),
+                 no_write: bool = typer.Option(False, "--no-write", help="본문만 (풀이는 나중에)"),
+                 wait: bool = typer.Option(True, "--wait/--no-wait", help="다 만들어질 때까지 기다리기"),
+                 server: str = W_SERVER):
+    """교과서 PDF를 서버로 올려 단원을 만든다 — 웹 화면의 [올리고 만들기]와 같다. 끝나면 확인(★)은 선생님이."""
+    missing = [f for f in files if not f.is_file()]
+    if missing:
+        _echo(f"✗ 파일이 없어요: {missing[0]}")
+        raise typer.Exit(2)
+    meta = textbook_meta(files[0].name)
+    name = name or (meta[0] if meta else "")
+    book = book or (meta[1] if meta else "")
+    if not name:
+        _echo("✗ 단원 이름을 --name으로 적어 주세요 (exam4you 파일 이름이 아니라서 자동으로 못 정해요)")
+        raise typer.Exit(2)
+    jid = _upload_textbook(list(files), name, book, model, not no_write, server)
+    if wait:
+        raise typer.Exit(0 if _report_job(_wait_job(jid, server)) else 1)
+
+
+@web_app.command("watch")
+def web_watch(folder: Path = typer.Argument(None, help="지켜볼 폴더 (기본: 내 다운로드 폴더)"),
+              model: str = typer.Option("haiku", "--model", help="haiku(가장 쌈) · sonnet · opus(가장 좋음)"),
+              existing: bool = typer.Option(False, "--existing", help="지금 이미 있는 exam4you 본문 파일도 올리기"),
+              once: bool = typer.Option(False, "--once", help="한 번만 보고 끝내기 (계속 지켜보지 않음)"),
+              server: str = W_SERVER):
+    """다운로드 폴더를 지켜보다가 exam4you 교과서 본문 PDF가 새로 생기면 서버로 올려 단원을 만든다.
+
+    올리는 것: 이름이 '(2022개정)2025년_과목_출판사_N과_본문.pdf' 모양인 PDF만 (다른 파일은 건드리지 않음).
+    같은 파일은 한 번만 (기록: 홈 폴더의 .tutorkit/watch.json). 멈추기: Ctrl+C."""
+    import time
+
+    folder = folder or Path.home() / "Downloads"
+    if not folder.is_dir():
+        _echo(f"✗ 폴더가 없어요: {folder}")
+        raise typer.Exit(2)
+    state_path = Path.home() / ".tutorkit" / "watch.json"
+    state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
+    seen = set(state.get("done", []))
+    started = time.time()
+
+    def save():
+        state_path.parent.mkdir(parents=True, exist_ok=True)
+        state_path.write_text(json.dumps({"done": sorted(seen)}, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    _echo(f"지켜보는 중: {folder} — exam4you 교과서 본문 PDF가 생기면 올려요 (모델 {model}, 멈추기 Ctrl+C)")
+    while True:
+        for f in sorted(folder.glob("*.pdf"), key=lambda x: x.stat().st_mtime):
+            meta = textbook_meta(f.name)
+            key = f"{f.name}|{f.stat().st_size}"
+            if not meta or key in seen:
+                continue
+            if not existing and f.stat().st_mtime < started:
+                continue
+            if time.time() - f.stat().st_mtime < 3:          # 아직 내려받는 중일 수 있음
+                continue
+            _echo(f"새 파일: {f.name}")
+            try:
+                jid = _upload_textbook([f], meta[0], meta[1], model, True, server)
+                seen.add(key)
+                save()
+                _report_job(_wait_job(jid, server))
+            except typer.Exit:
+                _echo("  (이 파일은 건너뛰어요 — 위 안내를 확인해 주세요)")
+                seen.add(key)
+                save()
+        if once:
+            return
+        time.sleep(5)
+
+
 @web_app.command("secret")
 def web_secret(app_name: str = typer.Option("", "--app", help="Fly.io 앱 이름 (기본: fly.toml의 app)"),
                deploy: bool = typer.Option(False, "--deploy", help="바로 서버에 반영 (기본: 다음 fly deploy 때)")):

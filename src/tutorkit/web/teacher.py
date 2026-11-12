@@ -509,6 +509,46 @@ def api_assignments():
     return jsonify(assignments=out)
 
 
+@api.post("/textbook")
+def api_textbook():
+    """교과서 PDF(들) → 단원 만들기 시작 (자동 업로더 · `tutorkit web textbook`). 끝나면 단원 화면에서 확인(★)."""
+    import base64
+    import binascii
+
+    from . import studio, trends, units
+
+    p = request.get_json(silent=True) or {}
+    try:
+        files = [(str(x.get("name", "")), base64.b64decode(x.get("b64", ""), validate=True))
+                 for x in (p.get("files") or []) if isinstance(x, dict)]
+    except (binascii.Error, ValueError):
+        return jsonify(error="파일을 읽지 못함 (base64)"), 400
+    con = get_db()
+    try:
+        jid = studio.textbook_from_api(con, files, name=p.get("name", ""), book=p.get("book", ""),
+                                       model=p.get("model", ""), write=bool(p.get("write", True)))
+    except (units.UnitProblem, trends.TrendProblem) as e:
+        return jsonify(error=str(e)), 400
+    return jsonify(job=jid, url=public_url(url_for("studio.job_page", jid=jid)))
+
+
+@api.get("/jobs/<jid>")
+def api_job(jid: str):
+    from . import jobs
+
+    row = jobs.get(get_db(), jid)
+    if row is None:
+        return jsonify(error="작업을 찾지 못함"), 404
+    msg, _, ref = (row["progress"] or "").partition("|")
+    out = {"id": jid, "kind": row["kind"], "status": row["status"], "progress": msg}
+    if row["status"] == "error":
+        out["error"] = (row["error"] or "")[:500]
+    if row["kind"] == "textbook" and row["status"] == "done" and ref:
+        out["unit"] = ref
+        out["unit_url"] = public_url(url_for("studio.unit_page", uid=ref))
+    return jsonify(out)
+
+
 @api.get("/sync")
 def api_sync():
     con = get_db()

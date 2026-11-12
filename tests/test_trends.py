@@ -826,3 +826,85 @@ def test_textbook_reader_accepts_two_json_objects():
     assert [s["key"] for s in obj["sections"]] == ["3과", "4과"]
     assert TB._json(a + "\n설명: 끝")["title"] == "3과"
     assert C.loads_lenient(a + "}")["title"] == "3과"
+
+
+def test_textbook_reads_each_pdf_separately():
+    """PDF 여러 개는 파일마다 따로 읽고 섹션을 잇는다 — 하나가 실패해도 나머지는 남는다 (dev37)."""
+    from tutorkit.ai import textbook as TB
+
+    class Fake:
+        calls = 0
+
+        def message(self, **kw):
+            Fake.calls += 1
+            if Fake.calls == 3:
+                return '{"sections": [', {"input_tokens": 1, "output_tokens": 1}, "max_tokens"
+            body = {"title": f"T{Fake.calls}", "sections": [
+                {"key": "본문", "title": "A", "paragraphs": [{"sents": [f"Line {Fake.calls}."], "trans": ["줄."]}]}]}
+            return json.dumps(body), {"input_tokens": 1, "output_tokens": 1}, "end_turn"
+
+    pdf = ("application/pdf", b"%PDF-1.5 x")
+    got = TB.read_text(Fake(), "claude-haiku-5-5", [pdf, pdf, pdf], "공통영어2")
+    assert Fake.calls == 3
+    assert [s["key"] for s in got.sections] == ["본문", "본문 (2)"]
+    assert any("파일 3" in p and "잘렸어요" in p for p in got.problems)
+    assert got.unit["title"] == "T1" and got.usage
+
+
+def test_api_textbook_upload_and_job(srv, claude):
+    """자동 업로더용 입구 — 선생님 키(Bearer)로만, 웹 화면과 같은 검사 · 예산, 작업 상태로 단원 주소를 돌려준다."""
+    import base64
+
+    api = srv["app"].test_client()
+    body = {"name": "공통영어2 YBM 박준언 3과", "book": "YBM(박준언) 공통영어2", "model": "claude-haiku-5-5",
+            "files": [{"name": "p1.png", "b64": base64.b64encode(PNG).decode()}]}
+    assert api.post("/api/t/textbook", json=body).status_code == 401
+    H = {"Authorization": f"Bearer {srv['key']}"}
+    assert api.post("/api/t/textbook", json={**body, "name": ""}, headers=H).status_code == 400
+    assert api.post("/api/t/textbook", json={**body, "files": [{"b64": "!!"}]}, headers=H).status_code == 400
+    r = api.post("/api/t/textbook", json=body, headers=H)
+    assert r.status_code == 200, r.json
+    j = api.get(f"/api/t/jobs/{r.json['job']}", headers=H).json
+    assert j["status"] == "done" and j["unit"] and j["unit_url"].endswith(f"/t/u/{j['unit']}")
+    row = con_of(srv).execute("SELECT name, confirmed_at FROM units").fetchone()
+    assert row["name"] == "공통영어2 YBM 박준언 3과" and row["confirmed_at"] is None      # 확인(★)은 선생님이
+
+
+def test_exam4you_textbook_filename():
+    from tutorkit.cli import textbook_meta
+
+    assert textbook_meta("(2022개정)2025년_공통영어2_YBM(박준언)_3과_본문.pdf") == \
+        ("공통영어2 YBM 박준언 3과", "YBM(박준언) 공통영어2")
+    assert textbook_meta("C:/x/(2022개정)2025년_영어II_천재(조수경)_Special Lesson_본문.pdf")[0] == \
+        "영어II 천재 조수경 Special Lesson"
+    assert textbook_meta("5주차_회의록.pdf") is None
+    assert textbook_meta("(2022개정)2025년_공통영어2_YBM(박준언)_3과_예상문제.pdf") is None
+
+
+def test_web_watch_uploads_only_exam4you_textbooks_once(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from tutorkit import cli
+
+    folder = tmp_path / "dl"
+    folder.mkdir()
+    (folder / "(2022개정)2025년_공통영어2_YBM(박준언)_4과_본문.pdf").write_bytes(b"%PDF-1.5 x")
+    (folder / "5주차_회의록.pdf").write_bytes(b"%PDF-1.5 y")
+    import os
+    import time
+
+    for f in folder.iterdir():                          # 막 생긴 파일(3초 안)은 내려받는 중으로 보고 건너뜀
+        os.utime(f, (time.time() - 60, time.time() - 60))
+    sent = []
+    monkeypatch.setattr(cli.Path, "home", staticmethod(lambda: tmp_path))
+    monkeypatch.setattr(cli, "_upload_textbook", lambda files, name, book, model, write, server:
+                        sent.append((files[0].name, name, model)) or "j_x")
+    monkeypatch.setattr(cli, "_wait_job", lambda jid, server: {"status": "done", "unit_url": "u"})
+    run = CliRunner().invoke
+    assert run(cli.app, ["web", "watch", str(folder), "--once"]).exit_code == 0
+    assert sent == []                                   # 켜기 전부터 있던 파일은 --existing일 때만
+    r = run(cli.app, ["web", "watch", str(folder), "--once", "--existing", "--model", "opus"])
+    assert r.exit_code == 0, r.output
+    assert sent == [("(2022개정)2025년_공통영어2_YBM(박준언)_4과_본문.pdf", "공통영어2 YBM 박준언 4과", "opus")]
+    run(cli.app, ["web", "watch", str(folder), "--once", "--existing"])
+    assert len(sent) == 1                               # 같은 파일은 한 번만

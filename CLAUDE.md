@@ -171,6 +171,7 @@ tutorkit web assign out/이름_questions.json --students 민지 [--hide-answers]
 tutorkit web status | sync | add-student 별칭                                 # 누가 했는지 · 기록 가져오기 · 학생 등록
 tutorkit web connect [--remove]                                              # 선생님 키: 입력 칸 → 서버 확인 → 사용자 환경 변수
 tutorkit ai key [--remove]                                                   # Claude API 키(모의고사 가져오기): 입력 칸 → 확인
+tutorkit web textbook 파일.pdf [--model haiku|sonnet|opus] · web watch [폴더]   # 교과서 PDF → 단원 (exam4you 파일 이름 인식, 확인(★)은 선생님)
 tutorkit web push 지문들 [--voices] · web secret                              # 지문 · 목소리 설정을 서버로 · 키들을 서버 비밀값으로
 tutorkit web init | key | serve --data webdata                               # 서버 저장소 · 선생님 키 · 내 PC에서 시험
 python -m tutorkit.web init | key | prepare | remind --data 저장소           # 서버 콘솔 (Fly.io: fly ssh console -C "…")

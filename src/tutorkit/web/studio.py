@@ -1090,6 +1090,10 @@ def textbook_page():
 
 
 def _start_textbook(con, work, label: str):
+    return redirect(url_for("studio.job_page", jid=_textbook_job(con, work, label)))
+
+
+def _textbook_job(con, work, label: str) -> str:
     jid = jobs.create(con, "textbook")
 
     def run(c, progress):
@@ -1098,7 +1102,22 @@ def _start_textbook(con, work, label: str):
         return None
 
     jobs.start(_paths(), jid, run, inline=_inline())
-    return redirect(url_for("studio.job_page", jid=jid))
+    return jid
+
+
+def textbook_from_api(con, files: list[tuple[str, bytes]], *, name: str, book: str, model: str, write: bool) -> str:
+    """PC(자동 업로더)에서 온 교과서 PDF → 단원 만들기 작업 ID. 웹 화면의 [올리고 만들기]와 같은 검사 · 예산."""
+    from ..ai import claude as C
+
+    model = model if model in C.MODELS else C.DEFAULT_MODEL
+    name = " ".join((name or "").split())[:60]
+    book = " ".join((book or "").split())[:60]
+    if not name:
+        raise units.UnitProblem("단원 이름을 적어 주세요 (예: 영어II 3과)")
+    files = units.check_files([raw for _, raw in files])
+    trends.check_budget(con, units.estimate(model, write) * max(1, sum(1 for k, _ in files if k == "application/pdf")))
+    return _textbook_job(con, lambda c, progress: units.from_textbook(
+        c, files, name=name, book=book, model=model, write=write, progress=progress), name)
 
 
 @bp.post("/textbook")

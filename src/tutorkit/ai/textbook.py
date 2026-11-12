@@ -152,15 +152,61 @@ def verify(sections: list[dict], texts: list[str]) -> list[str]:
     return bad
 
 
+def _groups(files: list[tuple[str, bytes]]) -> list[list[tuple[str, bytes]]]:
+    """PDF는 파일마다 따로 읽고, 사진은 한 번에 (사진 여러 장이 한 과의 쪽들). PDF 두 개를 한 번에 읽히면
+    답이 출력 한도에서 잘렸다 (2026-11-12, 공통영어2 3·4과) — 2.0.0.dev37."""
+    pdfs = [[f] for f in files if f[0] == "application/pdf"]
+    pics = [f for f in files if f[0] != "application/pdf"]
+    return pdfs + ([pics] if pics else [])
+
+
 def read_text(client: C.ClaudeClient, model: str, files: list[tuple[str, bytes]], label: str) -> Got:
     if not files:
         raise TextbookError("사진이나 PDF를 골라 주세요")
+    groups = _groups(files)
+    got = Got()
+    errors: list[str] = []
+    title = ""
+    for gi, group in enumerate(groups, 1):
+        part = f" (파일 {gi}/{len(groups)})" if len(groups) > 1 else ""
+        try:
+            one = _read_once(client, model, group, label + part)
+        except TextbookError as e:
+            if len(groups) == 1:
+                raise
+            errors.append(f"파일 {gi}: {e}")
+            continue
+        C.add_usage(got.usage, one.usage)
+        got.usd = round(got.usd + one.usd, 4)
+        keys = {s["key"] for s in got.sections}
+        for sec in one.sections:                       # 파일끼리 섹션 이름이 겹치면 뒤에 (2)
+            k, n = sec["key"], 2
+            while sec["key"] in keys:
+                sec["key"] = f"{k} ({n})"
+                n += 1
+            keys.add(sec["key"])
+            got.sections.append(sec)
+        got.problems += one.problems
+        title = title or one.unit.get("title", "")
+    if not got.sections:
+        raise TextbookError("지면에서 본문을 하나도 읽지 못했어요 — " + "; ".join(errors))
+    got.problems = (errors + got.problems)[:10]
+    got.unit = {"title": title}
+    return got
+
+
+def _read_once(client: C.ClaudeClient, model: str, files: list[tuple[str, bytes]], label: str) -> Got:
     content = [_file_block(m, raw) for m, raw in files]
     content.append({"type": "text", "text": f"위 지면은 교과서 '{label}'입니다. 본문을 옮겨 주세요."})
     text, usage, stop = client.message(model=model, system=[{"type": "text", "text": READ_SYSTEM}],
                                        messages=[{"role": "user", "content": content}], max_tokens=24000)
     got = Got(usage=usage, usd=C.cost_usd(model, usage))
-    obj = _json(text)
+    try:
+        obj = _json(text)
+    except TextbookError as e:
+        if stop == "max_tokens":
+            raise TextbookError(f"{e} (답이 길어 잘렸어요 — 좋은 모델로 다시)") from e
+        raise
     for i, raw_sec in enumerate(obj.get("sections") or [], 1):
         if not isinstance(raw_sec, dict):
             continue

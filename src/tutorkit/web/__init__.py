@@ -157,7 +157,7 @@ def create_app(data: str | Path | None = None, dev: bool = False, testing: bool 
         ANALYTICS=str(d / db.ANALYTICS_NAME), VAPID_KEY=str(d / VAPID_FILE),
         SESSION_COOKIE_NAME="tk", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=not dev, PERMANENT_SESSION_LIFETIME=dt.timedelta(days=180),
-        MAX_CONTENT_LENGTH=25 * 1024 * 1024, TESTING=testing, TEMPLATES_AUTO_RELOAD=dev, JSON_AS_ASCII=False,
+        MAX_CONTENT_LENGTH=30 * 1024 * 1024, TESTING=testing, TEMPLATES_AUTO_RELOAD=dev, JSON_AS_ASCII=False,
         APP_NAME=os.environ.get("TUTORKIT_APP_NAME", "").strip() or "tutorkit",
         PUSH_SUBJECT=os.environ.get("TUTORKIT_WEB_URL", "").strip().rstrip("/") or None,
         PUSH_INLINE=testing, PUSH_ALLOW_ANY=False)
