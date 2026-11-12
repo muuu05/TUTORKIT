@@ -812,3 +812,17 @@ def test_paragraphs_carry_into_passages_and_mock_units(srv, claude):
     row = con_of(srv).execute("SELECT * FROM units").fetchone()
     name, text = units.to_passages(row)[0]
     assert json.loads(text)["para"] == [2, 4, 6]
+
+
+def test_textbook_reader_accepts_two_json_objects():
+    """PDF 두 개 → 모델이 파일마다 JSON 객체를 이어 쓰기도 한다. 'Extra data'로 실패하지 않고 섹션을 합친다."""
+    from tutorkit.ai import claude as C
+    from tutorkit.ai import textbook as TB
+
+    sec = '{"key": "%s", "title": "A", "paragraphs": [{"sents": ["One."], "trans": ["하나."]}]}'
+    a = '{"title": "3과", "sections": [%s]}' % (sec % "3과")
+    b = '{"title": "4과", "sections": [%s]}' % (sec % "4과")
+    obj = TB._json(f"```json\n{a}\n```\n\n```json\n{b}\n```")
+    assert [s["key"] for s in obj["sections"]] == ["3과", "4과"]
+    assert TB._json(a + "\n설명: 끝")["title"] == "3과"
+    assert C.loads_lenient(a + "}")["title"] == "3과"

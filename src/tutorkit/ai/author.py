@@ -234,7 +234,7 @@ def parse_json_reply(text: str) -> str:
     a, b = t.find("{"), t.rfind("}")
     if a < 0 or b <= a:
         raise ValueError("JSON 객체가 없어요")
-    obj = json.loads(t[a:b + 1])
+    obj = C.loads_lenient(t[a:b + 1])
     if not isinstance(obj, dict):
         raise ValueError("JSON 객체가 아니에요")
     return json.dumps(obj, ensure_ascii=False, indent=1)

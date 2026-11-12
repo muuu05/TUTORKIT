@@ -46,7 +46,7 @@ def _parse(text: str) -> list[dict]:
     if a < 0 or b <= a:
         raise WordsError("Claude의 답에서 JSON을 찾지 못했어요")
     try:
-        obj = json.loads(t[a:b + 1])
+        obj = C.loads_lenient(t[a:b + 1])
     except ValueError as e:
         raise WordsError(f"Claude의 답을 읽지 못했어요 ({e})") from e
     return [w for w in (obj.get("words") or []) if isinstance(w, dict)]

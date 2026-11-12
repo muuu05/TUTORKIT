@@ -58,6 +58,36 @@ def _base() -> str:
     return base
 
 
+def json_objects(text: str) -> list:
+    """답 글에서 JSON 값을 차례로 모두 꺼낸다 — 모델이 객체를 둘 이상 이어 쓰거나 뒤에 설명을 붙여도 읽히게.
+    (예전에는 처음 '{'부터 마지막 '}'까지를 한 번에 읽어서 'Extra data'로 실패했다 — 2.0.0.dev35)"""
+    dec = json.JSONDecoder()
+    t = text or ""
+    out, i = [], 0
+    while True:
+        a = t.find("{", i)
+        if a < 0:
+            return out
+        try:
+            obj, end = dec.raw_decode(t, a)
+        except ValueError:
+            i = a + 1
+            continue
+        out.append(obj)
+        i = end
+
+
+def loads_lenient(t: str):
+    """json.loads, 실패하면 글 안의 첫 JSON 객체. 아무것도 없으면 원래 오류를 낸다."""
+    try:
+        return json.loads(t)
+    except ValueError:
+        objs = json_objects(t)
+        if objs:
+            return objs[0]
+        raise
+
+
 def cost_usd(model: str, usage: dict) -> float:
     """응답 하나의 usage → 대략 달러 (모르는 모델은 가장 비싼 값으로 넉넉히). 요청마다 따로 계산해서 더한다
     (Haiku의 10만 토큰 넘는 값이 요청 하나 기준이라)."""

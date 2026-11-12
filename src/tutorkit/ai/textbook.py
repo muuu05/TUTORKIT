@@ -57,9 +57,20 @@ def _json(text: str) -> dict:
     if a < 0 or b <= a:
         raise TextbookError("Claude의 답에서 JSON을 찾지 못했어요")
     try:
-        obj = json.loads(t[a:b + 1])
+        return _one(json.loads(t[a:b + 1]))
     except ValueError as e:
-        raise TextbookError(f"Claude의 답을 읽지 못했어요 ({e})") from e
+        objs = [o for o in C.json_objects(t) if isinstance(o, dict)]
+        if not objs:
+            raise TextbookError(f"Claude의 답을 읽지 못했어요 ({e})") from e
+    if len(objs) == 1:
+        return objs[0]
+    merged = dict(objs[0])                       # 파일마다 객체를 따로 쓴 답 — 섹션 · 메모를 이어 붙인다
+    merged["sections"] = [x for o in objs for x in (o.get("sections") or [])]
+    merged["notes"] = [x for o in objs for x in (o.get("notes") or [])]
+    return merged
+
+
+def _one(obj) -> dict:
     if not isinstance(obj, dict):
         raise TextbookError("Claude의 답이 JSON 객체가 아니에요")
     return obj

@@ -13,7 +13,6 @@
 from __future__ import annotations
 
 import base64
-import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -71,7 +70,7 @@ def _parse(text: str) -> dict:
     if a < 0 or b <= a:
         raise ClassifyError("Claude의 답에서 JSON을 찾지 못했어요")
     try:
-        obj = json.loads(t[a:b + 1])
+        obj = C.loads_lenient(t[a:b + 1])
     except ValueError as e:
         raise ClassifyError(f"Claude의 답을 읽지 못했어요 ({e})") from e
     if not isinstance(obj, dict):
