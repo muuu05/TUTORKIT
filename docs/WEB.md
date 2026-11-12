@@ -146,7 +146,7 @@ tutorkit web push examples\original --voices   # (선택) PC의 지문 · data/v
 - **싼 모델로 먼저**(2026-10-21, 선생님: 비용이 너무 비싸다): 기본 모델은 Haiku 5.5. 검사를 끝내 통과하지 못한 번호만 결과 화면의
   [안 된 번호만 다시]에서 한 단계 좋은 모델(처음 골라 둠, 바꿀 수 있음)로 다시 — 된 번호는 다시 사지 않음. 번호마다 쓴 모델이 결과에 남음.
   Haiku가 이 일에서 얼마나 잘 쓰는지는 실제 모의고사로 아직 확인하지 못함 → 첫 가져오기에서 Sonnet과 1~2번호 비교.
-- **한 달 상한**: `TUTORKIT_AI_MONTHLY_USD`(기본 20달러, `fly.toml`의 `[env]`) — 넘으면 새로 시작하지 않고 하던 것도 다음 번호에서 멈춤.
+- **한 달 상한**: `TUTORKIT_AI_MONTHLY_USD`(코드 기본 20달러, `fly.toml`의 `[env]`에서 40달러 — 2026-11-12) — 넘으면 새로 시작하지 않고 하던 것도 다음 번호에서 멈춤.
   이것은 대략값으로 세는 tutorkit 쪽 상한이고, 진짜 상한은 **Console → Settings → Billing → Spend limits**([Set limit])에 거는 한도
   (닿으면 API가 400 `usage limits` 오류 → 결과 화면에 한국어 안내, 다음 달 또는 한도를 올리면 다시 됨). 등급(usage tier)의 월 최대
   사용액(429 `enforced_spend_limit_reached`)은 다음 달 1일 00:00 UTC까지 안 되니 다시 시도하지 않음.

@@ -1,5 +1,9 @@
 # 변경 기록
 
+## 2.0.0.dev36
+
+- Claude API 한 달 상한을 20달러 → 40달러로 (`fly.toml` `[env]` `TUTORKIT_AI_MONTHLY_USD`, 선생님 요청).
+
 ## 2.0.0.dev35
 
 - Claude 답 읽기: 모델이 JSON 객체를 둘 이상 이어 쓰거나(교과서 PDF 두 개 → 파일마다 하나) 뒤에 설명을 붙여도 읽는다.
