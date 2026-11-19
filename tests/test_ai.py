@@ -413,3 +413,22 @@ def test_api_import_checks_like_web(srv, claude):
     assert api.post("/api/t/import", json={"mun": "!!", "hsj": junk, "numbers": "21"}, headers=H).status_code == 400
     r = api.post("/api/t/import", json={"mun": junk, "hsj": junk, "numbers": "21"}, headers=H)
     assert r.status_code == 400 and "PDF가 아니에요" in r.json["error"]
+
+
+def test_hsj_without_haeseok_label_and_other_subjects(monkeypatch):
+    """서울시 교육청 3월 해설지처럼 '[해석]' 표지 없이 바로 해석이 오고 어휘 목록으로 끝나는 모양,
+    여러 과목이 한 파일에 있어 같은 번호가 두 번 나오는 해설지 (dev43). 지어낸 글로 시험."""
+    from tutorkit import extract as X
+
+    stream = "\n".join([
+        "30. [출제의도] 원의 성질을 이용하여 선분의 길이를 구한다.", "삼각형 ABC 에서 AB = 3 이다.",
+        "23. [출제의도] 글의 주제를 추론한다.", "사람들은 더 많은 휴가를 받게", "2023학년도 6월",
+        "되었다. 철도가 생기면서",
+        "Brighton 같은 리조트가 생겼다.", "social 사회의", "economic 경제의",
+        "30. [출제의도] 문맥상 적절하지 않은 어휘를 찾는다.", "산업 사회가 바뀌었다.", "④ strengthened→destroyed",
+        "employment 고용", "growth 성장"])
+    monkeypatch.setattr(X, "column_stream", lambda path, n: stream)
+    h, _ = X.explanation_blocks("x.pdf")
+    want = "사람들은 더 많은 휴가를 받게 되었다. 철도가 생기면서 Brighton 같은 리조트가 생겼다."
+    assert X.translation_only(h["23"]) == want
+    assert X.translation_only(h["30"]) == "산업 사회가 바뀌었다."                 # 수학 30번이 아니라 영어 30번

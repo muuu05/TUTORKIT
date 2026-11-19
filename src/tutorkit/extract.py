@@ -82,22 +82,30 @@ def question_blocks(mun_path, numbers=None):
 HSET = re.compile(r'^\s*\[?\s*(\d{2})\s*(?:번\s*)?[~～∼〜˜\-–—‐]\s*(\d{2})\s*(?:번\s*)?\]?\s*(?:장문|\[해석\]|$)')
 
 
+def _english_score(block):
+    """영어 해설 블록인지 — 영어 낱말(3글자 이상) 수. 국어 · 수학 해설이 한 파일에 든 해설지에서 영어 것을 고른다."""
+    return len(re.findall(r'\b[a-z]{3,}\b', block))           # 소문자 낱말 — 수학의 'ABCD' 같은 기호는 세지 않음
+
+
 def explanation_blocks(hsj_path, numbers=None):
     """해설지에서 문항별 블록([해석] 포함)과, 텍스트로 읽히는 경우의 정답표.
-    장문 묶음(41~42 · 43~45)의 해석은 '41_set' 같은 키로 따로 준다."""
+    장문 묶음(41~42 · 43~45)의 해석은 '41_set' 같은 키로 따로 준다.
+    여러 과목이 한 파일에 든 해설지(서울시 교육청 3월 등)는 같은 번호가 여러 번 나온다 — 영어 낱말이 가장 많은
+    블록을 그 번호의 영어 해설로 고른다 (dev43; 예전에는 맨 처음 것 = 국어 · 수학을 골랐다)."""
     text = column_stream(hsj_path, 3)
     lines = text.split('\n')
     starts = sorted([(i, int(m.group(1))) for i, ln in enumerate(lines) for m in [HNUM.match(ln)] if m])
     sets = [(i, int(m.group(1))) for i, ln in enumerate(lines) for m in [HSET.match(ln)]
             if m and 18 <= int(m.group(1)) < int(m.group(2)) <= 45]
     cuts = sorted([i for i, _ in starts] + [i for i, _ in sets])
-    res = {}
+    cand: dict[str, list[str]] = {}
     for i, n in starts:
         end = next((c for c in cuts if c > i), len(lines))
-        res.setdefault(str(n), "\n".join(lines[i:end]).strip())
+        cand.setdefault(str(n), []).append("\n".join(lines[i:end]).strip())
     for i, first in sets:
         end = next((c for c in cuts if c > i), len(lines))
-        res.setdefault(f"{first}_set", "\n".join(lines[i:end]).strip())
+        cand.setdefault(f"{first}_set", []).append("\n".join(lines[i:end]).strip())
+    res = {k: max(v, key=_english_score) if len(v) > 1 else v[0] for k, v in cand.items()}
     answers = {a: b for a, b in re.findall(r'(\d{1,2})\s+([①②③④⑤])', "\n".join(lines[:80]))}
     if numbers:
         keep = {str(n) for n in numbers} | {f"{n}_set" for n in numbers}
@@ -105,13 +113,50 @@ def explanation_blocks(hsj_path, numbers=None):
     return res, answers
 
 
+# 해석 사이에 끼어드는 쪽 머리 · 쪽 번호 (해설지마다 다름)
+_NOISE = re.compile(r'^\s*(?:\d{1,3}|\d{4}\s*학년도.{0,12}|전국\s*연합\s*학력\s*평가.{0,20}'
+                    r'|•?\s*\S{0,4}\s*영어\s*영역\s*•?|고\s*[123]|정답\s*(?:및|과)\s*해설.{0,10})\s*$')
+# 해석이 끝나는 곳: [어구] · [해설] 같은 다음 항목, 또는 어휘 목록('social 사회의' · 'Old Stone Age 구석기 시대')
+_ITEM = re.compile(r'^\s*(?:\[[^\]]{1,8}\]|[①②③④⑤]\s*\S+\s*(?:→|->))')   # 다음 항목 · '④ strengthened→destroyed' 풀이
+_VOCAB = re.compile(r'^\s*[A-Za-z][A-Za-z\-’\'(),.~/ ]{0,40}[A-Za-z)]\s+[\(\[~]?[가-힣]')
+
+
+def _ends_translation(rows, j) -> bool:
+    ln = rows[j]
+    if _ITEM.match(ln):
+        return True
+    if not _VOCAB.match(ln):
+        return False
+    if re.match(r'^\s*[a-z]', ln):
+        return True
+    # 대문자로 시작하면 해석 속 이름('Brighton 같은 …')일 수 있다 — 문장으로 끝나지 않고(어휘는 '.'로 안 끝남)
+    # 다음 줄도 어휘 목록 모양일 때만 끝으로 본다
+    if re.search(r'[.?!”"’)]\s*$', ln):
+        return False
+    return j + 1 < len(rows) and bool(_VOCAB.match(rows[j + 1]) or _ITEM.match(rows[j + 1]))
+
+
 def translation_only(block):
-    """해설 블록에서 [해석] 부분만 잘라낸다(다음 대괄호 항목 전까지)."""
+    """해설 블록에서 해석만 잘라낸다.
+    ① '[해석]' 표지가 있으면 그 뒤부터 다음 대괄호 항목 전까지.
+    ② 표지가 없는 해설지(서울시 교육청 3월 등: '23. [출제의도] …' 다음 줄부터 바로 해석)는 첫 줄 다음부터
+       [어구] · [해설] 같은 항목이나 어휘 목록('social 사회의')이 나오기 전까지 (dev43).
+    단 사이에 끼어든 쪽 번호 · 쪽 머리 줄은 뺀다."""
     m = re.search(r'\[해석\](.*?)(?=\n\[[^\]]+\]|\Z)', block, re.S)
-    if not m:
-        return ''
-    # 단 사이에 끼어든 쪽 번호('3' 한 줄)는 뺀다 — 해석 문장 가운데 '…자신의 5 바이올린…'처럼 섞여 S202가 걸렸다 (dev40)
-    body = "\n".join(ln for ln in m.group(1).split("\n") if not re.fullmatch(r"\s*\d{1,3}\s*", ln))
+    if m:
+        body_lines = m.group(1).split("\n")
+    else:
+        rows = block.split("\n")
+        if not rows or not (HNUM.match(rows[0]) or HSET.match(rows[0])):
+            return ''
+        body_lines = []
+        for j in range(1, len(rows)):
+            if _ends_translation(rows, j):
+                break
+            body_lines.append(rows[j])
+        if not any(re.search(r'[가-힣]', ln) for ln in body_lines):
+            return ''
+    body = "\n".join(ln for ln in body_lines if not _NOISE.match(ln))
     return re.sub(r'\s+', ' ', body).strip()
 
 
