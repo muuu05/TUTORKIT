@@ -312,9 +312,55 @@ def _lock_source(unit: dict, draft: dict) -> dict:
     return unit
 
 
+CHUNK_SENTS = 36   # 한 요청에 풀이를 쓰게 할 문장 수 — 넘으면 섹션을 나눠 여러 번 (dev44)
+
+
+def _chunks(sections: list[dict]) -> list[list[dict]]:
+    out: list[list[dict]] = [[]]
+    n = 0
+    for sec in sections:
+        if out[-1] and n + sec["sents"] > CHUNK_SENTS:
+            out.append([])
+            n = 0
+        out[-1].append(sec)
+        n += sec["sents"]
+    return out
+
+
 def write_unit(client: C.ClaudeClient, model: str, draft: dict, system: list[dict] | None = None,
                progress=lambda m: None) -> Got:
+    """풀이 쓰기 — 문장이 많으면(모의고사 지문 여러 개 · 긴 과) 섹션 묶음마다 따로 쓰고 합친다.
+    단어 · 종합 문제 · 어법 총정리 · 구문 암기표는 묶음마다 받은 것을 이어 붙인다 (같은 단어는 한 번)."""
     system = system or system_blocks()
+    parts = _chunks(draft["sections"])
+    if len(parts) == 1:
+        return _write_once(client, model, draft, system, progress)
+    got = Got()
+    merged: dict = {}
+    for i, part in enumerate(parts, 1):
+        tag = f"풀이 {i}/{len(parts)}"
+        progress(f"Claude가 {tag}를 쓰는 중")
+        one = _write_once(client, model, {**draft, "sections": part}, system,
+                          lambda m, tag=tag: progress(f"{tag}: {m}"))
+        C.add_usage(got.usage, one.usage)
+        got.usd = round(got.usd + one.usd, 4)
+        got.rounds += one.rounds
+        got.problems += [f"({tag}) {x}" for x in one.problems]
+        u = one.unit or {**draft, "sections": part}
+        if not merged:
+            merged = {**u, "sections": [], "words": [], "questions": [], "grammar_rules": [], "phrases": []}
+        merged["sections"] += u.get("sections") or []
+        seen = {w.get("en") for w in merged["words"]}
+        merged["words"] += [w for w in u.get("words") or [] if w.get("en") not in seen]
+        merged["questions"] += u.get("questions") or []
+        merged["grammar_rules"] += u.get("grammar_rules") or []
+        have = {p.get("en") for p in merged["phrases"]}
+        merged["phrases"] += [p for p in u.get("phrases") or [] if p.get("en") not in have]
+    got.unit = _lock_source(merged, draft)
+    return got
+
+
+def _write_once(client: C.ClaudeClient, model: str, draft: dict, system: list[dict], progress) -> Got:
     task = ("아래 본문 초안의 풀이를 써서 단원 JSON 전체를 주세요.\n\n```json\n"
             + json.dumps(draft, ensure_ascii=False, indent=1) + "\n```")
     messages = [{"role": "user", "content": [{"type": "text", "text": task}]}]
@@ -343,6 +389,9 @@ def write_unit(client: C.ClaudeClient, model: str, draft: dict, system: list[dic
         if rnd > FIX_ROUNDS:
             break
         progress(f"검사에서 {len(fix)}개가 걸려 고쳐 쓰는 중 ({rnd}/{FIX_ROUNDS})")
+        if not (text or "").strip():                   # 빈 답이면 처음 질문으로 다시 (빈 글은 API 400, dev44)
+            messages = messages[:1]
+            continue
         ask = "검사에서 아래가 걸렸어요. 고쳐서 JSON 전체를 다시 주세요:\n- " + "\n- ".join(fix[:12])
         messages += [{"role": "assistant", "content": [{"type": "text", "text": text}]},
                      {"role": "user", "content": [{"type": "text", "text": ask}]}]

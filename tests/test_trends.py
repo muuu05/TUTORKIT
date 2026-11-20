@@ -1030,3 +1030,34 @@ def test_watch_install_writes_startup_launcher(tmp_path, monkeypatch):
     assert r.exit_code == 0 and f.exists() and "-m tutorkit web watch --model opus" in f.read_text(encoding="utf-8")
     run(cli.app, ["web", "watch", "--uninstall"])
     assert not f.exists()
+
+
+def test_write_unit_in_chunks_and_retries_empty_reply():
+    """문장이 많은 단원(모의고사 지문 6개 등)은 섹션 묶음마다 풀이를 쓰고 합친다. 빈 답이 오면 빈 글을 대화에 넣지
+    않고 처음 질문으로 다시 (API 400 'text content blocks must be non-empty' — dev44)."""
+    from tutorkit.ai import textbook as TB
+
+    secs = [{"key": f"§{i}", "title": f"T{i}", "sents": 15, "text": ["One."] * 15, "trans": ["하나."] * 15, "para": []}
+            for i in range(1, 5)]
+    draft = TB.draft_unit("고1 모의고사", [{"key": s["key"], "title": s["title"], "sents": s["text"],
+                                          "trans": s["trans"], "para": []} for s in secs])
+    calls = []
+
+    class Fake:
+        def message(self, model, system, messages, max_tokens):
+            for m in messages:
+                for c in m["content"]:
+                    assert c.get("text", "x").strip(), "빈 글을 보냄"
+            task = messages[0]["content"][0]["text"]
+            sub = json.loads(task.split("```json\n", 1)[1].rsplit("\n```", 1)[0])
+            calls.append([s["key"] for s in sub["sections"]])
+            if len(calls) == 1:
+                return "", {"input_tokens": 1, "output_tokens": 0}, "end_turn"
+            unit = {**sub, "words": [{"en": "same", "ko": "같은", "sec": sub["sections"][0]["key"], "s": 1}],
+                    "questions": []}
+            return json.dumps(unit, ensure_ascii=False), {"input_tokens": 1, "output_tokens": 1}, "end_turn"
+
+    got = TB.write_unit(Fake(), "claude-haiku-5-5", draft)
+    assert calls[0] == calls[1] == ["§1", "§2"] and calls[-1] == ["§3", "§4"]
+    assert [s["key"] for s in got.unit["sections"]] == ["§1", "§2", "§3", "§4"]
+    assert [w["en"] for w in got.unit["words"]] == ["same"]                  # 같은 단어는 한 번
