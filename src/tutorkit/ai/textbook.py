@@ -312,14 +312,15 @@ def _lock_source(unit: dict, draft: dict) -> dict:
     return unit
 
 
-CHUNK_SENTS = 36   # 한 요청에 풀이를 쓰게 할 문장 수 — 넘으면 섹션을 나눠 여러 번 (dev44)
+CHUNK_SENTS = 24   # 한 요청에 풀이를 쓰게 할 문장 수 — 넘으면 섹션을 나눠 여러 번 (dev44: 36 → dev47: 24)
+CHUNK_SECS = 3     # 한 요청에 섹션은 3개까지 (dev47: 모의고사 지문 5개 · 36문장 묶음이 32k 토큰에서 잘림)
 
 
 def _chunks(sections: list[dict]) -> list[list[dict]]:
     out: list[list[dict]] = [[]]
     n = 0
     for sec in sections:
-        if out[-1] and n + sec["sents"] > CHUNK_SENTS:
+        if out[-1] and (n + sec["sents"] > CHUNK_SENTS or len(out[-1]) >= CHUNK_SECS):
             out.append([])
             n = 0
         out[-1].append(sec)

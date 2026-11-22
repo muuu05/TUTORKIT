@@ -1067,7 +1067,7 @@ def test_write_unit_in_chunks_and_retries_empty_reply():
     않고 처음 질문으로 다시 (API 400 'text content blocks must be non-empty' — dev44)."""
     from tutorkit.ai import textbook as TB
 
-    secs = [{"key": f"§{i}", "title": f"T{i}", "sents": 15, "text": ["One."] * 15, "trans": ["하나."] * 15, "para": []}
+    secs = [{"key": f"§{i}", "title": f"T{i}", "sents": 10, "text": ["One."] * 10, "trans": ["하나."] * 10, "para": []}
             for i in range(1, 5)]
     draft = TB.draft_unit("고1 모의고사", [{"key": s["key"], "title": s["title"], "sents": s["text"],
                                           "trans": s["trans"], "para": []} for s in secs])
@@ -1091,3 +1091,6 @@ def test_write_unit_in_chunks_and_retries_empty_reply():
     assert calls[0] == calls[1] == ["§1", "§2"] and calls[-1] == ["§3", "§4"]
     assert [s["key"] for s in got.unit["sections"]] == ["§1", "§2", "§3", "§4"]
     assert [w["en"] for w in got.unit["words"]] == ["same"]                  # 같은 단어는 한 번
+    # 짧은 섹션이 많아도 한 번에 3개까지 (dev47 — 모의고사 지문 5개 묶음이 잘림)
+    many = [{"key": f"§{i}", "sents": 5} for i in range(1, 8)]
+    assert [len(c) for c in TB._chunks(many)] == [3, 3, 1]
