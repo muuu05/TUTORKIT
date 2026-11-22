@@ -507,7 +507,8 @@ def test_craft_why_follows_shuffled_choices():
             i = got.choices.index(f"{letter} title")
             assert f"{K.CIRCLED[i]}" in rest and rest.index(K.CIRCLED[i]) < rest.index(f" {letter}")
     # 요약(조합)도 같은 규칙
-    s = {"text": text, "after": "In short, (A) leads to (B).", "combos": [["a", "1"], ["b", "2"], ["c", "3"], ["d", "4"], ["e", "5"]],
+    combos = [["a", "1"], ["b", "2"], ["c", "3"], ["d", "4"], ["e", "5"]]
+    s = {"text": text, "after": "In short, (A) leads to (B).", "combos": combos,
          "answer": 1, "why": ["①이 맞고 ②는 틀림"]}
     got = K.to_question("summary:고등(상)", s, p, lambda: 3)
     assert got.combos[3] == ["a", "1"] and got.solution.lines[0].startswith("④이 맞고 ①는")
