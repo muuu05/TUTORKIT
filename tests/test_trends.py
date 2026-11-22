@@ -506,6 +506,12 @@ def test_craft_why_follows_shuffled_choices():
         for letter in "ABCE":                                            # 오답 설명도 그 선지를 가리킴
             i = got.choices.index(f"{letter} title")
             assert f"{K.CIRCLED[i]}" in rest and rest.index(K.CIRCLED[i]) < rest.index(f" {letter}")
+    # 숫자로 쓴 번호('3번이 불일치', '1번은')도 바꾸고, 출처('교과서 3번')는 그대로
+    m = {**q, "answer": 3, "why": ["3번이 불일치이다.", "1번은 A, 2번은 B와 일치. 교과서 3번 참고"]}
+    got = K.to_question("mismatch:고등(상)", m, p, lambda: 0)
+    assert got.choices[0] == "C title"
+    assert got.solution.lines[0].startswith("①이") and got.solution.lines[1].startswith("②은 A, ③은 B")
+    assert "교과서 3번" in got.solution.lines[1]
     # 요약(조합)도 같은 규칙
     combos = [["a", "1"], ["b", "2"], ["c", "3"], ["d", "4"], ["e", "5"]]
     s = {"text": text, "after": "In short, (A) leads to (B).", "combos": combos,

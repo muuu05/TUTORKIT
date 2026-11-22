@@ -119,7 +119,8 @@ FORMAT = """표기 (text 안에서만)
   (A-B-C 순서는 안 됨 — 연결어 · 지시어 단서가 있는 곳에서 자른다)
 - 삽입: given = 지문에서 뺀 문장 하나(단서가 분명한 문장), text = 나머지 지문 + ( ① )~( ⑤ ), answer = 원래 자리의 번호
 - 모든 칸: why = 풀이 줄 1~3개 (한국어, 근거 문장을 들어서, 속의 영어는 `백틱`)
-- answer는 1~5 (선지 · 번호 위치)"""
+- answer는 1~5 (선지 · 번호 위치)
+- why에서 선지를 가리킬 때는 ①~⑤ 기호로 쓴다 ('3번'처럼 숫자로 쓰지 않는다)"""
 
 SYSTEM = f"""{MARK}
 당신은 한국 고등학교 영어 내신 · 수능 대비 변형 문제를 쓰는 도우미입니다. 주어진 지문 하나로,
@@ -363,7 +364,9 @@ def _moved(lines: list[str], ans: int, k: int, n: int = 5) -> list[str]:
             j = i if i < ans else i - 1
             new[i] = j if j < k else j + 1
     table = str.maketrans({CIRCLED[i]: CIRCLED[new[i]] for i in range(n)})
-    return [x.translate(table) for x in lines]
+    # '3번은 ···' · '1번, 2번' 처럼 숫자로 쓴 선지 번호도 (지문 출처 '교과서 6번'은 앞이 낱말이라 건드리지 않음)
+    num = re.compile(r"(?<![\w.])(?<!과서 )(?<!고[123] )([1-5])번(?=[은는이가과와을를의도,·\s]|$)")
+    return [num.sub(lambda m: CIRCLED[new[int(m.group(1)) - 1]], x.translate(table)) for x in lines]
 
 
 def to_question(cell: str, q: dict, p: Passage, nxt) -> Question:
