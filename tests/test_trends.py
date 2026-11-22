@@ -490,6 +490,29 @@ def test_craft_verify_rejects_changed_text():
     assert K.verify("grammar:밑줄", {**q, "answer": 3}, orig)              # 다른 번호를 고치면 원문과 다름
 
 
+def test_craft_why_follows_shuffled_choices():
+    """선지를 섞으면 해설의 ①~⑤도 같은 선지를 가리켜야 한다 (2026-11-22 승우 변형 해설 번호 어긋남)."""
+    from tutorkit.ai import craft as K
+    p = load_passage(FORGET).passage
+    text = " ".join(p.en_plain(i) for i in range(1, len(p.sents) + 1))
+    choices = ["A title", "B title", "C title", "D title", "E title"]
+    q = {"text": text, "choices": choices, "answer": 4,
+         "why": ["④가 글 전체를 아우릅니다.", "①은 A, ②는 B, ③은 C, ⑤는 E라서 틀립니다."]}
+    for k in range(5):
+        got = K.to_question("title:고등(상)", q, p, lambda k=k: k)
+        assert got.answer == k and got.choices[k] == "D title"
+        first, rest = got.solution.lines[0], got.solution.lines[1]
+        assert first.startswith(K.CIRCLED[k])                         # 정답 번호
+        for letter in "ABCE":                                            # 오답 설명도 그 선지를 가리킴
+            i = got.choices.index(f"{letter} title")
+            assert f"{K.CIRCLED[i]}" in rest and rest.index(K.CIRCLED[i]) < rest.index(f" {letter}")
+    # 요약(조합)도 같은 규칙
+    s = {"text": text, "after": "In short, (A) leads to (B).", "combos": [["a", "1"], ["b", "2"], ["c", "3"], ["d", "4"], ["e", "5"]],
+         "answer": 1, "why": ["①이 맞고 ②는 틀림"]}
+    got = K.to_question("summary:고등(상)", s, p, lambda: 3)
+    assert got.combos[3] == ["a", "1"] and got.solution.lines[0].startswith("④이 맞고 ①는")
+
+
 def test_craft_page_and_job(srv, claude):
     t = srv["t"]
     upload(srv, FORGET)

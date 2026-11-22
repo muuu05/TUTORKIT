@@ -350,6 +350,22 @@ def _why(q: dict) -> list[str]:
     return [str(x) for x in (w if isinstance(w, list) else [w]) if str(x).strip()][:4]
 
 
+def _moved(lines: list[str], ans: int, k: int, n: int = 5) -> list[str]:
+    """정답을 ans 자리에서 k 자리로 옮기면 나머지 선지는 순서를 지킨 채 밀린다.
+    Claude가 쓴 해설의 ①~⑤도 같은 자리로 바꿔 적는다 (안 바꾸면 해설이 엉뚱한 선지를 가리킴)."""
+    if ans == k or not (0 <= ans < n):
+        return lines
+    new = {}
+    for i in range(n):
+        if i == ans:
+            new[i] = k
+        else:
+            j = i if i < ans else i - 1
+            new[i] = j if j < k else j + 1
+    table = str.maketrans({CIRCLED[i]: CIRCLED[new[i]] for i in range(n)})
+    return [x.translate(table) for x in lines]
+
+
 def to_question(cell: str, q: dict, p: Passage, nxt) -> Question:
     """검사를 통과한 답 → Question. 객관식 선지는 정답 번호를 nxt()로 다시 배치한다."""
     kind = kind_of(cell)
@@ -366,6 +382,7 @@ def to_question(cell: str, q: dict, p: Passage, nxt) -> Question:
         k = nxt()
         others = [c for i, c in enumerate(choices) if i != ans]
         choices = others[:k] + [right] + others[k:]
+        lines = _moved(lines, ans, k)
         if kind == "blank":
             lines.append(f"빈칸 정답: `{right}`")
         return Question(stem=STEMS.get(kind, ""), body=[Paragraph(runs=_runs(toks))], choice_style="text",
@@ -377,6 +394,7 @@ def to_question(cell: str, q: dict, p: Passage, nxt) -> Question:
         k = nxt()
         others = [r for i, r in enumerate(rows) if i != ans]
         rows = others[:k] + [right] + others[k:]
+        lines = _moved(lines, ans, k)
         after = [Run(kind="blank", label=part) if part in ("(A)", "(B)") else Run(kind="text", text=part)
                  for part in re.split(r"(\(A\)|\(B\))", q["after"]) if part]
         return Question(stem=STEMS["summary"], body=[Paragraph(runs=_runs(toks))], after=[Paragraph(runs=after)],
@@ -388,6 +406,7 @@ def to_question(cell: str, q: dict, p: Passage, nxt) -> Question:
         k = nxt()
         others = [r for i, r in enumerate(rows) if i != ans]
         rows = others[:k] + [right] + others[k:]
+        lines = _moved(lines, ans, k)
         return Question(stem=STEMS[kind], body=[Paragraph(runs=_runs(toks))], choice_style="combo",
                         combo_header=["(A)", "(B)", "(C)"], combos=rows, answer=k,
                         solution=Solution(answer_text=f"{CIRCLED[k]} " + " – ".join(f"`{x}`" for x in right),
