@@ -1094,3 +1094,18 @@ def test_write_unit_in_chunks_and_retries_empty_reply():
     # 짧은 섹션이 많아도 한 번에 3개까지 (dev47 — 모의고사 지문 5개 묶음이 잘림)
     many = [{"key": f"§{i}", "sents": 5} for i in range(1, 8)]
     assert [len(c) for c in TB._chunks(many)] == [3, 3, 1]
+
+
+def test_echo_survives_cp949_console(monkeypatch):
+    """Windows PowerShell(cp949)에서 '—'를 찍다 업로드 뒤에 죽던 것 (2026-11-28, web mock)."""
+    import io
+    import sys
+
+    from tutorkit import cli
+
+    buf = io.BytesIO()
+    out = io.TextIOWrapper(buf, encoding="cp949", errors="strict")
+    monkeypatch.setattr(sys, "stdout", out)
+    cli._echo("  올림 — 모의고사 33-40번 ✓")
+    out.flush()
+    assert "올림" in buf.getvalue().decode("cp949")

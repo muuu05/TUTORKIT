@@ -27,7 +27,13 @@ app = typer.Typer(add_completion=False, no_args_is_help=True, rich_markup_mode=N
 
 
 def _echo(msg: str = "") -> None:
-    typer.echo(msg)
+    try:
+        typer.echo(msg)
+    except UnicodeEncodeError:                   # Windows 콘솔(cp949)이 '—' · '✓' 같은 글자를 못 찍을 때 (dev48)
+        import sys
+
+        enc = getattr(sys.stdout, "encoding", None) or "ascii"
+        typer.echo(msg.encode(enc, errors="replace").decode(enc, errors="replace"))
 
 
 def _load(data: list[str]) -> list[Loaded]:
