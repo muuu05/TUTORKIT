@@ -8,7 +8,7 @@ swap_size_mb = 256              # 잠깐 메모리가 몰려도 꺼지지 않게
   TUTORKIT_WEB_DATA = "/data"
   TUTORKIT_WEB_PROXIES = "1"
   TUTORKIT_WEB_IP_HEADER = "Fly-Client-IP"     # 틀린 코드 횟수 제한에 쓰는 기기 주소 (저장하지 않음)
-  TUTORKIT_AI_MONTHLY_USD = "40"                # Claude API 한 달 상한(달러) — 2026-11-12 선생님: 20 → 40
+  TUTORKIT_AI_MONTHLY_USD = "45"                # Claude API 한 달 상한(달러) — 2026-11-12 선생님: 20 → 40
   # TUTORKIT_WEB_URL = "https://앱이름.fly.dev"  # 정하면 링크 · 알림 서명에 이 주소를 씀 (없으면 들어온 주소)
   # TUTORKIT_APP_NAME = "tutorkit"              # 학생 홈 화면에 보일 앱 이름
 
