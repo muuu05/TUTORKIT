@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
+import hashlib
 import json
 import os
 import shutil
@@ -33,6 +34,58 @@ MAX_PASSAGES = 12
 KIND_KO = {"naesin": "내신 자료", "set": "시험지", "supplement": "보충 자료지", "report": "교사용 리포트",
            "parent": "학부모용 분석지", "workbook": "단원 워크북", "analysis": "지문 분석(수업용)"}
 EDITION_KO = {"student": "학생용", "teacher": "교사용", "report": "교사용", "parent": "학부모용"}
+# 자료 이름에 쓰는 짧은 종류 (선생님: 내가 구분하기 쉽게 — 2.0.0.dev49)
+KIND_SHORT = {"naesin": "내신 자료", "set": "변형 문제", "supplement": "보충 자료지", "report": "리포트",
+              "parent": "학부모 분석지", "workbook": "워크북", "analysis": "지문 분석", "upload": "올린 자료"}
+# 학생 자료함 칸 (선생님: 부교재 · 교과서 · 모의고사 · 일반 수업자료)
+CATEGORIES = {"textbook": "교과서", "mock": "모의고사", "sub": "부교재", "class": "수업 자료"}
+UPLOAD_EXT = {".pdf": "application/pdf", ".hwp": "application/x-hwp", ".hwpx": "application/haansofthwpx",
+              ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+              ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
+UPLOAD_MAX = 30 * 1024 * 1024
+
+
+def fingerprint(kind: str, spec: dict) -> str:
+    """같은 내용인지 — 종류 · 판 · 데이터로 계산하고 제목은 뺀다 (이름만 바꿔 다시 만들어도 같은 자료로 본다)."""
+    body = {k: v for k, v in spec.items() if k != "title"}
+    if isinstance(body.get("qset"), dict):
+        body["qset"] = {k: v for k, v in body["qset"].items() if k not in ("name", "created", "set_id")}
+    raw = json.dumps({"kind": kind, **body}, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
+
+
+def source_of(title: str, kind: str) -> str:
+    """제목에서 종류 꼬리를 뗀 출처 이름 — 'X 워크북' → 'X', 'X 지문 분석 (수업용)' → 'X'."""
+    t = " ".join((title or "").split())
+    for tail in (" 지문 분석 (수업용)", " 지문 분석", " 워크북", " 확인 숙제"):
+        if t.endswith(tail):
+            return t[: -len(tail)].strip()
+    return t
+
+
+def nice_name(row, alias: str = "") -> str:
+    """자료 이름 규칙 — '학생 · 출처 · 종류 · 판' (예: 건희 · 2025.10 고1 (33~40) · 워크북 · 교사용)."""
+    keys = row.keys()
+    kind = row["kind"]
+    src = (row["source"] if "source" in keys and row["source"] else "") or source_of(row["title"], kind)
+    parts = [alias] if alias else []
+    parts.append(src or "자료")
+    if kind != "upload":
+        parts.append(KIND_SHORT.get(kind, KIND_KO.get(kind, kind)))
+        ed = "수업용" if kind == "analysis" else EDITION_KO.get(row["edition"], "")
+        if ed:
+            parts.append(ed)
+    return " · ".join(p for p in parts if p)
+
+
+def guess_category(kind: str, title: str, unit_note: str = "") -> str:
+    if unit_note.startswith("모의고사 지문에서") or "모의고사" in (title or "") or "학력평가" in (title or ""):
+        return "mock"
+    if kind in ("workbook", "analysis"):
+        return "textbook"
+    return "class" if kind in ("set", "supplement", "naesin") else ""
 
 
 def ready() -> bool:
@@ -95,26 +148,47 @@ def run_job(spec: dict, data: str | Path, timeout: int = TIMEOUT) -> tuple[Path,
     return out, res["files"]
 
 
-def save(con, jid: str, kind: str, title: str, out: Path, files: list[dict], set_id: str = "") -> list[str]:
+def _expiry(kind: str, student_id: str) -> str | None:
+    """학생 자료함에 든 자료는 지우지 않는다 (선생님이 지울 때까지). 학부모용은 하루, 나머지는 30일."""
     now = dt.datetime.now(dt.timezone.utc)
-    exp = now + (dt.timedelta(hours=PARENT_HOURS) if kind == "parent" else dt.timedelta(days=KEEP_DAYS))
+    if kind == "parent":
+        return _iso(now + dt.timedelta(hours=PARENT_HOURS))
+    if student_id:
+        return None
+    return _iso(now + dt.timedelta(days=KEEP_DAYS))
+
+
+def save(con, jid: str, kind: str, title: str, out: Path, files: list[dict], set_id: str = "",
+         meta: dict | None = None) -> list[str]:
+    meta = meta or {}
+    student, cat = meta.get("student_id", ""), meta.get("category", "")
+    fp, src = meta.get("fingerprint", ""), meta.get("source", "") or source_of(title, kind)
     ids = []
     with db.Tx(con):
         for i, f in enumerate(files):
             rid = out.name if i == 0 else f"{out.name}_{i}"
+            ffp = f"{fp}:{f['edition']}" if fp else ""
+            if ffp:                                   # 같은 내용을 새로 만들었으면 예전 것은 목록에서 숨긴다
+                con.execute("UPDATE prints SET hidden = 1 WHERE fingerprint = ? AND hidden = 0", (ffp,))
             con.execute("INSERT INTO prints (id, job_id, kind, edition, title, file, pages, problems, created_at, "
-                        "expires_at, set_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "expires_at, set_id, student_id, category, source, fingerprint) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (rid, jid, kind, f["edition"], title, f"{out.name}/{f['file']}", int(f.get("pages") or 0),
                          json.dumps({"errors": f.get("errors", []), "warnings": f.get("warnings", [])},
-                                    ensure_ascii=False), db.now(), _iso(exp), set_id))
+                                    ensure_ascii=False), db.now(), _expiry(kind, student), set_id,
+                         student, cat, src, ffp))
             ids.append(rid)
     return ids
 
 
-def make(con, jid: str, data: str | Path, kind: str, title: str, spec: dict, progress, set_id: str = "") -> None:
-    progress(f"{KIND_KO.get(kind, kind)} PDF를 만드는 중 (지문이 많으면 1~2분)")
+def make(con, jid: str, data: str | Path, kind: str, title: str, spec: dict, progress, set_id: str = "",
+         meta: dict | None = None) -> None:
+    eds = spec.get("editions") or ["student"]
+    names = " · ".join(EDITION_KO.get(e, e) for e in eds) if kind not in ("analysis", "report", "parent") else ""
+    progress(f"{KIND_KO.get(kind, kind)} PDF를 만드는 중{' (' + names + ')' if names else ''} — 지문이 많으면 1~2분")
     out, files = run_job(spec, data)
-    save(con, jid, kind, title, out, files, set_id)
+    progress(f"{KIND_KO.get(kind, kind)} PDF 저장하는 중 ({len(files)}/{len(files)})")
+    save(con, jid, kind, title, out, files, set_id, meta)
     bad = sum(bool(f.get("errors")) for f in files)
     extra = f" (레이아웃 검사 오류 {bad}개 — 확인해 주세요)" if bad else ""
     progress(f"{KIND_KO.get(kind, kind)} PDF {len(files)}개를 만들었어요{extra}")
@@ -190,10 +264,106 @@ def _remove_file(data, rel: str) -> None:
             pass
 
 
-def items(con, jid: str | None = None, n: int = 60) -> list:
+def items(con, jid: str | None = None, n: int = 60, student: str | None = None, category: str | None = None,
+          hidden: bool = False) -> list:
     if jid:
         return con.execute("SELECT * FROM prints WHERE job_id = ? ORDER BY id", (jid,)).fetchall()
-    return con.execute("SELECT * FROM prints ORDER BY created_at DESC, id LIMIT ?", (n,)).fetchall()
+    where, args = ([] if hidden else ["hidden = 0"]), []
+    if student is not None:
+        where.append("student_id = ?")
+        args.append(student)
+    if category:
+        where.append("category = ?")
+        args.append(category)
+    sql = "SELECT * FROM prints" + (" WHERE " + " AND ".join(where) if where else "")
+    return con.execute(sql + " ORDER BY created_at DESC, id LIMIT ?", (*args, n)).fetchall()
+
+
+def duplicates(con, fp: str) -> list:
+    """같은 내용으로 이미 만든 PDF (숨긴 것 빼고)."""
+    if not fp:
+        return []
+    return con.execute("SELECT * FROM prints WHERE fingerprint LIKE ? AND hidden = 0 ORDER BY created_at DESC",
+                       (fp + ":%",)).fetchall()
+
+
+def counts(con) -> dict:
+    """학생별 · 칸별 자료 수 — {(학생, 칸): n} (숨긴 것 빼고)."""
+    out: dict = {}
+    for r in con.execute("SELECT student_id, category, COUNT(*) AS n FROM prints WHERE hidden = 0 "
+                         "GROUP BY student_id, category"):
+        out[(r["student_id"], r["category"])] = r["n"]
+    return out
+
+
+def file_to(con, rid: str, student_id: str, category: str) -> None:
+    """자료함 옮기기 — 학생을 정하면 기한 없이 두고, 학생을 빼면 30일 뒤 지운다 (학부모용은 그대로 하루)."""
+    row = get(con, rid)
+    if row is None:
+        return
+    cat = category if category in CATEGORIES else ""
+    exp = row["expires_at"] if row["kind"] == "parent" else _expiry(row["kind"], student_id)
+    con.execute("UPDATE prints SET student_id = ?, category = ?, expires_at = ? WHERE id = ?",
+                (student_id, cat, exp, rid))
+
+
+def hide_old_copies(con) -> int:
+    """같은 내용(또는 예전 자료는 같은 이름 · 종류 · 판)으로 여러 번 만든 것 — 가장 새것만 두고 숨긴다."""
+    n = 0
+    rows = con.execute("SELECT id, kind, edition, title, fingerprint, created_at FROM prints WHERE hidden = 0 "
+                       "AND kind != 'upload' ORDER BY created_at DESC").fetchall()
+    seen = set()
+    for r in rows:
+        key = r["fingerprint"] or f"old:{r['kind']}:{r['edition']}:{' '.join((r['title'] or '').split())}"
+        if key in seen:
+            con.execute("UPDATE prints SET hidden = 1 WHERE id = ?", (r["id"],))
+            n += 1
+        seen.add(key)
+    return n
+
+
+def copy_groups(con) -> int:
+    """hide_old_copies가 숨길 개수 (화면 안내용)."""
+    rows = con.execute("SELECT kind, edition, title, fingerprint FROM prints WHERE hidden = 0 AND kind != 'upload'"
+                       ).fetchall()
+    keys = [r["fingerprint"] or f"old:{r['kind']}:{r['edition']}:{' '.join((r['title'] or '').split())}"
+            for r in rows]
+    return len(keys) - len(set(keys))
+
+
+def save_upload(con, data: str | Path, student_id: str, category: str, name: str, filename: str,
+                blob: bytes) -> str:
+    """선생님이 올린 수업 자료 (PDF · 한글 · 워드 · 그림) — 학생 자료함에 기한 없이."""
+    ext = Path(filename or "").suffix.lower()
+    if ext not in UPLOAD_EXT:
+        raise PrintProblem("PDF · 한글(hwp, hwpx) · 워드 · 파워포인트 · 엑셀 · 그림(png, jpg) 파일만 올릴 수 있어요")
+    if not blob:
+        raise PrintProblem("빈 파일이에요")
+    if len(blob) > UPLOAD_MAX:
+        raise PrintProblem("30MB까지 올릴 수 있어요")
+    rid = db.new_id("r_", 8)
+    folder = root(data) / rid
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"file{ext}").write_bytes(blob)
+    title = " ".join((name or Path(filename).stem).split())[:80] or "올린 자료"
+    pages = 0
+    if ext == ".pdf":
+        try:
+            import pypdfium2 as pdfium
+
+            pages = len(pdfium.PdfDocument(blob))
+        except Exception:  # noqa: BLE001 — 쪽수는 몰라도 저장은 한다
+            pages = 0
+    con.execute("INSERT INTO prints (id, job_id, kind, edition, title, file, pages, problems, created_at, expires_at, "
+                "student_id, category, source, orig_name) "
+                "VALUES (?, '', 'upload', '', ?, ?, ?, '{}', ?, NULL, ?, ?, ?, ?)",
+                (rid, title, f"{rid}/file{ext}", pages, db.now(), student_id,
+                 category if category in CATEGORIES else "class", title, Path(filename).name[:120]))
+    return rid
+
+
+def mimetype_of(row) -> str:
+    return UPLOAD_EXT.get(Path(row["file"]).suffix.lower(), "application/octet-stream")
 
 
 def get(con, rid: str):
@@ -207,10 +377,13 @@ def path_of(data: str | Path, row) -> Path | None:
     return path
 
 
-def download_name(row) -> str:
-    name = " ".join((row["title"] or "자료").split())[:60].replace("/", "_").replace("\\", "_")
-    ed = "수업용" if row["kind"] == "analysis" else EDITION_KO.get(row["edition"], row["edition"])
-    return f"{name}_{ed}.pdf"
+def download_name(row, alias: str = "") -> str:
+    """내려받는 파일 이름도 같은 규칙 — 학생_출처_종류_판.확장자 (파일 이름에 못 쓰는 글자는 바꾼다)."""
+    name = nice_name(row, alias).replace(" · ", "_")
+    for ch in '/\\:*?"<>|':
+        name = name.replace(ch, "_")
+    ext = Path(row["file"]).suffix.lower() or ".pdf"
+    return " ".join(name.split())[:90] + ext
 
 
 def delete(con, data: str | Path, rid: str) -> None:

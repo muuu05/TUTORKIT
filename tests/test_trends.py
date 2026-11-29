@@ -609,7 +609,7 @@ def test_vocab_flow(srv, claude):
     day = con.execute("SELECT * FROM vocab_days").fetchone()
     assert day["new"] == 3 and day["answered"] == 4 and day["correct"] == 3 and day["done"] == 1
     assert "오늘 단어 끝" in s.get("/vocab").get_data(as_text=True)
-    page = t.get(f"/t/s/{sid}").get_data(as_text=True)
+    page = t.get(f"/t/s/{sid}?tab=vocab").get_data(as_text=True)
     assert "외움" in page and "자주 틀리는 단어" in page
     assert "정답" in t.get(f"/t/s/{sid}/vocab/test").get_data(as_text=True)
     # 다른 사이트에서 보낸 답은 막는다

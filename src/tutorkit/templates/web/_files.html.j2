@@ -1,0 +1,35 @@
+{# 자료 한 줄 — 만든 PDF 목록 · 학생 자료함에서 같이 쓴다 (2.0.0.dev49) #}
+{% macro file_row(r, label, students, cats, next, fromjson) %}{% set pr = fromjson(r.problems or '{}') %}
+{% set ext = (r.file.rsplit('.', 1)[-1] if '.' in r.file else 'pdf')|upper %}
+<div class="file">
+  <span class="ic {{ 't' if r.edition == 'teacher' }}" title="{{ '교사용' if r.edition == 'teacher' else ext }}">{{ '교사' if r.edition == 'teacher' else ('수업' if r.kind == 'analysis' else ext[:4]) }}</span>
+  <div class="nm"><b>{{ label }}</b>
+    <span>{{ r.created_at|kst }}{% if r.pages %} · {{ r.pages }}쪽{% endif %}{% if r.kind == 'upload' %} · 올린 파일{% endif %}
+      {%- if r.expires_at and r.kind != 'parent' %} · 자료함을 정하지 않으면 {{ r.expires_at[:10] }}에 지워져요{% elif r.kind == 'parent' %} · 하루 뒤 지워져요{% endif %}</span>
+    {% if pr.errors %}<span class="chip late" style="margin-top:4px">검수 실패 — 쓰기 전에 확인</span>{% endif %}
+  </div>
+  <div class="acts">
+    {% if r.kind == 'upload' %}
+    <a class="btn small primary" href="{{ url_for('studio.print_file_any', rid=r.id) }}" target="_blank" rel="noopener">열기</a>
+    <a class="btn small" href="{{ url_for('studio.print_file_any', rid=r.id, dl=1) }}">받기</a>
+    {% else %}
+    <a class="btn small primary" href="{{ url_for('studio.print_file', rid=r.id) }}" target="_blank" rel="noopener">열기</a>
+    <a class="btn small" href="{{ url_for('studio.print_file', rid=r.id, dl=1) }}">받기</a>
+    {% endif %}
+  </div>
+  <details><summary aria-label="자료함 옮기기 · 지우기">⋯</summary>
+    <form method="post" action="{{ url_for('studio.print_file_to', rid=r.id) }}" class="row" style="gap:6px;flex-wrap:wrap">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ next }}">
+      <label class="small">학생 <select name="student_id"><option value="">정하지 않음</option>{% for s in students %}<option value="{{ s.id }}" {{ 'selected' if s.id == r.student_id }}>{{ s.alias }}</option>{% endfor %}</select></label>
+      <label class="small">칸 <select name="category"><option value="">정하지 않음</option>{% for k, v in cats.items() %}<option value="{{ k }}" {{ 'selected' if k == r.category }}>{{ v }}</option>{% endfor %}</select></label>
+      <button class="btn small" type="submit">옮기기</button>
+    </form>
+    {% if pr.errors %}<ul class="probs">{% for x in pr.errors[:5] %}<li class="error">{{ x }}</li>{% endfor %}</ul>{% endif %}
+    {% if pr.warnings %}<details><summary class="small muted">레이아웃 경고 {{ pr.warnings|length }}개</summary>
+      <ul class="probs">{% for x in pr.warnings[:8] %}<li class="warn">{{ x }}</li>{% endfor %}</ul></details>{% endif %}
+    <form method="post" action="{{ url_for('studio.print_delete', rid=r.id) }}" data-confirm="'{{ label }}'을(를) 지울까요? 되돌릴 수 없어요." style="margin-top:8px">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ next }}">
+      <button class="btn small ghost" type="submit" style="border-color:var(--warn);color:var(--warn)">지우기</button></form>
+  </details>
+</div>
+{% endmacro %}

@@ -1,4 +1,5 @@
 {% extends "web/t_base.html.j2" %}
+{% from "web/_files.html.j2" import file_row with context %}
 {% set nav = 'students' %}
 {% block title %}{{ s.alias }}{% endblock %}
 {% block content %}
@@ -7,75 +8,116 @@
              'play': '재생', 'scene': '장면', 'hold': '질문', 'notice': '알림 받음'} %}
 <p class="small"><a href="{{ url_for('teacher.dashboard') }}">← 학생 목록</a></p>
 <h1>{{ s.alias }} {% if not s.active %}<span class="chip late">쉬는 중</span>{% endif %}</h1>
-<p class="muted small">학생 ID {{ s.id }} (학습 분석 DB에서 이름 대신 쓰는 ID) · 등록 {{ s.created_at|kst }}
-  · 알림 {% if devices %}<span class="pill">켬 · 기기 {{ devices }}대</span>{% else %}꺼짐{% endif %}</p>
-
-{% if new_code %}
-<div class="card" style="margin-bottom:14px">
-  <div class="small" style="font-weight:700">새 코드 — 지금만 볼 수 있어요. 학생에게 전해 주세요</div>
-  <div class="codebox" style="margin-top:8px">{{ new_code }}</div>
-  <p class="muted small" style="margin:8px 0 0">이전 코드는 이제 쓸 수 없고, 이전 코드로 들어와 있던 기기도 모두 나가져요 (그 기기들의 알림도 꺼져요).</p>
+<div class="sumline">
+  {% if school %}<span class="pill">{{ school }}</span>{% endif %}
+  <span class="pill">자료 {{ n_files }}</span>
+  <span class="pill">{% if todo %}안 한 과제 {{ todo }}{% else %}과제 다 함{% endif %}</span>
+  {% if vp.plan %}<span class="pill">단어 외움 {{ vp.mastered }} · 연속 {{ vp.streak }}일</span>{% endif %}
+  <span class="pill">알림 {{ '켬' if devices else '꺼짐' }}</span>
 </div>
+
+<div class="row" style="gap:6px;margin-top:12px">
+  <a class="btn small primary" href="{{ url_for('studio.passages_page') }}">수업 · 숙제 만들기</a>
+  <a class="btn small" href="{{ url_for('studio.report_page', sid=s.id) }}">리포트 · 다음 수업 제안</a>
+  <a class="btn small" href="{{ url_for('studio.paper_page', sid=s.id) }}">종이 답 입력</a>
+</div>
+
+<nav class="tabs" aria-label="학생 화면">
+  {% for k, v in tabs.items() %}<a href="{{ url_for('teacher.student_page', sid=s.id, tab=k) }}" class="{{ 'on' if tab == k }}" {{ 'aria-current=page' if tab == k }}>{{ v }}
+    {%- if k == 'files' %}<span class="n">{{ n_files }}</span>{% elif k == 'work' %}<span class="n">{{ history|length }}</span>{% endif %}</a>{% endfor %}
+</nav>
+
+{% if tab == 'files' %}
+{# ── 자료함: 교과서 · 모의고사 · 부교재 · 수업 자료 ── #}
+{% if uploaded %}<p class="note small" role="status">{{ uploaded }}개를 올렸어요.</p>{% endif %}
+{% if upload_error %}<p class="alert small" role="alert">{{ upload_error }}</p>{% endif %}
+<div class="catbar" aria-label="칸">
+  <a class="chip {{ 'sel' if not cat }}" href="{{ url_for('teacher.student_page', sid=s.id, tab='files') }}">전체 <span class="muted">{{ n_files }}</span></a>
+  {% for k, v in cats.items() %}<a class="chip {{ 'sel' if cat == k }}" href="{{ url_for('teacher.student_page', sid=s.id, tab='files', c=k) }}">{{ v }} <span class="muted">{{ by_cat[k] }}</span></a>{% endfor %}
+  {% if none_n %}<a class="chip {{ 'sel' if cat == 'none' }}" href="{{ url_for('teacher.student_page', sid=s.id, tab='files', c='none') }}">칸 없음 <span class="muted">{{ none_n }}</span></a>{% endif %}
+</div>
+{% set here = url_for('teacher.student_page', sid=s.id, tab='files', c=cat or None) %}
+{% if files %}
+{% if not cat %}
+  {% for k, v in cats.items() %}{% set grp = files|selectattr('category', 'equalto', k)|list %}{% if grp %}
+  <h2 style="margin:18px 0 8px;font-size:16px">{{ v }} <span class="muted small">{{ grp|length }}</span></h2>
+  <div class="files">{% for r in grp %}{{ file_row(r, fname(r), students, cats, here, fromjson) }}{% endfor %}</div>
+  {% endif %}{% endfor %}
+  {% set rest = files|rejectattr('category', 'in', cats.keys()|list)|list %}{% if rest %}
+  <h2 style="margin:18px 0 8px;font-size:16px">칸 없음 <span class="muted small">{{ rest|length }}</span></h2>
+  <div class="files">{% for r in rest %}{{ file_row(r, fname(r), students, cats, here, fromjson) }}{% endfor %}</div>
+  {% endif %}
+{% else %}
+  <div class="files">{% for r in files %}{{ file_row(r, fname(r), students, cats, here, fromjson) }}{% endfor %}</div>
 {% endif %}
+{% else %}
+<p class="muted small">아직 이 칸에 자료가 없어요. 단원 화면에서 '이 단원의 자료함'을 {{ s.alias }}(으)로 정해 두면, 그 단원으로 만든 PDF가 저절로 여기에 들어와요.
+  <a href="{{ url_for('studio.prints_page', s='none') }}">자료함을 정하지 않은 PDF</a>에서 옮겨 올 수도 있어요.</p>
+{% endif %}
+<details class="fold" style="margin-top:16px"><summary>수업 자료 올리기</summary>
+<form method="post" action="{{ url_for('teacher.student_upload', sid=s.id) }}" enctype="multipart/form-data" class="card form-grid" data-busy="올리는 중…">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label>파일 <span class="muted small" style="font-weight:400">PDF · 한글 · 워드 · 파워포인트 · 엑셀 · 그림, 하나에 30MB까지 · 여러 개 가능</span>
+    <input type="file" name="file" multiple required accept=".pdf,.hwp,.hwpx,.docx,.pptx,.xlsx,.png,.jpg,.jpeg"></label>
+  <label>칸<select name="category">{% for k, v in cats.items() %}<option value="{{ k }}" {{ 'selected' if (cat or 'class') == k }}>{{ v }}</option>{% endfor %}</select></label>
+  <label>이름 <span class="muted small" style="font-weight:400">(파일 하나일 때만 · 비우면 파일 이름)</span><input type="text" name="name" maxlength="80" autocomplete="off"></label>
+  <div class="row"><button class="btn small primary" type="submit">올리기</button></div>
+</form></details>
 
-<h2>이 학생에게</h2>
-<div class="action-grid">
-  <a class="card act" href="{{ url_for('studio.passages_page') }}"><b>수업 · 숙제 만들기</b><span class="muted small">만든 뒤 이 학생을 골라 배정해요</span></a>
-  <a class="card act" href="{{ url_for('studio.report_page', sid=s.id) }}"><b>리포트 · 다음 수업 제안</b><span class="muted small">정답률 · 약한 곳 · 보충 자료지 · 학부모용 분석지</span></a>
-  <a class="card act" href="{{ url_for('studio.paper_page', sid=s.id) }}"><b>종이 답 입력</b><span class="muted small">종이로 푼 시험 · 워크북 점수를 기록에 넣어요</span></a>
+{% elif tab == 'work' %}
+{# ── 과제 ── #}
+{% if history %}
+<div class="files">
+{% for h in history %}
+<div class="file" style="align-items:flex-start">
+  <span class="ic">{{ '수업' if h.kind == 'lesson' else '숙제' }}</span>
+  <div class="nm"><b><a href="{{ url_for('teacher.assignment', aid=h.id) }}">{{ h.title }}</a>{% if not h.assigned %} <span class="badge">배정 외</span>{% endif %}</b>
+    <span>{% if h.finished_at %}끝냄 {{ h.finished_at|kst }}{% elif h.started_at %}처음 연 때 {{ h.started_at|kst }}{% else %}아직 열지 않음{% endif %}
+      {%- if h.replays %} · 다시 봄 {{ h.replays }}번{% endif %}{% if h.due %} · 마감 {{ h.due }}{% endif %}</span>
+    {% if h.wrong %}<details style="margin-top:4px"><summary class="small">틀린 문항 {{ h.wrong|length }}개</summary>
+      <ul class="small" style="margin:4px 0 0;padding-left:18px">{% for w in h.wrong %}<li>{{ w.no }}번 {{ w.type_label }} — 고른 답 {{ w.chosen }} · 정답 {{ w.answer }}</li>{% endfor %}</ul></details>{% endif %}
+    {% if h.scenes %}<div class="small muted" style="margin-top:2px">여러 번 본 장면 {% for k, n in h.scenes %}{{ k }}번({{ n }}회){{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
+  </div>
+  <div class="acts">
+    {% if h.status == 'done' %}<span class="chip done">{{ h.score|int }}/{{ h.total }}</span>{% elif h.status == 'doing' %}<span class="chip doing">하는 중</span>{% else %}<span class="chip todo">안 함</span>{% endif %}
+    <form method="post" action="{{ url_for('teacher.assignment_delete', aid=h.id) }}" data-confirm="'{{ h.title }}' 과제를 지울까요? 모든 학생 화면에서 사라지고 푼 기록도 지워져요 (되돌릴 수 없어요)." style="margin:0">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="confirm_title" value="{{ h.title }}"><input type="hidden" name="next" value="{{ url_for('teacher.student_page', sid=s.id, tab='work') }}">
+      <button class="btn small ghost" type="submit" aria-label="과제 삭제" style="border-color:var(--warn);color:var(--warn)">삭제</button></form>
+  </div>
 </div>
+{% endfor %}
+</div>
+{% else %}<p class="note">아직 받은 과제가 없어요.</p>{% endif %}
 
-<h2 id="vocab">단어 {% if vp.plan %}<span class="muted small">{{ vp.list.name }}</span>{% endif %}</h2>
+{% elif tab == 'vocab' %}
+{# ── 단어 ── #}
 <div class="card">
   {% if vp.plan %}
-  <p class="small" style="margin:0">외움 <b>{{ vp.mastered }}</b> · 익히는 중 <b>{{ vp.learning }}</b> · 아직 안 봄 {{ vp.total - vp.seen }} / {{ vp.total }}
+  <div class="small"><b>{{ vp.list.name }}</b></div>
+  <p class="small" style="margin:6px 0 0">외움 <b>{{ vp.mastered }}</b> · 익히는 중 <b>{{ vp.learning }}</b> · 아직 안 봄 {{ vp.total - vp.seen }} / {{ vp.total }}
     · 연속 {{ vp.streak }}일 · 오늘 {% if vp.today.done %}<span class="chip done">끝냄</span>{% else %}{{ vp.today.row.answered if vp.today.row else 0 }}개 풂 (남음 {{ vp.today.due + vp.today.new }}){% endif %}</p>
   {% if vp.days %}<p class="muted small" style="margin:6px 0 0">최근: {% for d in vp.days[:7] %}{{ d.day[5:]|replace('-', '/') }} {{ d.correct }}/{{ d.answered }}{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
   {% if vp.weak %}<p class="small" style="margin:8px 0 0"><b>자주 틀리는 단어</b> — {% for c in vp.weak %}<span class="en">{{ c.word }}</span> <span class="muted">({{ c.wrong }})</span>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
   <p style="margin:10px 0 0"><a class="btn small" href="{{ url_for('studio.student_vocab_test', sid=s.id, n=30) }}">종이 단어 시험 (약한 단어 30개)</a></p>
   {% else %}<p class="muted small" style="margin:0">아직 단어 계획이 없어요 — 아래에서 목록과 하루 새 단어 수를 정하면 학생 화면에 '오늘의 단어'가 떠요.</p>{% endif %}
-  {% if word_lists %}
-  <form method="post" action="{{ url_for('studio.student_vocab_plan', sid=s.id) }}" class="form-grid" style="margin-top:12px">
-    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-    <label>목록<select name="list_id">{% for l in word_lists %}<option value="{{ l.id }}" {{ 'selected' if vp.plan and vp.plan.list_id == l.id }}>{{ l.name }} ({{ l.n }}개)</option>{% endfor %}</select></label>
-    <div class="row" style="gap:8px">
-      <label class="grow">하루 새 단어<input type="number" name="daily_new" min="0" max="60" value="{{ vp.plan.daily_new if vp.plan else 20 }}" inputmode="numeric"></label>
-      <label class="grow">시작 DAY<input type="number" name="start_day" min="0" max="999" value="{{ vp.plan.start_day if vp.plan else 1 }}" inputmode="numeric"></label></div>
-    <label class="small"><input type="checkbox" name="active" value="1" {{ 'checked' if not vp.plan or vp.plan.active }}> 켜기 (끄면 학생 화면에서 사라져요 · 기록은 남음)</label>
-    <input type="hidden" name="active" value="0">
-    <div class="row"><button class="btn small primary" type="submit">저장</button>
-      <span class="muted small">복습할 단어는 새 단어 수와 별개로 매일 나와요</span></div>
-  </form>
-  {% else %}<p class="small" style="margin:8px 0 0"><a href="{{ url_for('studio.vocab_page') }}">단어 목록 만들기 →</a></p>{% endif %}
 </div>
+{% if word_lists %}
+<details class="fold" style="margin-top:12px" {{ 'open' if not vp.plan }}><summary>단어 계획 {{ '바꾸기' if vp.plan else '정하기' }}</summary>
+<form method="post" action="{{ url_for('studio.student_vocab_plan', sid=s.id) }}" class="card form-grid">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label>목록<select name="list_id">{% for l in word_lists %}<option value="{{ l.id }}" {{ 'selected' if vp.plan and vp.plan.list_id == l.id }}>{{ l.name }} ({{ l.n }}개)</option>{% endfor %}</select></label>
+  <div class="row" style="gap:8px">
+    <label class="grow">하루 새 단어<input type="number" name="daily_new" min="0" max="60" value="{{ vp.plan.daily_new if vp.plan else 20 }}" inputmode="numeric"></label>
+    <label class="grow">시작 DAY<input type="number" name="start_day" min="0" max="999" value="{{ vp.plan.start_day if vp.plan else 1 }}" inputmode="numeric"></label></div>
+  <label class="small"><input type="checkbox" name="active" value="1" {{ 'checked' if not vp.plan or vp.plan.active }}> 켜기 (끄면 학생 화면에서 사라져요 · 기록은 남음)</label>
+  <input type="hidden" name="active" value="0">
+  <div class="row"><button class="btn small primary" type="submit">저장</button>
+    <span class="muted small">복습할 단어는 새 단어 수와 별개로 매일 나와요</span></div>
+</form></details>
+{% else %}<p class="small" style="margin:8px 0 0"><a href="{{ url_for('studio.vocab_page') }}">단어 목록 만들기 →</a></p>{% endif %}
 
-<h2>과제 <span class="muted small">{{ history|length }}</span></h2>
-{% if history %}
-<div class="stack">
-{% for h in history %}
-<section class="card">
-  <div class="row"><span class="badge">{{ '수업 페이지' if h.kind == 'lesson' else '숙제' }}</span>
-    {% if not h.assigned %}<span class="badge">배정 외</span>{% endif %}
-    <span class="grow"></span>
-    <form method="post" action="{{ url_for('teacher.assignment_delete', aid=h.id) }}" data-confirm="'{{ h.title }}' 과제를 지울까요? 모든 학생 화면에서 사라지고 푼 기록도 지워져요 (되돌릴 수 없어요)." style="margin:0">
-      <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="confirm_title" value="{{ h.title }}"><input type="hidden" name="next" value="{{ url_for('teacher.student_page', sid=s.id) }}">
-      <button class="btn small ghost" type="submit" style="border-color:var(--warn);color:var(--warn)">삭제</button></form>
-    {% if h.status == 'done' %}<span class="chip done">{{ h.score|int }}/{{ h.total }}</span>{% elif h.status == 'doing' %}<span class="chip doing">하는 중</span>{% else %}<span class="chip todo">안 함</span>{% endif %}
-  </div>
-  <h3 style="margin:6px 0 2px;font-size:16px"><a href="{{ url_for('teacher.assignment', aid=h.id) }}">{{ h.title }}</a></h3>
-  <div class="muted small">{% if h.finished_at %}끝냄 {{ h.finished_at|kst }}{% elif h.started_at %}처음 연 때 {{ h.started_at|kst }}{% else %}아직 열지 않음{% endif %}
-    {%- if h.replays %} · 다시 봄 {{ h.replays }}번{% endif %}{% if h.due %} · 마감 {{ h.due }}{% endif %}</div>
-  {% if h.wrong %}
-  <div class="small" style="margin-top:8px"><b>틀린 문항</b>
-    <ul style="margin:4px 0 0;padding-left:18px">{% for w in h.wrong %}<li>{{ w.no }}번 {{ w.type_label }} — 고른 답 {{ w.chosen }} · 정답 {{ w.answer }}</li>{% endfor %}</ul></div>
-  {% endif %}
-  {% if h.scenes %}<div class="small" style="margin-top:6px"><b>여러 번 본 장면</b> {% for k, n in h.scenes %}{{ k }}번({{ n }}회){{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
-</section>
-{% endfor %}
-</div>
-{% else %}<p class="note">아직 받은 과제가 없어요.</p>{% endif %}
-
-<h2>최근 활동</h2>
+{% elif tab == 'log' %}
+{# ── 기록 ── #}
 {% if events %}
 <ul class="timeline">
 {% for e in events if e.type not in ('scene', 'hold', 'play', 'pause') %}
@@ -84,7 +126,18 @@
 </ul>
 {% else %}<p class="muted small">기록이 없어요.</p>{% endif %}
 
-<h2>관리</h2>
+{% else %}
+{# ── 관리 ── #}
+{% if new_code %}
+<div class="card" style="margin-bottom:14px">
+  <div class="small" style="font-weight:700">새 코드 — 지금만 볼 수 있어요. 학생에게 전해 주세요</div>
+  <div class="codebox" style="margin-top:8px">{{ new_code }}</div>
+  <p class="muted small" style="margin:8px 0 0">이전 코드는 이제 쓸 수 없고, 이전 코드로 들어와 있던 기기도 모두 나가져요 (그 기기들의 알림도 꺼져요).</p>
+</div>
+{% endif %}
+<div class="card">
+<p class="muted small" style="margin:0 0 10px">학생 ID {{ s.id }} (학습 분석 DB에서 이름 대신 쓰는 ID) · 등록 {{ s.created_at|kst }}
+  · 알림 {% if devices %}켬 · 기기 {{ devices }}대{% else %}꺼짐{% endif %}</p>
 <form method="post" action="{{ url_for('teacher.student_school', sid=s.id) }}" class="row" style="margin-bottom:10px;gap:6px">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <label class="small">다니는 학교
@@ -92,21 +145,23 @@
   <button class="btn small" type="submit">저장</button>
   <a class="small" href="{{ url_for('studio.schools_page') }}">학교 관리</a>
 </form>
-<div class="row" style="margin-bottom:10px">
+<div class="row" style="gap:6px">
   <form method="post" action="{{ url_for('teacher.student_code', sid=s.id) }}" data-confirm="{{ s.alias }}의 코드를 새로 만들까요? 이전 코드와 그 코드로 들어와 있던 기기는 쓸 수 없게 돼요.">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn small" type="submit">코드 재발급</button></form>
   <form method="post" action="{{ url_for('teacher.student_active', sid=s.id) }}">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="active" value="{{ 0 if s.active else 1 }}">
     <button class="btn small ghost" type="submit">{{ '쉬게 하기 (로그인 막기)' if s.active else '다시 활성화' }}</button></form>
 </div>
-<details class="fold"><summary>학생 지우기</summary>
+</div>
+<details class="fold" style="margin-top:14px"><summary>학생 지우기</summary>
 <form method="post" action="{{ url_for('teacher.student_delete', sid=s.id) }}" class="card form-grid">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <p class="small" style="margin:0">학생이 그만두거나 기록 삭제를 원하면, 이 학생과 모든 기록(과제 시도 · 알림 주소 · 학습 분석 DB의 행동 기록)을 지워요. 되돌릴 수 없어요.
-    PC에 sync해 둔 기록 파일은 따로 지워야 해요.</p>
+    PC에 sync해 둔 기록 파일은 따로 지워야 해요. 자료함의 자료는 '자료함을 정하지 않은 PDF'로 옮겨져요.</p>
   <label>확인을 위해 별칭을 그대로 적어 주세요<input type="text" name="confirm_alias" autocomplete="off" required></label>
   <div class="row"><button class="btn small" type="submit" style="border-color:var(--warn);color:var(--warn)">학생과 기록 모두 지우기</button></div>
 </form>
 </details>
+{% endif %}
 {% endblock %}
 {% block after %}<script src="{{ url_for('static', filename='teacher.js') }}"></script>{% endblock %}

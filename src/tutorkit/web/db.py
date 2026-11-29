@@ -31,7 +31,7 @@ import secrets
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = "9"           # 1: events가 운영 DB 안에 있던 판 (2.0.0.dev4) · 3: 지문 · 초안 · 작업 (2.0.0.dev12)
+SCHEMA_VERSION = "10"          # 1: events가 운영 DB 안에 있던 판 (2.0.0.dev4) · 3: 지문 · 초안 · 작업 (2.0.0.dev12)
 #                                4: 모의고사 가져오기 · AI 사용량, 지문의 출처(origin) · 대조 원본(source) (2.0.0.dev13)
 #                                5: 기출 경향 — 내신 시험지(papers) · 분류(trend_items) (2.0.0.dev21)
 #                                6: 인쇄용 PDF(prints) (2.0.0.dev22)
@@ -379,7 +379,21 @@ COLUMNS = (("passages", "origin", "TEXT NOT NULL DEFAULT ''"),     # '' = 선생
            ("passages", "source", "TEXT NOT NULL DEFAULT ''"),     # PDF에서 뽑은 원문 · [해석] (S201 · S202 대조)
            ("assignments", "paper", "INTEGER NOT NULL DEFAULT 0"),  # 1 = 종이 답을 선생님이 입력 (학생 화면에 안 보임)
            ("prints", "set_id", "TEXT NOT NULL DEFAULT ''"),        # 인쇄한 문항 세트 (문항 은행) — 종이 답 입력에
-           ("students", "school_id", "TEXT NOT NULL DEFAULT ''"))  # 다니는 학교 (schools.id) — 학교별 기출 · 스타일
+           ("students", "school_id", "TEXT NOT NULL DEFAULT ''"),  # 다니는 학교 (schools.id) — 학교별 기출 · 스타일
+           # 학생 자료함 (2.0.0.dev49, 선생님: 만든 PDF를 학생별로 · 교과서 / 모의고사 / 부교재 / 수업 자료)
+           ("prints", "student_id", "TEXT NOT NULL DEFAULT ''"),     # 이 자료의 학생 ('' = 아직 정하지 않음)
+           ("prints", "category", "TEXT NOT NULL DEFAULT ''"),       # textbook · mock · sub · class ('' = 정하지 않음)
+           ("prints", "source", "TEXT NOT NULL DEFAULT ''"),         # 출처 이름 (단원 · 세트 이름) — 자료 이름 규칙에
+           ("prints", "fingerprint", "TEXT NOT NULL DEFAULT ''"),    # 같은 내용인지 (중복 알림) — 제목은 빼고 계산
+           ("prints", "hidden", "INTEGER NOT NULL DEFAULT 0"),       # 1 = 같은 내용을 새로 만들어 목록에서 숨김
+           ("prints", "orig_name", "TEXT NOT NULL DEFAULT ''"),      # 선생님이 올린 파일의 원래 이름 (kind='upload')
+           ("units", "student_id", "TEXT NOT NULL DEFAULT ''"),      # 이 단원으로 만든 PDF가 들어갈 학생 자료함
+           ("units", "category", "TEXT NOT NULL DEFAULT ''"),
+           # 작업 진행 (2.0.0.dev49, 선생님: 만드는 중인지 실시간으로 보고 싶다)
+           ("jobs", "started_at", "TEXT"),
+           ("jobs", "updated_at", "TEXT"),
+           ("jobs", "log", "TEXT NOT NULL DEFAULT '[]'"),            # 진행 소식 [[시각, 글], …] — 마지막 40줄
+           ("jobs", "fingerprint", "TEXT NOT NULL DEFAULT ''"))      # 같은 PDF를 두 번 누르면 하던 작업으로
 
 
 def init(con: sqlite3.Connection) -> None:

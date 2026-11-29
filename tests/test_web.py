@@ -283,7 +283,7 @@ def test_teacher_pages_and_csrf(server, original):
     assert "window.TK_REPORT = " not in preview                 # 미리보기는 기록하지 않음
     sid = [s for s in server["api"].get("/api/t/students", headers=server["H"]).json["students"]
            if s["alias"] == "민지"][0]["id"]
-    assert "끝냄" in t.get(f"/t/s/{sid}").get_data(as_text=True)
+    assert "끝냄" in t.get(f"/t/s/{sid}?tab=work").get_data(as_text=True)
     t.post(f"/t/a/{aid}/reset/{sid}", data={"csrf": token})
     assert "완료 0/2" in t.get("/t/assignments").get_data(as_text=True)
 
@@ -715,7 +715,7 @@ def test_push_subscribe_send_and_cleanup(server, pushsrv):
     sid_m = [s["id"] for s in server["api"].get("/api/t/students", headers=server["H"]).json["students"]
              if s["alias"] == "민지"][0]
     t.get(f"/t/s/{sid_m}")
-    assert "켬 · 기기 1대" in t.get(f"/t/s/{sid_m}").get_data(as_text=True)
+    assert "켬 · 기기 1대" in t.get(f"/t/s/{sid_m}?tab=admin").get_data(as_text=True)
     t.post(f"/t/s/{sid_m}/code", data={"csrf": token})
     assert con.execute("SELECT COUNT(*) FROM push_subs").fetchone()[0] == 0
 

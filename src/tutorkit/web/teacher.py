@@ -34,7 +34,7 @@ from flask import (
 )
 
 from ..variants.model import QuestionSet
-from . import analytics, db, get_db, inapp, limiter, notify, public_url, schools, service, vocab
+from . import analytics, db, get_db, inapp, limiter, notify, printing, public_url, schools, service, vocab
 from .security import check_key, client_ip
 from .service import ServiceError
 
@@ -302,15 +302,65 @@ def students_add():
                            new={"alias": s["alias"], "code": code}, error=None, devices=notify.device_counts(con))
 
 
+STUDENT_TABS = {"files": "자료함", "work": "과제", "vocab": "단어", "log": "기록", "admin": "관리"}
+
+
+def _student_ctx(con, sid: str, s, new_code=None, **extra) -> dict:
+    """학생 화면 — 탭으로 나눠 한 번에 하나만 (선생님 2026-11-29: 너무 난잡해)."""
+    tab = request.args.get("tab", "files")
+    tab = tab if tab in STUDENT_TABS else "files"
+    if new_code:
+        tab = "admin"
+    cat = request.args.get("c", "")
+    cat = cat if cat in printing.CATEGORIES or cat == "none" else ""
+    cnt = printing.counts(con)
+    by_cat = {k: cnt.get((sid, k), 0) for k in printing.CATEGORIES}
+    files = printing.items(con, n=300, student=sid, category=None if cat in ("", "none") else cat)
+    if cat == "none":
+        files = [r for r in files if not r["category"]]
+    history = service.student_history(con, sid)
+    alias = s["alias"]
+    school = next((sc["name"] for sc in schools.items(con) if sc["id"] == s["school_id"]), "")
+    return dict(s=s, tab=tab, tabs=STUDENT_TABS, history=history, events=service.recent_events(con, sid),
+                new_code=new_code, devices=notify.device_counts(con).get(sid, 0), schools=schools.items(con),
+                school=school, vp=vocab.progress(con, sid), word_lists=vocab.lists(con), files=files, cat=cat,
+                by_cat=by_cat, none_n=cnt.get((sid, ""), 0), n_files=sum(n for (x, _c), n in cnt.items() if x == sid),
+                todo=sum(h["status"] != "done" for h in history if h["assigned"]), cats=printing.CATEGORIES,
+                students=service.students(con), fromjson=json.loads,
+                fname=lambda r: printing.nice_name(r, alias), **extra)
+
+
 @bp.get("/s/<sid>")
 @teacher_required
 def student_page(sid: str):
     con = get_db()
     s = service.student(con, sid) or abort(404)
-    return render_template("web/t_student.html.j2", s=s, history=service.student_history(con, sid),
-                           events=service.recent_events(con, sid), new_code=None,
-                           devices=notify.device_counts(con).get(sid, 0), schools=schools.items(con),
-                           vp=vocab.progress(con, sid), word_lists=vocab.lists(con))
+    return render_template("web/t_student.html.j2", **_student_ctx(con, sid, s,
+                                                                  uploaded=request.args.get("uploaded")))
+
+
+@bp.post("/s/<sid>/files")
+@teacher_required
+def student_upload(sid: str):
+    """학생 자료함에 수업 자료 올리기 (PDF · 한글 · 워드 · 그림) — 여러 개 한꺼번에."""
+    check_csrf()
+    con = get_db()
+    s = service.student(con, sid) or abort(404)
+    cat = request.form.get("category", "class")
+    got, errs = 0, []
+    many = [f for f in request.files.getlist("file") if f and f.filename]
+    for f in many:
+        try:
+            name = request.form.get("name", "") if len(many) == 1 else ""
+            printing.save_upload(con, current_app.config["DATA"], sid, cat, name, f.filename,
+                                 f.read(printing.UPLOAD_MAX + 1))
+            got += 1
+        except printing.PrintProblem as e:
+            errs.append(f"{f.filename}: {e}")
+    if errs or not got:
+        return render_template("web/t_student.html.j2", **_student_ctx(
+            con, sid, s, upload_error=" / ".join(errs) or "파일을 골라 주세요")), 400
+    return redirect(url_for("teacher.student_page", sid=sid, tab="files", c=cat, uploaded=got))
 
 
 @bp.post("/s/<sid>/school")
@@ -324,7 +374,7 @@ def student_school(sid: str):
         schools.set_student_school(con, sid, request.form.get("school_id", ""))
     except schools.SchoolProblem as e:
         abort(400, str(e))
-    return redirect(url_for("teacher.student_page", sid=sid))
+    return redirect(url_for("teacher.student_page", sid=sid, tab="admin"))
 
 
 @bp.post("/s/<sid>/code")
@@ -334,9 +384,7 @@ def student_code(sid: str):
     con = get_db()
     s = service.student(con, sid) or abort(404)
     code = service.reissue_code(con, sid)
-    return render_template("web/t_student.html.j2", s=s, history=service.student_history(con, sid),
-                           events=service.recent_events(con, sid), new_code=code, devices=0, schools=schools.items(con),
-                           vp=vocab.progress(con, sid), word_lists=vocab.lists(con))
+    return render_template("web/t_student.html.j2", **_student_ctx(con, sid, s, new_code=code))
 
 
 @bp.post("/s/<sid>/delete")
@@ -348,6 +396,9 @@ def student_delete(sid: str):
     s = service.student(con, sid) or abort(404)
     if request.form.get("confirm_alias", "").strip() != s["alias"]:
         abort(400, "확인용 별칭이 맞지 않음")
+    for r in con.execute("SELECT id FROM prints WHERE student_id = ?", (sid,)).fetchall():
+        printing.file_to(con, r["id"], "", "")        # 자료함의 자료는 '정하지 않음'으로 (30일 뒤 지워짐)
+    con.execute("UPDATE units SET student_id = '' WHERE student_id = ?", (sid,))
     service.delete_student(con, sid)
     return redirect(url_for("teacher.students_page"))
 

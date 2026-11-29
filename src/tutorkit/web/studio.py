@@ -269,9 +269,10 @@ def job_page(jid: str):
         return redirect(url_for("studio.import_page", iid=imp["id"]))      # 결과 화면에 까닭 · 된 번호가 함께
     row = library.passage(con, job["passage_id"]) if job["passage_id"] else None
     resp = current_app.make_response(render_template("web/t_job.html.j2", nav="passages", job=job, row=row,
-                                                     imp=imp, label=JOB_LABELS.get(job["kind"], "만들기")))
-    if job["status"] in ("queued", "running"):
-        resp.headers["Refresh"] = "2"                     # 2초마다 다시 — 끝나면 초안으로 넘어감
+                                                     imp=imp, label=JOB_LABELS.get(job["kind"], "만들기"),
+                                                     j=jobs.info(con, job), same=request.args.get("same"),
+                                                     stall_min=jobs.STALL_SECONDS // 60))
+    # 화면은 2초마다 작업 소식(JSON)만 물어 바뀐다 — 자바스크립트가 꺼져 있으면 noscript의 새로 고침으로
     resp.headers["Cache-Control"] = "no-store"
     return resp
 
@@ -284,7 +285,24 @@ def job_json(jid: str):
     imp = imports.by_job(con, jid) if job["kind"] == "import" else None
     return jsonify(status=job["status"], progress=job["progress"], error=job["error"],
                    draft=url_for("studio.draft_page", did=job["draft_id"]) if job["draft_id"] else None,
-                   result=url_for("studio.import_page", iid=imp["id"]) if imp else None)
+                   result=url_for("studio.import_page", iid=imp["id"]) if imp else None,
+                   live=jobs.info(con, job), page=url_for("studio.job_page", jid=jid))
+
+
+@bp.get("/jobs-active.json")
+@teacher_required
+def jobs_active():
+    """모든 선생님 화면 위 진행 띠 — 만드는 중 · 차례 기다리는 작업 (3초마다 물어봄)."""
+    con = get_db()
+    out = []
+    for r in jobs.active(con):
+        i = jobs.info(con, r)
+        i["label"] = JOB_LABELS.get(r["kind"], "만들기")
+        i["page"] = url_for("studio.job_page", jid=r["id"])
+        out.append(i)
+    resp = jsonify(jobs=out, all=url_for("studio.jobs_page"))
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 # ---------------------------------------------------------------------------
@@ -859,17 +877,46 @@ def trends_practice():
 # ---------------------------------------------------------------------------
 # 노트북에서 수업 자료 (2.0.0.dev22) — 인쇄용 PDF · 수업 화면(판서) · 학생별 보충 · 학부모용 분석지
 # ---------------------------------------------------------------------------
-def _print_job(kind: str, title: str, spec: dict, set_id: str = ""):
+def _print_job(kind: str, title: str, spec: dict, set_id: str = "", meta: dict | None = None):
+    """PDF 만들기 작업. 같은 내용의 작업이 만드는 중이면 그 작업으로, 같은 내용의 PDF가 이미 있으면 먼저 묻는다
+    (선생님 2026-11-29: 중복 파일 — 알려 주고 고르게). 새로 만들면 예전 것은 목록에서 숨긴다."""
     con = get_db()
-    jid = jobs.create(con, "print")
+    meta = dict(meta or {})
+    fp = printing.fingerprint(kind, spec)
+    meta["fingerprint"] = fp
+    meta.setdefault("source", printing.source_of(title, kind))
+    meta.setdefault("category", printing.guess_category(kind, title))
+    running = jobs.same_running(con, fp)
+    if running is not None:
+        return redirect(url_for("studio.job_page", jid=running["id"], same=1))
+    dups = printing.duplicates(con, fp)
+    if dups and request.form.get("again") != "1":
+        alias = _aliases(con)
+        return render_template("web/t_print_dup.html.j2", nav="passages", dups=dups, action=request.path,
+                               fields=[(k, v) for k, vs in request.form.lists() for v in vs
+                                       if k not in ("again", "csrf")],
+                               name=lambda r: printing.nice_name(r, alias.get(r["student_id"], "")))
+    jid = jobs.create(con, "print", fingerprint=fp)
     data = _data()
 
     def work(c, progress):
-        printing.make(c, jid, data, kind, title, spec, progress, set_id)
+        printing.make(c, jid, data, kind, title, spec, progress, set_id, meta)
         return None
 
     jobs.start(_paths(), jid, work, inline=_inline())
     return redirect(url_for("studio.job_page", jid=jid))
+
+
+def _aliases(con) -> dict:
+    return {r["id"]: r["alias"] for r in con.execute("SELECT id, alias FROM students")}
+
+
+def _unit_meta(row, u) -> dict:
+    """단원으로 만든 PDF가 들어갈 자료함 — 단원에 정해 둔 학생 · 칸 (칸이 없으면 모의고사 / 교과서로 짐작)."""
+    note = json.loads(row["body"]).get("note") or ""
+    keys = row.keys()
+    cat = (row["category"] if "category" in keys else "") or printing.guess_category("workbook", u.title, note)
+    return {"student_id": row["student_id"] if "student_id" in keys else "", "category": cat, "source": u.title}
 
 
 def _bank_save(qset):
@@ -931,31 +978,91 @@ def draft_pdf(did: str):
     return _print_job("set", title, spec, service.qset_of(d).set_id)
 
 
+NONE_BOX = "자료함을 정하지 않은 PDF"
+
+
 @bp.get("/prints")
 @teacher_required
 def prints_page():
+    """만든 PDF — 학생 자료함별로 (선생님 2026-11-29). ?s=학생ID · ?s=none(정하지 않음) · ?c=칸."""
     con = get_db()
     printing.sweep(con, _data())
     jid = request.args.get("job")
     job = jobs.get(con, jid) if jid else None
     new = printing.items(con, jid) if jid else []
-    return render_template("web/t_prints.html.j2", nav="passages", job=job, new=new,
-                           rows=[r for r in printing.items(con) if not jid or r["job_id"] != jid],
-                           kind_ko=printing.KIND_KO, ed_ko=printing.EDITION_KO, fromjson=json.loads)
+    who = request.args.get("s", "")
+    cat = request.args.get("c", "")
+    cat = cat if cat in printing.CATEGORIES else ""
+    student = None if who in ("", "all") else ("" if who == "none" else who)
+    rows = [r for r in printing.items(con, n=200, student=student, category=cat or None)
+            if not jid or r["job_id"] != jid]
+    alias = _aliases(con)
+    studs = service.students(con)
+    cnt = printing.counts(con)
+    per = {s_["id"]: sum(n for (sid, _c), n in cnt.items() if sid == s_["id"]) for s_ in studs}
+    groups = []
+    if student is None:                       # 전체 — 학생별로 묶어서
+        order = [s_["id"] for s_ in studs] + [""]
+        for sid in order:
+            g = [r for r in rows if r["student_id"] == sid]
+            if g:
+                groups.append((alias.get(sid, NONE_BOX) if sid else NONE_BOX, sid, g))
+    else:
+        groups.append((alias.get(student, NONE_BOX) if student else NONE_BOX, student, rows))
+    return render_template("web/t_prints.html.j2", nav="passages", job=job, new=new, groups=groups,
+                           kind_ko=printing.KIND_KO, ed_ko=printing.EDITION_KO, fromjson=json.loads,
+                           students=studs, per=per, none_n=sum(n for (sid, _c), n in cnt.items() if not sid),
+                           who=who or "all", cat=cat, cats=printing.CATEGORIES, copies=printing.copy_groups(con),
+                           name=lambda r: printing.nice_name(r, alias.get(r["student_id"], "")))
 
 
 @bp.get("/prints/<rid>.pdf")
 @teacher_required
 def print_file(rid: str):
+    return _print_send(rid)
+
+
+@bp.get("/prints/<rid>/file")
+@teacher_required
+def print_file_any(rid: str):
+    """올린 자료(한글 · 워드 · 그림 등)도 같은 방식으로 — 이름은 자료 이름 규칙."""
+    return _print_send(rid)
+
+
+def _print_send(rid: str):
     from flask import send_file
 
     con = get_db()
     row = printing.get(con, rid) or abort(404)
     path = printing.path_of(_data(), row) or abort(404)
-    resp = send_file(path, mimetype="application/pdf", as_attachment=request.args.get("dl") == "1",
-                     download_name=printing.download_name(row), max_age=0)
+    alias = _aliases(con).get(row["student_id"], "")
+    resp = send_file(path, mimetype=printing.mimetype_of(row), as_attachment=request.args.get("dl") == "1",
+                     download_name=printing.download_name(row, alias), max_age=0)
     resp.headers["Cache-Control"] = "private, no-store"
     return resp
+
+
+@bp.post("/prints/<rid>/file")
+@teacher_required
+def print_file_to(rid: str):
+    """자료함 옮기기 — 학생 · 칸을 고른다 (학생을 정하면 30일 뒤에도 지우지 않음)."""
+    check_csrf()
+    con = get_db()
+    printing.get(con, rid) or abort(404)
+    sid = request.form.get("student_id", "")
+    if sid and service.student(con, sid) is None:
+        abort(400, "모르는 학생")
+    printing.file_to(con, rid, sid, request.form.get("category", ""))
+    return redirect(_safe_next(url_for("studio.prints_page")))
+
+
+@bp.post("/prints/tidy")
+@teacher_required
+def prints_tidy():
+    """같은 자료를 여러 번 만든 것 — 가장 새것만 두고 숨긴다 (파일은 그대로, 30일 규칙대로 지워짐)."""
+    check_csrf()
+    n = printing.hide_old_copies(get_db())
+    return redirect(url_for("studio.prints_page", tidied=n))
 
 
 @bp.post("/prints/<rid>/delete")
@@ -963,7 +1070,13 @@ def print_file(rid: str):
 def print_delete(rid: str):
     check_csrf()
     printing.delete(get_db(), _data(), rid)
-    return redirect(url_for("studio.prints_page"))
+    return redirect(_safe_next(url_for("studio.prints_page")))
+
+
+def _safe_next(default: str) -> str:
+    """돌아갈 화면 — 선생님 화면 안의 경로만 (다른 사이트로 넘기지 않게)."""
+    nxt = request.form.get("next", "")
+    return nxt if nxt.startswith("/t/") and "//" not in nxt and "\\" not in nxt else default
 
 
 @bp.get("/p/<pid>/board")
@@ -1002,7 +1115,7 @@ def report_supplement(sid: str):
     except (BuildError, printing.PrintProblem) as e:
         return render_template("web/t_message.html.j2", nav="students", title="보충 자료지를 만들 수 없어요",
                                message=str(e), back=url_for("studio.report_page", sid=sid)), 400
-    return _print_job("supplement", qset.name, spec, qset.set_id)
+    return _print_job("supplement", qset.name, spec, qset.set_id, {"student_id": sid, "category": "class"})
 
 
 @bp.post("/s/<sid>/report.pdf")
@@ -1022,7 +1135,8 @@ def report_pdf(sid: str):
                     note=printing.clean_text(request.form.get("note", ""), 1200),
                     plan=printing.clean_text(request.form.get("plan", ""), 800))
         title = f"{s['alias']} 학습 결과 분석 {db.today_kst()}"
-    return _print_job(kind, title, spec)
+    src = f"{'학습 결과 분석' if kind == 'parent' else '학습 리포트'} {db.today_kst()}"
+    return _print_job(kind, title, spec, meta={"student_id": sid, "category": "class", "source": src})
 
 
 # ---------------------------------------------------------------------------
@@ -1078,9 +1192,34 @@ def unit_page(uid: str):
     row = _unit_or_404(uid)
     u = units.unit(row)
     probs = units.problems(row)
+    con = get_db()
     return render_template("web/t_unit.html.j2", nav="passages", row=row, u=u, problems=probs, batch_kinds=BATCH_KINDS,
                            errs=[p for p in probs if p["severity"] == "error"], why=units.ready(row),
-                           saved=request.args.get("saved"), ready=printing.ready(), today=db.today_kst())
+                           saved=request.args.get("saved"), ready=printing.ready(), today=db.today_kst(),
+                           students=service.students(con), cats=printing.CATEGORIES, owner=_unit_meta(row, u),
+                           owner_saved=request.args.get("owner"))
+
+
+@bp.post("/u/<uid>/owner")
+@teacher_required
+def unit_owner(uid: str):
+    """이 단원으로 만든 PDF가 들어갈 학생 자료함 · 칸 — '이미 만든 PDF도 옮기기'를 고르면 같은 출처의 PDF도."""
+    check_csrf()
+    con = get_db()
+    row = _unit_or_404(uid)
+    sid = request.form.get("student_id", "")
+    if sid and service.student(con, sid) is None:
+        abort(400, "모르는 학생")
+    cat = request.form.get("category", "")
+    cat = cat if cat in printing.CATEGORIES else ""
+    con.execute("UPDATE units SET student_id = ?, category = ? WHERE id = ?", (sid, cat, uid))
+    if request.form.get("move") == "1":
+        u = units.unit(row)
+        for r in con.execute("SELECT id FROM prints WHERE kind IN ('workbook', 'analysis') AND (source = ? OR "
+                             "title IN (?, ?))", (u.title, f"{u.title} 워크북", f"{u.title} 지문 분석 (수업용)")):
+            printing.file_to(con, r["id"], sid, cat or printing.guess_category(
+                "workbook", u.title, json.loads(row["body"]).get("note") or ""))
+    return redirect(url_for("studio.unit_page", uid=uid, owner=1))
 
 
 def _textbook_form(status: int = 200, **extra):
@@ -1259,7 +1398,7 @@ def unit_pdf(uid: str):
     except printing.PrintProblem as e:
         return _unit_refuse(uid, str(e))
     qset = units.paper_set(row, _data(), db.today_kst())          # 종이 답을 나중에 넣을 세트
-    return _print_job("workbook", title, spec, qset.set_id if qset else "")
+    return _print_job("workbook", title, spec, qset.set_id if qset else "", _unit_meta(row, u))
 
 
 @bp.post("/u/<uid>/analysis")
@@ -1280,7 +1419,7 @@ def _unit_analysis(uid: str):
     if gap:
         return _unit_refuse(uid, "본문이 없는 섹션이 있어요: " + ", ".join(gap) + " — 본문을 먼저 넣어 주세요")
     return _print_job("analysis", _title(f"{u.title} 지문 분석 (수업용)"),
-                      printing.analysis_spec(u, _title(f"{u.title} 지문 분석 (수업용)")))
+                      printing.analysis_spec(u, _title(f"{u.title} 지문 분석 (수업용)")), meta=_unit_meta(row, u))
 
 
 @bp.post("/u/<uid>/passages")
@@ -2141,8 +2280,35 @@ def _batch_meta(con, bid: str) -> dict | None:
     return json.loads(raw) if raw else None
 
 
+def batch_duplicates(con, uids: list[str], kinds: list[str]) -> list[dict]:
+    """한꺼번에 만들기 전에 — 고른 단원 · PDF 종류 중 같은 내용의 PDF가 이미 있는 것."""
+    out = []
+    for uid in uids:
+        row = units.get(con, uid)
+        if row is None or units.ready(row):
+            continue
+        u = units.unit(row)
+        for k in kinds:
+            spec = _batch_pdf_spec(u, k)
+            if spec is None:
+                continue
+            got = printing.duplicates(con, printing.fingerprint(k, spec))
+            if got:
+                out.append({"unit": u.title, "kind": BATCH_KINDS[k], "made": got[0]["created_at"]})
+    return out
+
+
+def _batch_pdf_spec(u, kind: str) -> dict | None:
+    if kind == "workbook":
+        return printing.workbook_spec(u, f"{u.title} 워크북", ["student", "teacher"])
+    if kind == "analysis":
+        return printing.analysis_spec(u, f"{u.title} 지문 분석 (수업용)")
+    return None
+
+
 def start_unit_batch(con, uids: list[str], kinds: list[str], model: str, *, data, paths: dict, inline: bool,
-                     today: str) -> str:
+                     today: str, dup: str = "again") -> str:
+    """dup: 같은 내용의 PDF가 이미 있을 때 — 'again' 새로 만들기(예전 것 숨김) · 'skip' 있는 것 쓰기."""
     """단원마다 고른 자료를 작업으로 줄 세운다 — 작업은 서버가 한 번에 하나씩(jobs 잠금), 하나가 실패해도 나머지는 계속.
     확인(★) 안 된 단원은 건너뛰고 까닭을 남긴다. → 묶음 ID (진행은 /t/batch/<ID>)."""
     from ..ai import claude as C
@@ -2154,9 +2320,9 @@ def start_unit_batch(con, uids: list[str], kinds: list[str], model: str, *, data
     def add(uname, kind, **kw):
         entries.append({"unit": uname, "kind": kind, "label": BATCH_KINDS[kind], **kw})
 
-    def job(kind: str, make_work) -> str:
+    def job(kind: str, make_work, fp: str = "") -> str:
         """make_work(작업 ID) → work(con, progress). PDF는 작업 ID로 저장되니 ID를 먼저 만든다."""
-        jid = jobs.create(con, kind)
+        jid = jobs.create(con, kind, fingerprint=fp)
         jobs.start(paths, jid, make_work(jid), inline=inline)
         return jid
 
@@ -2174,21 +2340,27 @@ def start_unit_batch(con, uids: list[str], kinds: list[str], model: str, *, data
             continue
         for k in kinds:
             try:
-                if k == "workbook":
-                    title = f"{u.title} 워크북"
-                    spec = printing.workbook_spec(u, title, ["student", "teacher"])
-                    qset = units.paper_set(row, data, today)
-                    sid = qset.set_id if qset else ""
-                    add(u.title, k, job=job("print", lambda jid, s=spec, t=title, q=sid: lambda c, p:
-                                            printing.make(c, jid, data, "workbook", t, s, p, q)))
-                elif k == "analysis":
-                    gap = [s.key for s in u.sections if len(s.text) != s.sents]
-                    if gap:
-                        raise units.UnitProblem("본문이 없는 섹션이 있어요: " + ", ".join(gap))
-                    title = f"{u.title} 지문 분석 (수업용)"
-                    spec = printing.analysis_spec(u, title)
-                    add(u.title, k, job=job("print", lambda jid, s=spec, t=title: lambda c, p:
-                                            printing.make(c, jid, data, "analysis", t, s, p)))
+                if k in ("workbook", "analysis"):
+                    if k == "analysis":
+                        gap = [s.key for s in u.sections if len(s.text) != s.sents]
+                        if gap:
+                            raise units.UnitProblem("본문이 없는 섹션이 있어요: " + ", ".join(gap))
+                    title = f"{u.title} 워크북" if k == "workbook" else f"{u.title} 지문 분석 (수업용)"
+                    spec = _batch_pdf_spec(u, k)
+                    fp = printing.fingerprint(k, spec)
+                    meta = {**_unit_meta(row, u), "fingerprint": fp}
+                    if jobs.same_running(con, fp) is not None:
+                        add(u.title, k, status="skip", note="같은 PDF를 이미 만드는 중이에요")
+                        continue
+                    if dup == "skip" and printing.duplicates(con, fp):
+                        add(u.title, k, status="skip", note="같은 내용의 PDF가 이미 있어요 — 만든 PDF에서 열어 주세요")
+                        continue
+                    sid = ""
+                    if k == "workbook":
+                        qset = units.paper_set(row, data, today)
+                        sid = qset.set_id if qset else ""
+                    add(u.title, k, job=job("print", lambda jid, s=spec, t=title, q=sid, kk=k, m=meta: lambda c, p:
+                                            printing.make(c, jid, data, kk, t, s, p, q, m), fp))
                 elif k == "homework":
                     made = units.homework(row, data, f"{u.title} 확인 숙제", seed=int(today.replace("-", "")) % 10000,
                                           date=today)
@@ -2265,8 +2437,17 @@ def units_batch():
     uids = [x for x in request.form.getlist("units") if x]
     if not uids:
         return redirect(url_for("studio.units_page"))
-    bid = start_unit_batch(con, uids, request.form.getlist("kinds"), request.form.get("model", ""),
-                           data=_data(), paths=_paths(), inline=_inline(), today=db.today_kst())
+    kinds = request.form.getlist("kinds")
+    dup = request.form.get("dup", "")
+    if dup not in ("again", "skip"):
+        dups = batch_duplicates(con, uids, [k for k in BATCH_KINDS if k in kinds] or BATCH_DEFAULT)
+        if dups:                                     # 같은 PDF가 이미 있으면 먼저 묻는다 (선생님 2026-11-29)
+            return render_template("web/t_print_dup.html.j2", nav="passages", batch=dups, action=request.path,
+                                   fields=[(k, v) for k, vs in request.form.lists() for v in vs
+                                           if k not in ("dup", "csrf")])
+        dup = "again"
+    bid = start_unit_batch(con, uids, kinds, request.form.get("model", ""),
+                           data=_data(), paths=_paths(), inline=_inline(), today=db.today_kst(), dup=dup)
     return redirect(url_for("studio.batch_page", bid=bid))
 
 
@@ -2286,8 +2467,9 @@ def jobs_page():
     """만드는 중 · 끝남 · 실패 — 최근 작업 (까닭까지)."""
     con = get_db()
     rows = con.execute("SELECT * FROM jobs ORDER BY created_at DESC LIMIT 40").fetchall()
+    live = {r["id"]: jobs.info(con, r) for r in rows if r["status"] in ("queued", "running")}
     resp = current_app.make_response(render_template("web/t_jobs.html.j2", nav="passages", rows=rows,
-                                                      labels=JOB_LABELS))
+                                                      labels=JOB_LABELS, live=live))
     if any(r["status"] in ("queued", "running") for r in rows):
         resp.headers["Refresh"] = "5"
     return resp
