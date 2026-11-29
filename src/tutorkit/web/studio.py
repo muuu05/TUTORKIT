@@ -315,7 +315,7 @@ def _import_form(status: int = 200, **extra):
     con = get_db()
     used, cap = imports.month_usd(con), imports.monthly_cap()
     return render_template("web/t_import.html.j2", nav="passages", key=imports.key_ready(), used=used, cap=cap,
-                           models=C.MODELS, model=db.get_meta(con, "ai_model") or C.DEFAULT_MODEL,
+                           models=C.ready_models(), model=db.get_meta(con, "ai_model") or C.DEFAULT_MODEL,
                            est=imports.EST_PER_UNIT, prices_checked=C.PRICES_CHECKED, max_numbers=A.MAX_NUMBERS,
                            recent=imports.recent(con), poor=sorted(A.POOR_FIT.items()),
                            form=request.form if request.method == "POST" else {}, **extra), status
@@ -379,7 +379,8 @@ def import_page(iid: str):
     if job is not None and job["status"] in ("queued", "running"):
         return redirect(url_for("studio.job_page", jid=job["id"]))
     return render_template("web/t_import_result.html.j2", nav="passages", imp=row, res=imports.result(row),
-                           numbers=json.loads(row["numbers"]), job=job, models=C.MODELS, est=imports.EST_PER_UNIT,
+                           numbers=json.loads(row["numbers"]), job=job, models=C.ready_models(),
+                           est=imports.EST_PER_UNIT,
                            retry_model=imports.stronger(row["model"] or C.DEFAULT_MODEL))
 
 
@@ -717,7 +718,7 @@ def _trends_page(status: int = 200, **extra):
     return render_template(
         "web/t_trends.html.j2", nav="passages", scope=scope, scopes=list(known.items()),
         scope_label=trends.scope_label(scope), st=T.stats(trends.scope_items(con, scope)), types=T.TYPES,
-        key=imports.key_ready(), used=imports.month_usd(con), cap=imports.monthly_cap(), models=C.MODELS,
+        key=imports.key_ready(), used=imports.month_usd(con), cap=imports.monthly_cap(), models=C.ready_models(),
         model=db.get_meta(con, "ai_model") or C.DEFAULT_MODEL, est_passage=K.EST_PASSAGE, est_paper=K.EST_PAPER,
         todo=len(trends.unclassified(con)), papers=trends.papers(con), counts=counts, groups=trends.groups(con),
         form=request.form if request.method == "POST" else {}, message=message, **extra), status
@@ -1228,7 +1229,7 @@ def _textbook_form(status: int = 200, **extra):
 
     con = get_db()
     return render_template("web/t_textbook.html.j2", nav="passages", key=imports.key_ready(),
-                           used=imports.month_usd(con), cap=imports.monthly_cap(), models=C.MODELS,
+                           used=imports.month_usd(con), cap=imports.monthly_cap(), models=C.ready_models(),
                            est_read=TB.EST_READ, est_write=TB.EST_WRITE,
                            model=db.get_meta(con, "ai_model") or C.DEFAULT_MODEL, form=request.form,
                            max_files=TB.MAX_FILES, **extra), status
@@ -1732,7 +1733,7 @@ def _school_page(sid: str, status: int = 200, **extra):
         "web/t_school.html.j2", nav="more", sc=row, style=schools.style(con, row),
         students=schools.students_of(con, sid),
         papers=schools.papers_of(con, row), counts=counts, scope=schools.scope(row), key=imports.key_ready(),
-        used=imports.month_usd(con), cap=imports.monthly_cap(), models=C.MODELS,
+        used=imports.month_usd(con), cap=imports.monthly_cap(), models=C.ready_models(),
         model=db.get_meta(con, "ai_model") or C.DEFAULT_MODEL, est_paper=K.EST_PAPER, **extra), status
 
 
@@ -1872,7 +1873,7 @@ def _craft_page(status: int = 200, **extra):
     return render_template("web/t_craft.html.j2", nav="passages", groups=groups, groups_k=K.GROUPS, counts=counts,
                            order=_order_ctx(f),
                            picked=picked, key=imports.key_ready(), used=imports.month_usd(con),
-                           cap=imports.monthly_cap(), models=C.MODELS, est=K.EST_Q, max_total=K.MAX_TOTAL,
+                           cap=imports.monthly_cap(), models=C.ready_models(), est=K.EST_Q, max_total=K.MAX_TOTAL,
                            model=db.get_meta(con, "ai_model") or C.DEFAULT_MODEL, presets=CRAFT_PRESETS,
                            **extra), status
 
@@ -1918,7 +1919,7 @@ def craft_start():
     jid = jobs.create(con, "craft")
 
     def work(c, progress):
-        client = C.ClaudeClient()
+        client = C.AIClient()
         planner = K.new_planner(seed)
         questions, skipped, notes = [], [], []
         for i, pid in enumerate(pids, 1):
@@ -1954,7 +1955,7 @@ def _vocab_page(status: int = 200, **extra):
 
     con = get_db()
     return render_template("web/t_vocab.html.j2", nav="more", rows=vocab.lists(con), key=imports.key_ready(),
-                           models=C.MODELS, **extra), status
+                           models=C.ready_models(), **extra), status
 
 
 @bp.get("/vocab")
@@ -2000,7 +2001,7 @@ def _vocab_list_page(lid: str, status: int = 200, **extra):
     todo = sum(1 for w in vocab.words(con, lid) if not w["meaning"] or (not w["ctx_en"] and not w["ex_en"]))
     model = db.get_meta(con, "ai_model") or C.DEFAULT_MODEL
     return render_template("web/t_vocab_list.html.j2", nav="more", row=row, info=info, days=days, day=day, q=q,
-                           rows=rows, todo=todo, key=imports.key_ready(), models=C.MODELS, model=model,
+                           rows=rows, todo=todo, key=imports.key_ready(), models=C.ready_models(), model=model,
                            est=AW.EST_WORD, args=request.args, **extra), status
 
 
@@ -2146,7 +2147,7 @@ def _mock_unit_page(status: int = 200, **extra):
     return render_template("web/t_unit_mock.html.j2", nav="passages", groups=groups, picked=picked,
                            order=_order_ctx(f),
                            key=imports.key_ready(), used=imports.month_usd(con), cap=imports.monthly_cap(),
-                           models=C.MODELS, est=TB.EST_WRITE, max_n=units.MAX_MOCK,
+                           models=C.ready_models(), est=TB.EST_WRITE, max_n=units.MAX_MOCK,
                            purpose="analysis" if f.get("purpose") == "analysis" else "workbook",
                            model=db.get_meta(con, "ai_model") or C.DEFAULT_MODEL, form=f, **extra), status
 

@@ -23,8 +23,8 @@ from . import claude as C
 
 MARK = "TUTORKIT-CLASSIFY"          # 가짜 서버(시험)가 분류 요청을 알아보는 표지
 MAX_PAGES = 40
-EST_PASSAGE = {"claude-haiku-5-5": 0.003, "claude-sonnet-5-5": 0.05, "claude-opus-5-5": 0.10}
-EST_PAPER = {"claude-haiku-5-5": 0.02, "claude-sonnet-5-5": 0.35, "claude-opus-5-5": 0.70}
+EST_PASSAGE = C.extend_est({"claude-haiku-5-5": 0.003, "claude-sonnet-5-5": 0.05, "claude-opus-5-5": 0.10})
+EST_PAPER = C.extend_est({"claude-haiku-5-5": 0.02, "claude-sonnet-5-5": 0.35, "claude-opus-5-5": 0.70})
 
 
 class ClassifyError(ValueError):

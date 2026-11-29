@@ -1450,11 +1450,18 @@ app.add_typer(ai_app, name="ai")
 @ai_app.command("key")
 def ai_key(remove: bool = typer.Option(False, "--remove", help="저장한 키 지우기"),
            check: bool = typer.Option(True, "--check/--no-check",
-                                      help="저장 전에 Claude API에 확인 (토큰이 들지 않음)")):
-    """Claude API 키 넣기 — 입력 칸에 붙여 넣으면(화면엔 *) API에 확인한 뒤 사용자 환경 변수 ANTHROPIC_API_KEY에
-    저장한다. 키를 명령어 · 채팅 · 저장소에 적지 않아도 된다. 서버로는 다음에 tutorkit web secret."""
+                                      help="저장 전에 API에 확인 (토큰이 들지 않음)"),
+           openai: bool = typer.Option(False, "--openai", help="OpenAI(GPT) API 키 (기본은 Claude)")):
+    """AI API 키 넣기 — 입력 칸에 붙여 넣으면(화면엔 *) API에 확인한 뒤 사용자 환경 변수(Claude: ANTHROPIC_API_KEY,
+    --openai: OPENAI_API_KEY)에 저장한다. 키를 명령어 · 채팅 · 저장소에 적지 않아도 된다.
+    서버로는 다음에 tutorkit web secret."""
     from . import userenv
-    from .ai.claude import KEY_ENV, ClaudeClient, ClaudeError
+    from .ai.claude import KEY_ENV, ClaudeError
+    from .ai.claude import ClaudeClient as Client
+
+    if openai:
+        from .ai.openai_api import KEY_ENV
+        from .ai.openai_api import OpenAIClient as Client
 
     if remove:
         try:
@@ -1464,7 +1471,8 @@ def ai_key(remove: bool = typer.Option(False, "--remove", help="저장한 키 �
             raise typer.Exit(2) from e
         _echo(f"지웠어요 — 사용자 환경 변수 {KEY_ENV}")
         return
-    _echo("Claude Console(platform.claude.com) → API Keys에서 키를 만들고 복사한 뒤 여기에 붙여 넣으세요.")
+    _echo("OpenAI(platform.openai.com) → API keys에서 키를 만들고 복사한 뒤 여기에 붙여 넣으세요." if openai else
+          "Claude Console(platform.claude.com) → API Keys에서 키를 만들고 복사한 뒤 여기에 붙여 넣으세요.")
     try:
         key = userenv.read_secret("API 키 붙여 넣기 (Ctrl+V 또는 마우스 오른쪽 클릭 · 화면엔 * 로 보임) → Enter: ")
     except (KeyboardInterrupt, EOFError):
@@ -1479,11 +1487,11 @@ def ai_key(remove: bool = typer.Option(False, "--remove", help="저장한 키 �
     line = ""
     if check:
         try:
-            models = ClaudeClient(key=key, retries=1).models()
+            models = Client(key=key, retries=1).models()
         except ClaudeError as e:
             if e.code in (401, 403):
                 _echo(f"✗ {e}")
-                _echo("  저장하지 않았어요 — 키를 다시 복사해서 tutorkit ai key")
+                _echo("  저장하지 않았어요 — 키를 다시 복사해서 tutorkit ai key" + (" --openai" if openai else ""))
                 raise typer.Exit(2) from e
             line = f"확인하지 못했어요 ({str(e)[:100]}) — 키는 저장해요"
         else:
@@ -1845,7 +1853,8 @@ def web_push(data: list[str] = typer.Argument(None, help="서버에 올릴 지�
     raise typer.Exit(1 if bad else 0)
 
 
-MODEL_ALIAS = {"haiku": "claude-haiku-5-5", "sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5"}
+MODEL_ALIAS = {"haiku": "claude-haiku-5-5", "sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5",
+               "luna": "gpt-6-luna", "sol": "gpt-6.2-sol", "astra": "gpt-6.2-astra"}
 # exam4you에서 받은 교과서 본문 파일 이름: (2022개정)2025년_공통영어2_YBM(박준언)_3과_본문.pdf
 E4Y_TEXTBOOK = r"^\((\d{4})개정\)(\d{4})년_(.+?)_(.+?)_(.+?)_본문\.pdf$"
 
@@ -2216,13 +2225,14 @@ def web_secret(app_name: str = typer.Option("", "--app", help="Fly.io 앱 이름
 
     from . import userenv
     from .ai.claude import KEY_ENV as AI_ENV
+    from .ai.openai_api import KEY_ENV as OA_ENV
     from .video.elevenlabs import KEY_ENV as EL_ENV
 
-    keys = {name: userenv.get(name) for name in (EL_ENV, AI_ENV)}
+    keys = {name: userenv.get(name) for name in (EL_ENV, AI_ENV, OA_ENV)}
     keys = {k: v for k, v in keys.items() if v}
     if not keys:
         _echo(f"✗ PC에 키가 없어요 — 목소리는 tutorkit voice key ({EL_ENV}), "
-              f"모의고사 가져오기는 tutorkit ai key ({AI_ENV})")
+              f"Claude는 tutorkit ai key ({AI_ENV}), GPT는 tutorkit ai key --openai ({OA_ENV})")
         raise typer.Exit(2)
     if not app_name:
         toml = Path("fly.toml")
@@ -2246,7 +2256,7 @@ def web_secret(app_name: str = typer.Option("", "--app", help="Fly.io 앱 이름
         _echo(f"✗ fly secrets import 실패 (앱 {app_name}): {out.strip()[:300]}")
         raise typer.Exit(1)
     _echo(f"서버 비밀값에 넣었어요 — {', '.join(keys)} (앱 {app_name}, 값은 보이지 않음)")
-    missing = [k for k in (EL_ENV, AI_ENV) if k not in keys]
+    missing = [k for k in (EL_ENV, AI_ENV, OA_ENV) if k not in keys]
     if missing:
         _echo(f"  PC에 없어서 뺀 키: {', '.join(missing)}")
     _echo("  다음: fly deploy --ha=false" if not deploy else "  서버에 반영하는 중이에요 (fly가 다시 켬)")

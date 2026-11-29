@@ -26,7 +26,7 @@ MONTHLY_ENV, DEFAULT_MONTHLY = "TUTORKIT_AI_MONTHLY_USD", 20.0
 # 한 지문 대략 달러 — 입력 약 1.5만 토큰(지침 · 예시 1만은 캐시) · 출력 1~1.5만 토큰
 # (지문 JSON 4~8천 + 생각 — 생각도 출력 요금),
 # 고쳐 쓰기를 셋 중 하나꼴로 넣어 공식 요금(2026-10-21 확인)으로 계산한 어림값. 실제값은 끝난 뒤 응답의 토큰 수로.
-EST_PER_UNIT = {"claude-haiku-5-5": 0.01, "claude-sonnet-5-5": 0.20, "claude-opus-5-5": 0.35}
+EST_PER_UNIT = C.extend_est({"claude-haiku-5-5": 0.01, "claude-sonnet-5-5": 0.20, "claude-opus-5-5": 0.35})
 MAX_PDF = 20 * 1024 * 1024
 
 
@@ -35,7 +35,10 @@ class ImportProblem(ValueError):
 
 
 def key_ready() -> bool:
-    return bool(os.environ.get(C.KEY_ENV, "").strip())
+    """Claude · OpenAI 중 하나라도 키가 있으면 (모델 고르기에는 키가 있는 쪽만 나온다)."""
+    from ..ai import openai_api as O
+
+    return bool(os.environ.get(C.KEY_ENV, "").strip() or os.environ.get(O.KEY_ENV, "").strip())
 
 
 def monthly_cap() -> float:
@@ -155,7 +158,8 @@ def set_model(con, iid: str, model: str) -> str:
 
 def stronger(model: str) -> str:
     """다시 할 때 처음 골라 둘 모델 — 한 단계 좋은 것 (가장 좋은 것이면 그대로)."""
-    keys = list(C.MODELS)
+    prov = C.provider_of(model)                              # 같은 회사 안에서 (Claude는 Claude, GPT는 GPT)
+    keys = [k for k, v in C.MODELS.items() if v.get("provider", "claude") == prov]
     i = keys.index(model) if model in keys else len(keys) - 1
     return keys[min(i + 1, len(keys) - 1)]
 
@@ -215,7 +219,7 @@ def run(con, data: str | Path, iid: str, progress) -> None:
             entry["message"] = f"이번 달 상한(${monthly_cap():.0f})에 닿아 멈췄어요"
             out.append(entry)
             continue
-        client = client or C.ClaudeClient()
+        client = client or C.AIClient()
         system = system or A.system_blocks()
         prefix = A.image_block(png) if png and png.exists() else []
         name = library.clean_name(f"{short} {u.no}")

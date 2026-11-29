@@ -17,7 +17,7 @@ from . import claude as C
 
 MARK = "TUTORKIT-WORDS"
 BATCH = 60
-EST_WORD = {"claude-haiku-5-5": 0.0004, "claude-sonnet-5-5": 0.006, "claude-opus-5-5": 0.012}
+EST_WORD = C.extend_est({"claude-haiku-5-5": 0.0004, "claude-sonnet-5-5": 0.006, "claude-opus-5-5": 0.012})
 
 SYSTEM = f"""{MARK}
 당신은 한국 고등학생의 수능 영어 단어장을 만드는 도우미입니다. 단어마다 품사와 한국어 뜻을 씁니다.

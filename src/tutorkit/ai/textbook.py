@@ -30,8 +30,8 @@ MARK_READ, MARK_WRITE = "TUTORKIT-TEXTBOOK-READ", "TUTORKIT-TEXTBOOK-WRITE"
 FIX_ROUNDS = 2
 MAX_FILES, MAX_BYTES = 12, 20 * 1024 * 1024
 MEDIA = {"image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"}
-EST_READ = {"claude-haiku-5-5": 0.02, "claude-sonnet-5-5": 0.25, "claude-opus-5-5": 0.5}
-EST_WRITE = {"claude-haiku-5-5": 0.05, "claude-sonnet-5-5": 0.6, "claude-opus-5-5": 1.2}
+EST_READ = C.extend_est({"claude-haiku-5-5": 0.02, "claude-sonnet-5-5": 0.25, "claude-opus-5-5": 0.5})
+EST_WRITE = C.extend_est({"claude-haiku-5-5": 0.05, "claude-sonnet-5-5": 0.6, "claude-opus-5-5": 1.2})
 
 
 class TextbookError(ValueError):

@@ -29,7 +29,8 @@ MARK = "TUTORKIT-CRAFT"
 FIX_ROUNDS = 2
 CHUNK = 6                       # 요청 하나에 쓰게 할 문항 수 (답이 너무 길어 잘리지 않게)
 MAX_TOTAL = 80                  # 한 번에 만들 문항 수 상한
-EST_Q = {"claude-haiku-5-5": 0.004, "claude-sonnet-5-5": 0.05, "claude-opus-5-5": 0.10}   # 문항당 어림 (생각 포함)
+# 문항당 어림 (생각 포함)
+EST_Q = C.extend_est({"claude-haiku-5-5": 0.004, "claude-sonnet-5-5": 0.05, "claude-opus-5-5": 0.10})
 LEVELS = ("고등(상)", "고등(하)", "중등")
 
 # (유형 ID, 화면 이름, 칸들) — 보내 준 사진 순서

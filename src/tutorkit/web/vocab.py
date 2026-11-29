@@ -384,7 +384,7 @@ def fill_meanings(con: sqlite3.Connection, lid: str, model: str, progress, clien
         return {"contexts": found, "filled": 0, "usd": 0.0}
     if imports.month_usd(con) >= imports.monthly_cap():
         raise RuntimeError(f"이번 달 상한(${imports.monthly_cap():.0f})에 닿았어요")
-    client = client or C.ClaudeClient()
+    client = client or C.AIClient()
     got, usage, usd = AW.fill(client, model, todo, progress)
     imports.add_month(con, usage, usd, calls=(len(todo) + AW.BATCH - 1) // AW.BATCH)
     n = 0

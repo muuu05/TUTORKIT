@@ -103,6 +103,9 @@ tutorkit은 김병무 선생님의 수능·내신 영어 과외 자료를 만드
     이 대조를 끄거나 느슨하게 만들지 않는다. [해석]을 못 뽑은 번호는 쓰지 않는다 (해석을 지어내지 않게).
   - AI가 쓴 지문은 `AI 작성` 표시 — 선생님이 내용 확인 · 미리보기(★) 뒤에 배정한다. 정답은 정답표 그림으로 확인.
   - Claude API 키(`ANTHROPIC_API_KEY`)는 `tutorkit ai key` 입력 칸 → `tutorkit web secret`으로만. 한 달 상한(`TUTORKIT_AI_MONTHLY_USD`).
+  - GPT도 골라 쓴다(2026-11-29 선생님: 상황에 따라 Claude · GPT를 내가 지정): `OPENAI_API_KEY`는 `tutorkit ai key --openai`로만.
+    AI를 부르는 새 코드는 `C.AIClient()`(모델로 회사를 고름)와 `C.ready_models()`(키 있는 모델만)를 쓰고, 비용 표는 `C.extend_est`로 GPT 칸을 채운다.
+    어느 회사 모델이든 검사 · 대조 · 상한은 똑같이 — GPT라고 검사를 느슨하게 하지 않는다. 요금이 바뀌면 `openai_api.MODELS`와 확인일을 함께 고친다.
   - 기본 모델은 가장 싼 Haiku 5.5 (2026-10-21, 선생님: 비용이 너무 비싸다) — 기본을 비싼 모델로 바꾸지 않는다.
     검사를 통과하지 못한 번호만 결과 화면의 [안 된 번호만 다시]에서 좋은 모델로 (선생님이 고름).
   - 작성 지침은 `src/tutorkit/ai/guide.md`(서버 이미지에 docs/가 없어서 패키지 안). 데이터 규칙 · 형식을 바꾸면 guide.md도 함께 고친다.
@@ -178,7 +181,7 @@ tutorkit web assign 지문.json --students 민지 [--due 날짜]                
 tutorkit web assign out/이름_questions.json --students 민지 [--hide-answers]  # 변형 숙제 (서술형은 빠짐)
 tutorkit web status | sync | add-student 별칭                                 # 누가 했는지 · 기록 가져오기 · 학생 등록
 tutorkit web connect [--remove]                                              # 선생님 키: 입력 칸 → 서버 확인 → 사용자 환경 변수
-tutorkit ai key [--remove]                                                   # Claude API 키(모의고사 가져오기): 입력 칸 → 확인
+tutorkit ai key [--openai] [--remove]                                        # AI 키(Claude 기본 · --openai는 GPT): 입력 칸 → 확인
 tutorkit web textbook 파일.pdf [--model haiku|sonnet|opus] · web watch [폴더]   # 교과서 PDF → 단원 (exam4you 파일 이름 인식, 확인(★)은 선생님)
 tutorkit web watch --install | --uninstall                                   # 노트북 로그인 때 감시 저절로 (교과서 · 모의고사 짝, 로그 ~/.tutorkit/watch.log)
 tutorkit web mock 문제지.pdf 해설지.pdf -n 21,29,41-45 [--model]               # 모의고사 가져오기 (웹과 같은 검사)

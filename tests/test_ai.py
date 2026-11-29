@@ -96,7 +96,7 @@ def test_numbers_exam_and_reply_parsing():
     assert C.cost_usd("claude-haiku-5-5", usage) == 0.005                     # 20000×0.10 + 6000×0.50
     big = {"input_tokens": 20000, "cache_read_input_tokens": 90000, "output_tokens": 6000}   # 요청 하나 10만 넘음
     assert C.cost_usd("claude-haiku-5-5", big) == 0.0295                      # 비싼 구간: 0.50 · 0.05 · 2.50
-    assert C.cost_usd("모르는-모델", usage) == C.cost_usd("claude-opus-5-5", usage)
+    assert C.cost_usd("모르는-모델", usage) == C.cost_usd("gpt-6.2-astra", usage)   # 모르면 가장 비싼 값으로
     assert list(C.MODELS)[0] == C.DEFAULT_MODEL == "claude-haiku-5-5"         # 싼 것부터, 기본은 가장 싼 것
     assert A.example_for(forgetting_unit()) == "02_2211_32.json"                       # 빈칸 → 빈칸 예시
 

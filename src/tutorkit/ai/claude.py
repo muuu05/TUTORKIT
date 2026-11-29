@@ -29,6 +29,9 @@ MODELS = {
     "claude-sonnet-5-5": {"label": "Sonnet 5.5 — 중간", "in": 2.0, "out": 10.0, "cw": 2.5, "cr": 0.10},
     "claude-opus-5-5": {"label": "Opus 5.5 — 가장 좋음", "in": 4.0, "out": 20.0, "cw": 5.0, "cr": 0.20},
 }
+for _m in MODELS.values():
+    _m["provider"] = "claude"
+CLAUDE_MODELS = dict(MODELS)
 # 기본은 가장 싼 것 (2026-10-21, 선생님: 비용이 너무 비싸다) — 안 된 번호만 좋은 모델로 다시
 DEFAULT_MODEL = "claude-haiku-5-5"
 # 등급(usage tier)의 한 달 최대 사용액에 닿으면 429 + 이 error_code, retry-after 없음 — 다음 달까지 다시 하지 않는다
@@ -199,3 +202,74 @@ class ClaudeClient:
                                                   "messages": messages}, model=model)
         text = "".join(c.get("text", "") for c in data.get("content") or [] if c.get("type") == "text")
         return text, dict(data.get("usage") or {}), str(data.get("stop_reason") or "")
+
+
+
+# ---------------------------------------------------------------------------
+# 여러 AI (2.0.0.dev50, 선생님: 상황에 따라 Claude · GPT를 내가 골라 쓰기)
+# ---------------------------------------------------------------------------
+def _merge_openai() -> None:
+    from . import openai_api as O
+
+    for k, v in O.MODELS.items():
+        MODELS.setdefault(k, v)
+
+
+PROVIDER_KO = {"claude": "Claude", "openai": "GPT"}
+
+
+def provider_of(model: str) -> str:
+    return (MODELS.get(model) or {}).get("provider", "claude")
+
+
+def key_ok(provider: str) -> bool:
+    if provider == "openai":
+        from . import openai_api as O
+
+        return bool(O.api_key())
+    return bool(api_key())
+
+
+def any_key() -> bool:
+    return key_ok("claude") or key_ok("openai")
+
+
+def ready_models() -> dict:
+    """화면의 모델 고르기 — 키가 있는 쪽만 (둘 다 없으면 전부 보여 주고 '키 없음' 안내는 화면이)."""
+    got = {k: v for k, v in MODELS.items() if key_ok(v.get("provider", "claude"))}
+    return got or dict(MODELS)
+
+
+def extend_est(table: dict) -> dict:
+    """작업별 '대략 비용' 표에 GPT 모델을 더한다 — 같은 급 Claude 모델의 값에 출력 요금 비율을 곱해 (대략값)."""
+    pairs = {"gpt-6-luna": "claude-haiku-5-5", "gpt-6.2-sol": "claude-sonnet-5-5", "gpt-6.2-astra": "claude-opus-5-5"}
+    for g, c in pairs.items():
+        if g in MODELS and c in table and g not in table:
+            table[g] = round(table[c] * MODELS[g]["out"] / MODELS[c]["out"], 4)
+    return table
+
+
+class AIClient:
+    """모델 이름을 보고 Claude · OpenAI로 나눠 보낸다 — 부르는 쪽은 지금처럼 message(model=…)만.
+    클라이언트는 처음 쓸 때 만든다 (한쪽 키만 있어도 그쪽 모델은 쓸 수 있게)."""
+
+    def __init__(self, claude: ClaudeClient | None = None, openai=None):
+        self._c, self._o = claude, openai
+
+    def _for(self, model: str):
+        if provider_of(model) == "openai":
+            if self._o is None:
+                from . import openai_api as O
+
+                self._o = O.OpenAIClient()
+            return self._o
+        if self._c is None:
+            self._c = ClaudeClient()
+        return self._c
+
+    def message(self, *, model: str, system: list[dict], messages: list[dict],
+                max_tokens: int = 32000) -> tuple[str, dict, str]:
+        return self._for(model).message(model=model, system=system, messages=messages, max_tokens=max_tokens)
+
+
+_merge_openai()

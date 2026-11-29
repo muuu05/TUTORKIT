@@ -164,7 +164,7 @@ def classify_passages(con, model: str, progress, client: C.ClaudeClient | None =
             out["failed"] += 1
             continue
         progress(f"{i}/{len(rows)} {row['name']}: Claude가 분류하는 중")
-        client = client or C.ClaudeClient()
+        client = client or C.AIClient()
         try:
             got = K.passage(client, model, p)
         except K.ClassifyError as e:
@@ -245,7 +245,7 @@ def classify_paper(con, data: str | Path, pid: str, progress, client: C.ClaudeCl
                     (f"이번 달 상한(${imports.monthly_cap():.0f})에 닿았어요", db.now(), pid))
         raise RuntimeError("이번 달 Claude API 상한에 닿았어요")
     progress(f"{row['grp']} {row['exam']}: Claude가 시험지를 읽는 중 ({row['pages']}쪽)")
-    client = client or C.ClaudeClient()
+    client = client or C.AIClient()
     try:
         got = K.paper(client, row["model"] or C.DEFAULT_MODEL, paper_path(data, pid),
                       f"{row['grp']} {row['exam']}".strip())

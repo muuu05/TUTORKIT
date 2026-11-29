@@ -169,7 +169,7 @@ def from_textbook(con: sqlite3.Connection, files: list[tuple[str, bytes]], *, na
     name = clean_name(name)
     if not name:
         raise UnitProblem("단원 이름을 적어 주세요")
-    client = client or C.ClaudeClient()
+    client = client or C.AIClient()
     progress("Claude가 교과서 본문을 옮겨 적는 중")
     try:
         got = TB.read_text(client, model, files, name)
@@ -222,7 +222,7 @@ def write_solutions(con: sqlite3.Connection, uid: str, model: str, progress,
         raise RuntimeError("단원이 없어요")
     draft = json.loads(row["body"])
     draft["confirmed"] = False
-    return _write(con, row["name"], draft, model, progress, client or C.ClaudeClient())
+    return _write(con, row["name"], draft, model, progress, client or C.AIClient())
 
 
 def to_passages(row: sqlite3.Row) -> list[tuple[str, str]]:
@@ -255,7 +255,7 @@ def author_passages(con: sqlite3.Connection, pids: list[str], model: str, progre
     from ..ai import author as A
     from . import library
 
-    client = client or C.ClaudeClient()
+    client = client or C.AIClient()
     system = A.system_blocks()
     notes: list[str] = []
     last = ""
@@ -349,7 +349,7 @@ def from_mock(con: sqlite3.Connection, pids: list[str], *, name: str, model: str
     draft = mock_draft(con, pids, name, purpose)
     uname = clean_name(draft["title"])
     if write:
-        return _write(con, uname, draft, model, progress, client or C.ClaudeClient())
+        return _write(con, uname, draft, model, progress, client or C.AIClient())
     row, _ = save(con, uname, json.dumps(draft, ensure_ascii=False))
     return row["id"]
 
