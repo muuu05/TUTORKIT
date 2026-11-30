@@ -2,8 +2,8 @@ import json, re, sys
 D, P = sys.argv[1], sys.argv[2]
 src = open(D + '/page.html', encoding='utf-8').read()
 style = re.search(r'<style>(.*?)</style>', src, re.S).group(1)
-body = re.search(r'</head><body>(.*?)<script src="beats.js">', src, re.S).group(1)
-js = re.search(r'<script src="beats.js"></script>\s*<script>(.*?)</script>', src, re.S).group(1)
+body = re.search(r'</head><body>(.*?)<script src="(?:beats|old).js">', src, re.S).group(1)
+js = re.search(r'<script src="(?:beats|new).js"></script>\s*<script>(.*?)</script>', src, re.S).group(1)
 beats = open(D + '/beats.js', encoding='utf-8').read().split("if (typeof module")[0]
 durs = open(D + '/dur.json').read()
 style = style.replace('body{width:1280px;height:720px;overflow:hidden;', '#stage{position:absolute;left:0;top:0;transform-origin:0 0;width:1280px;height:720px;overflow:hidden;')

@@ -85,6 +85,22 @@ pre span.bad{background:#d8454a;color:#fff}
 .codeline{font:700 30px "DejaVu Sans Mono",monospace;border-radius:16px;padding:14px 24px;margin-bottom:14px;display:inline-block}
 .scale{display:flex;gap:20px;align-items:stretch}
 .scale>div{flex:1;border-radius:20px;padding:22px;font-size:26px;font-weight:900;text-align:center;border:3px solid var(--line);background:#fff}
+/* 메모리 지도 · 목록 · 격자 */
+.sm{font-size:19px;font-weight:500;color:var(--dim)}
+.memcol{width:300px;display:grid;grid-template-columns:44px 1fr;gap:0 10px;align-items:stretch}
+.mb{border:3px solid #d9cfb8;border-bottom-width:0;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:21px;background:#fff;position:relative}
+.mb:last-of-type{border-bottom-width:3px}
+.ma{font:700 15px "DejaVu Sans Mono",monospace;color:var(--dim);display:flex;flex-direction:column;justify-content:space-between;text-align:right}
+.mb.on{background:#ffe9a8;border-color:var(--gold);z-index:2;border-bottom-width:3px}
+.mb.nx::after{content:"실행 불가";position:absolute;right:-118px;background:var(--red);color:#fff;font-size:16px;padding:2px 10px;border-radius:999px}
+.mcard{background:#fff;border:3px solid var(--line);border-radius:18px;padding:18px 24px;font-size:25px;line-height:1.55;box-shadow:0 6px 0 #0000000d;margin-top:16px}
+.pitem{background:#fff;border:3px solid var(--line);border-radius:18px;padding:13px 22px;font-size:24px;font-weight:700;margin-bottom:12px;box-shadow:0 6px 0 #0000000d;line-height:1.45}
+.g2{display:grid;grid-template-columns:150px repeat(4,98px) 200px;gap:10px 8px;align-items:center;margin-top:8px}
+.g2 .lab{font-size:20px;font-weight:900;text-align:right;padding-right:10px}
+.g2 .side{font:700 17px "DejaVu Sans Mono","Noto Sans CJK KR",monospace;color:var(--purple);padding-left:10px}
+.g2 .cell.wide{grid-column:2/6;font:900 22px "Noto Sans CJK KR",sans-serif}
+.g2 .cell.ghost{border-style:dashed;background:transparent;box-shadow:none;color:var(--dim)}
+.g2 .cell.can{background:#fff3cf;border-color:var(--gold)}
 /* 캐릭터 */
 #mas{position:absolute;left:44px;bottom:16px;width:78px;height:78px;z-index:10}
 #mas .body{position:absolute;inset:0;border-radius:46% 46% 42% 42%;background:#ffc94d;border:4px solid #2d2a3a}
@@ -162,6 +178,15 @@ pre span.bad{background:#d8454a;color:#fff}
   </div>
 </div></div>
 
+<div class="scene" id="s-mem"><h2><span>IA-32 / Linux 메모리 구조</span></h2><div class="row">
+  <div style="flex:1;min-width:0"><div class="panel" id="memcode" style="display:none"><pre id="mempre" style="font-size:17px;line-height:1.38"></pre></div><div class="panel term" id="memterm" style="display:none;min-height:0"></div><div class="mcard" id="memcard"></div></div>
+  <div class="memcol" id="memcol"></div>
+</div></div>
+<div class="scene" id="s-pts"><h2><span id="ptst"></span></h2><div class="row"><div id="ptsl" style="display:none"></div><div id="ptsr" style="flex:1;min-width:0"></div></div></div>
+<div class="scene" id="s-grid"><h2><span id="gridt"></span></h2><div class="row">
+  <div style="width:330px"><div class="panel" style="padding:14px 20px"><pre id="gnote" style="font-size:17px;white-space:pre-wrap"></pre></div><div style="margin-top:18px;min-height:60px"><span class="verdict" id="gverdict" style="opacity:0"></span></div></div>
+  <div class="g2" id="g2"></div>
+</div></div>
 <div class="scene" id="s-quiz" style="display:flex;align-items:center"><div class="quiz" style="width:100%">
   <div class="qtag" id="qtag"></div><div class="qtext" id="qtext"></div>
   <div class="opts" id="opts"></div>
@@ -180,7 +205,7 @@ pre span.bad{background:#d8454a;color:#fff}
 
 <div id="mas"><div class="body"></div><div class="eye" id="ey1" style="left:21px"></div><div class="eye" id="ey2" style="right:21px"></div><div class="mouth" id="mouth"></div><div class="q" id="masq">?</div></div>
 <div class="cap"><div id="cap"></div></div>
-<script src="beats.js"></script>
+<script src="old.js"></script><script src="new.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
@@ -199,12 +224,15 @@ const EXT={
  2:`<h3>왜 C는 스스로 검사해 주지 않을까?</h3><div class="scale"><div data-k="x2a" style="border-color:var(--blue)">검사하지 않는다<br><span style="font-size:20px;font-weight:700;color:var(--dim)">빠르다 · 책임은 프로그래머</span></div><div data-k="x2b" style="border-color:var(--green)">매번 검사한다<br><span style="font-size:20px;font-weight:700;color:var(--dim)">안전하다 · 시간이 든다</span></div></div><div data-k="x2c" class="q" style="margin-top:26px;text-align:center;color:var(--purple)">내가 아는 다른 언어는 어느 쪽일까?</div>`,
  3:`<h3>우연이 아니라, 의도라면?</h3><div data-k="x3a" style="display:flex;gap:10px;align-items:center;font-size:24px;font-weight:900;margin-bottom:18px">지금:&nbsp;<div class="cell" style="width:90px">08</div><div class="cell" style="width:90px">04</div><div class="cell" style="width:90px">86</div><div class="cell x" style="width:90px">00</div><span style="color:var(--dim);font-size:20px">우연히 한 바이트</span></div><div data-k="x3b" style="display:flex;gap:10px;align-items:center;font-size:24px;font-weight:900">만약:&nbsp;<div class="cell x" style="width:90px">??</div><div class="cell x" style="width:90px">??</div><div class="cell x" style="width:90px">??</div><div class="cell x" style="width:90px">??</div><span style="color:var(--red);font-size:20px">4바이트 전부 내가 고른 값</span></div>`,
  4:`<h3>쪽지를 바꿔치기한다면</h3><div style="display:flex;gap:60px;align-items:center;margin-top:30px;justify-content:center"><div data-k="x4a" class="note" style="position:static;width:170px;height:150px;font-size:24px;padding-top:30px;text-decoration:line-through;opacity:.5">돌아갈 곳<br>→ main</div><div class="arrow">→</div><div data-k="x4b" class="note" style="position:static;width:190px;height:160px;font-size:25px;padding-top:30px;background:#ff9d94;transform:rotate(-4deg)">여기로<br>오세요<br><span style="font-size:17px">— 공격자</span></div></div>`};
+Object.assign(QUIZ,QUIZX);
+const MEMB=[['kernel','Kernel',2,'FF','C0'],['stack','Stack',1.2,'BF',''],['gap1','',1.6,'','80'],['heap1','Heap',1.6,'7F',''],['dll','DLLs',.8,'40',''],['heap2','Heap',1,'3F',''],['data','Data',.8,'',''],['text','Text',.8,'08','00']];
 const BADGE={ana:['비유','#8456d8'],ext:['생각 넓히기 · 일부는 슬라이드 밖 보충','#2fa866'],quiz:['풀어 보기','#f29d1f']};
 let T=[],END=0,shownAt={},firstOf={},RUNS=[],SIMS=[],ANAS=[];
 const tw=(i,o,k)=>{const [t0,d]=T[i];const [a,b]=o.span||[0,0];return t0+d*(a+(k-o.from-.5)/Math.max(1,o.to-o.from)*(b-a))};
 window.setup=(durs,gap)=>{let t=0.5;T=durs.map(d=>{const a=[t,d];t+=d+gap;return a});END=t+1;
   B.forEach((b,i)=>{(b.add||[]).forEach(([k,f])=>{shownAt[k]=T[i][0]+T[i][1]*f});if(firstOf[b.s]===undefined)firstOf[b.s]=i;if(b.run)RUNS.push(i);if(b.sim)SIMS.push(i);if(b.ana)ANAS.push(i)});
   const st=$('strip');for(let j=0;j<8;j++){const c=document.createElement('div');c.className='sc'+(j>3?' out':'');c.id='sc'+j;st.appendChild(c)}
+  $('memcol').innerHTML=MEMB.map(m=>`<div class="ma" style="height:${m[2]*45}px"><span>${m[3]}</span><span>${m[4]}</span></div><div class="mb${m[0].startsWith('gap')?' ghost':''}" id="mb-${m[0]}" style="height:${m[2]*45}px;${m[0].startsWith('gap')?'background:transparent;':''}">${m[1]}</div>`).join('');
   const pk=$('pkgs');for(let j=0;j<5;j++){const c=document.createElement('div');c.className='pkg';c.id='pk'+j;c.textContent=j+1;pk.appendChild(c)}
   return END};
 window.sfx=()=>{const ev=[];B.forEach((b,i)=>{const [t0,d]=T[i];
@@ -221,6 +249,11 @@ window.sfx=()=>{const ev=[];B.forEach((b,i)=>{const [t0,d]=T[i];
   if(b.quiz){if(b.ph==='ask'){ev.push([t0,'q']);for(let j=0;j<4;j++)ev.push([t0+d*.45+j*.18,'pop2'])}
     if(b.ph==='think')for(let x=0;x<d-.3;x+=1)ev.push([t0+x,'tock']);
     if(b.ph==='reveal')ev.push([t0+.25,'ding'])}
+  if(b.pts)(b.pts.add||[]).forEach(f=>ev.push([t0+d*f,'pop2']));
+  if(b.mem&&b.mem.on.length)ev.push([t0+.15,'pop2']);
+  if(b.grid){const pv=i>0&&B[i-1].grid&&B[i-1].grid.id===b.grid.id?B[i-1].grid:null;let n=0;b.grid.rows.forEach((r,ri)=>r.v.forEach((x,ci)=>{if(pv&&pv.rows[ri]&&(pv.rows[ri].v[ci]!==x||(pv.rows[ri].c||[])[ci]!==(r.c||[])[ci])){ev.push([t0+.3+n*.18,(r.c||[])[ci]==='x'?'bad':'pop']);n++}}));if(b.grid.boom)ev.push([t0+d*b.grid.boom,'error']);if(b.grid.verdict&&b.grid.verdict[0]==='ok')ev.push([t0+d*.6,'ok'])}
+  if(b.ding&&!b.st)ev.push([t0+d*b.ding,'ding']);
+  if(b.shock)ev.push([t0+d*b.shock,'error']);
   if(b.tock)for(let x=0;x<d-.3;x+=1)ev.push([t0+x,'tock']);
  });return ev};
 function center(el){const r=el.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]}
@@ -232,8 +265,8 @@ window.seek=t=>{
   document.querySelectorAll('.scene').forEach(el=>{const id=el.id.slice(2);let o=0,x=0;
     if(id===b.s){o=(prev===b.s||i===0)?1:k;x=(1-o)*70}else if(id===prev&&prev!==b.s){o=1-k;x=-k*70}
     el.style.opacity=o;el.style.transform=`translateX(${x}px)`});
-  const bd=BADGE[b.s];$('badge').style.opacity=bd?1:0;if(bd){$('badge').textContent=bd[0];$('badge').style.background=bd[1];$('badge').style.color='#fff'}
-  const ck=ease(dt/.3);$('cap').textContent=b.say;$('cap').style.opacity=ck;$('cap').style.transform=`translateY(${(1-ck)*10}px)`;
+  const bd=BADGE[b.s]||(b.pts&&b.pts.badge?[b.pts.badge,b.pts.badge==='비유'?'#8456d8':'#2fa866']:null);$('badge').style.opacity=bd?1:0;if(bd){$('badge').textContent=bd[0];$('badge').style.background=bd[1];$('badge').style.color='#fff'}
+  const ck=ease(dt/.3);$('cap').textContent=b.say;$('cap').style.fontSize=b.say.length>118?'20px':b.say.length>95?'22px':'24px';$('cap').style.opacity=ck;$('cap').style.transform=`translateY(${(1-ck)*10}px)`;
   if(b.s==='ext'){if($('ext').dataset.id!==String(b.ext)){$('ext').innerHTML=EXT[b.ext];$('ext').dataset.id=b.ext}
     const a=ease(dt/.45);if(i>0&&B[i-1].s==='ext'){$('ext').style.opacity=a;$('ext').style.transform=`translateY(${(1-a)*24}px)`}else{$('ext').style.opacity=1;$('ext').style.transform='none'}}
   document.querySelectorAll('[data-k]').forEach(el=>{const at=shownAt[el.dataset.k];if(at===undefined)return;const a=(t-at)/.5;el.style.opacity=cl(a*2.5);
@@ -300,6 +333,31 @@ window.seek=t=>{
     if(st.ding&&p>=st.ding&&t-(t0+d*st.ding)<1.2)mood='happy';
     if(st.boom&&p>=st.boom){const a=t-(t0+d*st.boom);if(a<.6){flash=Math.max(flash,.3*(1-a/.6));mood='shock';$('stack').style.transform=`translateX(${Math.sin(a*60)*9*(1-a/.6)}px)`}else $('stack').style.transform='none'}else $('stack').style.transform='none';
   }
+  if(b.s==='mem'){const m=b.mem;MEMB.forEach(x=>{const el=$('mb-'+x[0]);const on=m.on.includes(x[0]);el.className='mb'+(on?' on':'')+(on&&m.nx&&x[0]==='stack'?' nx':'');
+      el.style.transform=on&&dt<.4?`scale(${1+.08*(1-dt/.4)})`:'none'});
+    $('memcard').innerHTML=m.card;const ca=ease(dt/.4);$('memcard').style.opacity=ca;$('memcard').style.transform=`translateY(${(1-ca)*14}px)`;
+    $('memcode').style.display=m.code?'block':'none';if(m.code)$('mempre').innerHTML=MEMCODE.map((l,j)=>`<span class="${(m.hl||[]).includes(j)?'hl':''}">${l.replace(/</g,'&lt;')||' '}</span>`).join('');
+    $('memterm').style.display=m.term?'block':'none';if(m.term){const n=Math.ceil(cl(p/.5)*m.term.length);$('memterm').innerHTML=m.term.slice(0,n).map(l=>`<div>${l}</div>`).join('')}
+    if(b.ding&&dt<1.2&&p>=b.ding)mood='happy'}
+  if(b.s==='pts'){const q=b.pts;$('ptst').textContent=q.t;const L=$('ptsl');
+    if(q.code){L.style.display='block';L.innerHTML='<div class="panel"><pre style="font-size:18px">'+q.code.lines.map((l,j)=>`<span class="${(q.code.bad||[]).includes(j)?'bad':(q.code.hl||[]).includes(j)?'hl':''}">${l.replace(/</g,'&lt;')||' '}</span>`).join('')+'</pre></div>'}
+    else if(q.term){L.style.display='block';const n=Math.ceil(cl(p/.6)*q.term.length);L.innerHTML='<div class="panel term" style="min-width:470px;min-height:0">'+q.term.map((l,j)=>`<div style="opacity:${j<n?1:0}">${l||'&nbsp;'}</div>`).join('')+'</div>'}
+    else L.style.display='none';
+    $('ptsr').innerHTML=q.items.map((h,j)=>{let a=1;if(j>=q.upto){const f=(q.add||[])[j-q.upto];a=f===undefined?0:(t-(t0+d*f))/.45}
+      return `<div class="pitem" style="opacity:${cl(a*2.5)};transform:${a<1?`translateY(${(1-back(cl(a)))*20}px) scale(${.92+.08*back(cl(a))})`:'none'}">${h}</div>`}).join('');
+    if(b.shock&&p>=b.shock){const a=t-(t0+d*b.shock);if(a<.5){flash=.25*(1-a/.5);mood='shock'}}}
+  if(b.s==='grid'){const g=b.grid;$('gridt').textContent=g.t;const pv=i>0&&B[i-1].grid&&B[i-1].grid.id===g.id?B[i-1].grid:null;let n=0,h='';
+    const sw=g.sweepUp?Math.floor(cl((p-.3)/.5,0,.999)*g.rows.length):-1;
+    g.rows.forEach((r,ri)=>{h+=`<div class="lab">${r.lab}</div>`;const wide=r.v.length===1;
+      r.v.forEach((x,ci)=>{const cls=(r.c||[])[ci]||'';let tr='none';const ch=pv&&pv.rows[ri]&&(pv.rows[ri].v[ci]!==x||(pv.rows[ri].c||[])[ci]!==cls);
+        if(ch){const a=t-(t0+.3+n*.18);n++;if(a<0){x=pv.rows[ri].v[ci];}else if(a<.3)tr=`scale(${1+.25*(1-a/.3)})`;else if(cls==='x'&&a<.75)tr=`translateX(${Math.sin(a*55)*6*(1-(a-.3)/.45)}px)`;if(cls==='x'&&a>=0&&a<.4){flash=Math.max(flash,.14*(1-a/.4));mood='shock'}}
+        const foc=(g.focus||[]).includes(ri)||(sw>=0&&g.rows.length-1-sw===ri);
+        h+=`<div class="cell ${cls}${wide?' wide':''}" style="transform:${tr};${foc?`box-shadow:0 0 0 4px #f29d1f, 0 0 ${14+8*Math.sin(t*6)}px #f29d1f88`:''}">${x}</div>`});
+      h+=`<div class="side">${r.side||''}</div>`});
+    $('g2').innerHTML=h;$('gnote').innerHTML=(g.note||[]).map(x=>`<span${/<b>/.test(x)?' class="hl"':''}>${x}</span>`).join('');
+    const v=$('gverdict');if(g.verdict&&p>.45){const a=back((t-(t0+d*.45))/.4);v.className='verdict '+g.verdict[0];v.textContent=g.verdict[1];v.style.opacity=1;v.style.transform=`scale(${a})`}else v.style.opacity=0;
+    if(g.boom&&p>=g.boom){const a=t-(t0+d*g.boom);if(a<.6){flash=Math.max(flash,.28*(1-a/.6));mood='shock';$('g2').style.transform=`translateX(${Math.sin(a*60)*8*(1-a/.6)}px)`}else $('g2').style.transform='none'}else $('g2').style.transform='none';
+    if(b.ding&&p>=b.ding)mood='happy'}
   if(!chip)$('chip').style.opacity=0;
   if(b.s==='quiz'){const Q=QUIZ[b.quiz];$('qtag').textContent=Q.tag;$('qtext').textContent=Q.q;const reveal=b.ph==='reveal';
     $('opts').innerHTML=Q.o.map((o,j)=>{let a=1;if(b.ph==='ask')a=(t-(t0+d*.45+j*.18))/.3;

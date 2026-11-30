@@ -1,7 +1,7 @@
 # 인강 스튜디오 (전공 공부용)
 
 강의 슬라이드의 **내용을 바탕으로** 인강처럼 설명하고, 문제에서 멈춰 직접 답을 누르는 학습 페이지를 만든다.
-과외 도구 tutorkit과는 별개. 지금은 견본 한 편(Buffer Overflow, 슬라이드 5~11쪽)과 그것을 만든 도구가 들어 있다.
+과외 도구 tutorkit과는 별개. 지금은 강의 한 편(Buffer Overflow, 슬라이드 1~29쪽 전체 · 23분 · 문제 51개)과 그것을 만든 도구가 들어 있다.
 결정 사항은 `docs/결정.md`.
 
 교수님 슬라이드에서 나온 내용이므로 **비공개 · 본인 공부용**. 슬라이드 PDF는 저장소에 넣지 않는다 (.gitignore).
@@ -9,7 +9,9 @@
 ## 구조
 
     lectures/buffer-overflow/
-      beats.js     대본 + 화면 지시 (say 자막 · tts 읽을 글 · dur 소리 없는 비트 · 장면별 지시)
+      old.js       대본 + 화면 지시, 5~11쪽 (say 자막 · tts 읽을 글 · dur 소리 없는 비트 · 장면별 지시)
+      new.js       2~4쪽 · 12~29쪽 (데이터로 부르는 장면: mem 메모리 지도 · pts 목록/코드/터미널 · grid 스택 칸) + 전체 순서(BEATS)
+      mk.js        대본에서 beats.json(목소리용) · dur.json 만들기
       page.html    장면과 엔진 — window.setup(길이들, 간격) · window.seek(초) · window.sfx()
       dur.json     비트별 소리 길이(초)
       shell.html   재생기(강의 전체 = 영상 하나 · 슬라이드별 챕터 타임라인 · 방향키 · 멈추는 문제 · 공책 문제 · 결과)

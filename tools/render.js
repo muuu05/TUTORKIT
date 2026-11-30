@@ -1,7 +1,7 @@
 const { chromium } = require('playwright'); const fs = require('fs'); const { spawn } = require('child_process');
 (async () => {
   const [dir, mode] = [process.argv[2], process.argv[3]];
-  const durs = JSON.parse(fs.readFileSync(dir + '/dur.json')); const beats = JSON.parse(fs.readFileSync(dir + '/beats.json'));
+  const durs = JSON.parse(fs.readFileSync(dir + '/dur.json'));
   const FPS = 15, GAP = 0.45;
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: mode === 'check' ? 1 : 1.5 });
   const errs = []; p.on('pageerror', e => errs.push(String(e)));
