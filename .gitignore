@@ -1,0 +1,7 @@
+*.pdf
+*.wav
+*.mp4
+*_voice/
+node_modules/
+__pycache__/
+chk-*.jpg

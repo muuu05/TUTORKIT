@@ -1,0 +1,161 @@
+<title>Buffer Overflow 인강</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
+<style>
+/*STAGE_CSS*/
+/* ---- 재생기 (무대 밖) ---- */
+:root{--p-bg:#f6efe1;--p-card:#fff;--p-ink:#2d2a3a;--p-dim:#857e6e;--p-line:#e6dcc6;--p-blue:#3f6fe6;--p-gold:#e08a00;--p-green:#23915a;--p-red:#d23c41;color-scheme:light}
+body{background:var(--p-bg);color:var(--p-ink);font:16px/1.6 "Noto Sans KR",sans-serif;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:14px 40px}
+.pw{max-width:1100px;margin:0 auto;display:grid;gap:12px}
+.pw *{box-sizing:border-box}
+#frame{position:relative;width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#fdf6e9;border:2px solid var(--p-line)}
+#start{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:#fdf6e9e6;border:0;cursor:pointer;font:900 22px "Noto Sans KR",sans-serif;color:var(--p-ink);flex-direction:column;gap:10px}
+#start span{width:84px;height:84px;border-radius:50%;background:var(--p-blue);color:#fff;display:flex;align-items:center;justify-content:center;font-size:34px;padding-left:6px}
+.ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pb{font:700 15px "Noto Sans KR",sans-serif;padding:8px 14px;border-radius:10px;border:2px solid var(--p-line);background:var(--p-card);color:var(--p-ink);cursor:pointer;min-height:42px}
+.pb.pri{background:var(--p-blue);border-color:var(--p-blue);color:#fff}
+.pb:focus-visible,.chap:focus-visible,.o:focus-visible{outline:3px solid var(--p-gold);outline-offset:2px}
+.keys{font-size:13px;color:var(--p-dim)}
+@media (pointer:coarse){.keys{display:none}}
+#time{font:700 14px "IBM Plex Mono",monospace;color:var(--p-dim);margin-left:auto;font-variant-numeric:tabular-nums}
+#tl{position:relative;height:16px;border-radius:8px;background:#e9dfc9;cursor:pointer;touch-action:none}
+#tlf{position:absolute;left:0;top:0;bottom:0;border-radius:8px;background:var(--p-blue);pointer-events:none}
+#tl i{position:absolute;top:0;bottom:0;width:2px;background:#fff;pointer-events:none}
+#tl b{position:absolute;top:-4px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--p-gold);border:2px solid #fff;pointer-events:none}
+#chaps{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.chap{flex:none;font:700 13px "Noto Sans KR",sans-serif;padding:6px 12px;border-radius:999px;border:2px solid var(--p-line);background:var(--p-card);color:var(--p-ink);cursor:pointer;white-space:nowrap}
+.chap.on{background:var(--p-ink);border-color:var(--p-ink);color:#fff}
+#panel{background:var(--p-card);border:2px solid var(--p-line);border-radius:16px;padding:18px;display:grid;gap:12px}
+#panel h3{margin:0;font-size:15px;color:var(--p-dim);font-weight:700}
+.lv{display:inline-block;font-size:12px;font-weight:900;padding:2px 10px;border-radius:999px;color:#fff;margin-right:8px;vertical-align:2px}
+.lv.l1{background:var(--p-green)}.lv.l2{background:var(--p-gold)}.lv.l3{background:var(--p-red)}.lv.l4{background:#7a4fd0}
+.nb{font-size:15px;margin:0;padding:10px 14px;border-radius:12px;border:2px dashed var(--p-line);color:var(--p-dim)}
+.sol{font-size:15px;margin:0;padding:12px 16px;border-radius:12px;background:#f3edff;line-height:1.75}
+.sol table{border-collapse:collapse;margin:6px 0;font:700 14px "IBM Plex Mono",monospace}.sol td,.sol th{border:1px solid #cdbff0;padding:3px 9px;text-align:center}
+.solw{overflow-x:auto}
+.qq{font-size:18px;font-weight:700;line-height:1.5;margin:0}
+.os{display:grid;gap:8px}
+.o{text-align:left;font:500 16px "Noto Sans KR",sans-serif;padding:11px 14px;border-radius:12px;border:2px solid var(--p-line);background:#fffaf0;color:var(--p-ink);cursor:pointer;min-height:46px}
+.o code,.qq code,.why code{font:700 .95em "IBM Plex Mono",monospace;background:#f1e8d4;padding:1px 5px;border-radius:5px}
+.o.right{background:#d6f5e2;border-color:var(--p-green)}.o.wrong{background:#ffdcd8;border-color:var(--p-red)}
+.why{font-size:15px;margin:0;padding:10px 14px;border-radius:12px;background:#f7f1e3}
+.sum{font-size:15px;margin:0}
+.sum li{margin:2px 0}
+.note{font-size:13px;color:var(--p-dim);margin:0}
+</style>
+<div class="pw">
+  <div id="frame">
+    <div id="stage"><!--STAGE--></div>
+    <button id="start"><span>▶</span>눌러서 시작</button>
+  </div>
+  <div id="tl" role="slider" aria-label="재생 위치" tabindex="0"><div id="tlf"></div></div>
+  <div class="ctl">
+    <button class="pb pri" id="play">▶ 재생</button>
+        <button class="pb" id="speed">1.0배</button>
+    <span class="keys">← → 5초 · Shift 30초 · 스페이스 재생/멈춤</span><span id="time">0:00 / 0:00</span>
+  </div>
+  <div id="chaps" aria-label="슬라이드별 챕터"></div>
+  <div id="panel" hidden></div>
+  <p class="note">슬라이드 5~11쪽을 바탕으로 만든 견본이에요. 문제가 나오면 영상이 멈추고, 답을 고르면 이어져요. 보라색 "공책" 문제는 직접 써서 푼 뒤 풀이와 맞춰 보는 문제예요. "비유"와 "생각 넓히기" 일부, 그리고 문제는 슬라이드에 없는 내용을 포함해요. 본인 공부용으로만 써 주세요.</p>
+</div>
+<audio id="au" src="lecture.mp3" preload="auto"></audio>
+<script>
+/*BEATS*/
+/*ENGINE*/
+// ---------------- 재생기 ----------------
+const DURS=/*DURS*/;
+const CH=[[0,'시작'],[2,'비유'],[6,'5쪽 · 문제의 코드'],[14,'6쪽 · gets'],[23,'8쪽 · 스택 프레임'],[29,'7쪽 · 실제 값'],[32,'9쪽 · "123"'],[34,'10쪽 · "12345"'],[40,'11쪽 · "12345678"'],[48,'정리']];
+const c=s=>s.replace(/`([^`]+)`/g,'<code>$1</code>');
+// 멈추는 곳: at = 이 비트가 시작될 때 멈춤, resume = 이어서 볼 비트. lv 1 기본 · 2 응용 · 3 심화
+const STOPS=[
+ {at:12,resume:13,title:'영상 속 문제',items:[{lv:1,q:'`buf`는 4바이트. "1234"를 입력하면 메모리에 실제로 쓰이는 건 몇 바이트일까요?',o:['3바이트','4바이트','5바이트','8바이트'],a:2,why:'글자 4개 뒤에 널 문자(`00`) 하나가 더 붙어서 5바이트예요. 이어지는 설명을 보세요.'}]},
+ {at:14,resume:14,title:'5쪽 연습 문제',items:[
+  {lv:1,q:'`char buf[4]`에 `gets`로 넘치지 않게 받을 수 있는 입력은 최대 몇 글자일까요?',o:['2글자','3글자','4글자','5글자'],a:1,why:'널 문자 자리 1바이트가 필요해서 3글자까지예요. 4글자면 널 문자가 buf 밖에 쓰여요.'},
+  {lv:2,q:'"1234"를 입력했을 때 `buf` 밖에 쓰이는 바이트는 몇 개이고, 그 값은 무엇일까요?',o:['0개 — 넘치지 않는다','1개 — `00`','1개 — `34`','2개 — `34`, `00`'],a:1,why:'31 32 33 34가 buf[0]~buf[3]을 채우고, 널 문자 `00` 1바이트만 buf 밖으로 나가요.'},
+  {lv:3,q:'실행 결과에서 "1234"는 정상처럼 보이고 "12345"는 죽었어요. 이 결과만 보고 내릴 수 있는 가장 정확한 결론은?',o:['"1234"는 메모리를 넘지 않았다','넘쳤는지와 프로그램이 죽는지는 별개다 — 넘쳐도 티가 안 날 수 있다','5글자부터 운영체제가 입력을 막는다','`puts`가 5글자 이상을 출력하지 못한다'],a:1,why:'"1234"도 1바이트 넘쳤지만 죽지 않았어요. 죽지 않았다고 안전한 건 아니라는 게 이 예제의 핵심이에요.'}]},
+ {at:23,resume:23,title:'6쪽 연습 문제',items:[
+  {lv:1,q:'`gets`의 반복문이 멈추는 조건을 모두 고른 것은?',o:['버퍼가 가득 찼을 때','줄바꿈(`\\n`)이나 파일 끝(EOF)을 만났을 때','널 문자를 읽었을 때','4글자를 읽었을 때'],a:1,why:'`while (c != EOF && c != \'\\n\')` — 조건은 이 둘뿐이고 버퍼 크기는 확인하지 않아요.'},
+  {lv:2,q:'다음 중 슬라이드가 말한 "같은 문제"를 갖지 <u>않는</u> 호출은?',o:['`strcpy(dst, src)`','`scanf("%s", buf)`','`fgets(buf, 4, stdin)`','`gets(buf)`'],a:2,why:'`fgets`는 읽을 최대 크기를 인자로 받아요. 나머지는 길이를 모른 채 끝까지 써요.'},
+  {lv:3,q:'줄바꿈 전까지 n글자를 입력하면, 이 `gets` 구현이 `dest`부터 쓰는 바이트는 모두 몇 개일까요?',o:['n − 1','n','n + 1','n + 2'],a:2,why:'반복문이 n글자를 쓰고, 반복이 끝난 뒤 `*p = \'\\0\'`으로 1바이트를 더 써요. 줄바꿈 자체는 쓰지 않아요.'},
+  {lv:4,q:'`gets` 코드를 손으로 추적해 보세요. 입력이 `ab⏎`일 때 ① 반복마다 `c`의 값과 쓰는 위치(`dest`에서 몇 번째 칸)를 표로 쓰고, ② `getc`가 모두 몇 번 호출되는지, ③ `dest`에 쓰이는 바이트를 순서대로 16진수로 적어 보세요. (\'a\'=`61`, \'b\'=`62`)',
+   sol:'<table><tr><th>시점</th><th>c</th><th>쓰는 곳</th><th>쓴 값</th></tr><tr><td>반복 1</td><td>\'a\'</td><td>dest[0]</td><td>61</td></tr><tr><td>반복 2</td><td>\'b\'</td><td>dest[1]</td><td>62</td></tr><tr><td>반복 끝</td><td>\'\\n\'</td><td>dest[2]</td><td>00</td></tr></table>② `getc`는 3번 호출돼요. 반복 전에 1번(\'a\'), 반복 안에서 2번(\'b\', 줄바꿈).<br>③ `61 62 00`. 줄바꿈은 조건 검사에서 걸러져 쓰이지 않고, 대신 널 문자가 쓰여요. 그래서 n글자 입력이면 항상 n+1바이트예요.'}]},
+ {at:31,resume:31,title:'7·8쪽 연습 문제',items:[
+  {lv:1,q:'`echo`의 스택에서 `buf` 바로 위(높은 주소 쪽)에 있는 것은?',o:['반환 주소','저장된 `%ebp`','`main`의 지역 변수','`gets`의 스택 프레임'],a:1,why:'아래에서부터 buf → 저장된 %ebp → 반환 주소 순서예요.'},
+  {lv:2,q:'`leal -4(%ebp),%eax`가 `%eax`에 넣는 값은?',o:['`buf`의 시작 주소','`buf[3]`에 들어 있는 값','저장된 `%ebp`의 값','반환 주소'],a:0,why:'`%ebp`에서 4를 뺀 주소, 즉 buf가 시작하는 주소를 계산해요. (슬라이드 주석: compute buf as %ebp-4)'},
+  {lv:3,q:'`buf[0]`의 주소가 A라면, 반환 주소의 가장 낮은 바이트(그림의 `4d`)는 어느 주소에 있을까요?',o:['A + 4','A + 7','A + 8','A + 12'],a:2,why:'buf 4바이트(A~A+3), 저장된 %ebp 4바이트(A+4~A+7) 다음이라 A+8이에요.'},
+  {lv:4,q:'스택 그림을 직접 그려 보세요. `char buf[4]`를 `char buf[8]`로 바꾸고, buf가 `%ebp-8`에서 시작한다고 가정해요(buf와 저장된 `%ebp` 사이에 빈 칸이 없다는 가정). ① 낮은 주소부터 12바이트(buf 8칸, 저장된 %ebp 4칸)와 그 위 반환 주소 4칸을 그리고, ② 저장된 `%ebp`가 처음 손상되는 최소 입력 글자 수, ③ 반환 주소가 처음 바뀌는 최소 입력 글자 수를 구해 보세요.',
+   sol:'① 아래에서부터 buf[0]~buf[7] (8칸) → 저장된 %ebp (4칸) → 반환 주소 (4칸).<br>② <b>8글자</b>. 8글자가 buf를 꽉 채우고, 9번째 바이트인 널 문자가 저장된 %ebp의 맨 아래 바이트를 덮어요.<br>③ <b>12글자</b>. 8 + 4 = 12글자가 buf와 저장된 %ebp를 채우고, 13번째 바이트인 널 문자가 반환 주소의 맨 아래 바이트에 닿아요.<br>일반화하면 buf가 N바이트일 때 각각 N글자, N+4글자예요. 원래 예제(N=4)의 4글자·8글자와 같은 규칙이에요. 단, 실제 컴파일러는 buf와 %ebp 사이에 빈 칸을 둘 수 있어서 이 문제는 가정을 둔 거예요.'}]},
+ {at:35,resume:36,title:'영상 속 예제',items:[{lv:2,q:'"12345"를 입력하면 저장된 `%ebp`(원래 `0xbffff8f8`)는 어떤 값이 될까요?',o:['`0xbffff8f8` (그대로)','`0xbfff0035`','`0x3500f8f8`','`0x00000035`'],a:1,why:'다섯 번째 글자 `35`와 널 문자 `00`이 아래 두 바이트를 덮어요. 풀이를 이어서 보세요.'}]},
+ {at:41,resume:42,title:'영상 속 문제',items:[{lv:2,q:'반환 주소가 바뀌기 시작하려면 최소 몇 글자를 입력해야 할까요?',o:['4글자','5글자','8글자','9글자'],a:2,why:'8글자가 buf와 저장된 %ebp를 채우고, 아홉 번째 바이트인 널 문자가 반환 주소에 닿아요.'}]},
+ {at:48,resume:48,title:'9~11쪽 연습 문제',items:[
+  {lv:1,q:'"123"을 입력한 뒤 `buf[3]`에 들어 있는 값은?',o:['`33`','`00`','`xx` (그대로)','`31`'],a:1,why:'31 32 33이 buf[0]~buf[2]에, 널 문자 `00`이 buf[3]에 들어가요.'},
+  {lv:2,q:'"1234567"(7글자)을 입력하면 저장된 `%ebp`는 어떤 값이 될까요?',o:['`0x00373635`','`0x35363700`','`0x37363500`','`0xbf373635`'],a:0,why:'`35 36 37`이 아래 세 바이트에, 널 문자 `00`이 맨 위 바이트에 들어가요. 높은 자리부터 읽으면 00 37 36 35. 반환 주소는 아직 그대로예요.'},
+  {lv:3,q:'반환 주소가 `0x08040041`이 되는 입력은? (\'A\'의 아스키 코드는 `41`)',o:['`"12345678A"`','`"A12345678"`','`"1234A"`','`"123456789A"`'],a:0,why:'앞 8글자가 buf와 %ebp를 채우고, 9번째 글자 A(`41`)가 반환 주소의 맨 아래 바이트에, 널 문자가 그 다음 바이트(`86`→`00`)에 들어가요.'},
+  {lv:3,q:'반환 주소 4바이트를 전부 내가 고른 값으로 덮으려고 12글자를 입력했어요. 이때 스택에 쓰이는 바이트는 모두 몇 개이고, 마지막 바이트는 어디에 닿을까요?',o:['12개 — 반환 주소의 맨 위 바이트','13개 — 반환 주소 바로 위, `main`의 스택 프레임','13개 — `buf[0]`으로 되돌아온다','16개 — 4바이트 단위로 맞춰 쓴다'],a:1,why:'12글자 + 널 문자 = 13바이트. 4 + 4 + 4 = 12바이트가 반환 주소까지 채우고, 널 문자는 그 위 칸을 덮어요.'},
+  {lv:4,q:'입력이 `ABCDEFGHIJ`(10글자)일 때, 스택 12칸(buf, 저장된 %ebp, 반환 주소)을 전부 채워 그리고 ① 저장된 `%ebp` ② 반환 주소를 16진수로 구해 보세요. (\'A\'=`41`, \'B\'=`42`, …, \'J\'=`4a`, 원래 값은 %ebp `0xbffff8f8`, 반환 주소 `0x0804864d`)',
+   sol:'쓰이는 바이트는 `41 42 43 44 45 46 47 48 49 4a 00` — 11개예요.<table><tr><th></th><th>[3]</th><th>[2]</th><th>[1]</th><th>[0]</th></tr><tr><th>반환 주소</th><td>08</td><td>00</td><td>4a</td><td>49</td></tr><tr><th>저장된 %ebp</th><td>48</td><td>47</td><td>46</td><td>45</td></tr><tr><th>buf</th><td>44</td><td>43</td><td>42</td><td>41</td></tr></table>① 저장된 %ebp = <b>`0x48474645`</b><br>② 반환 주소 = <b>`0x08004a49`</b>. I(`49`), J(`4a`)가 아래 두 바이트에, 널 문자가 세 번째 바이트(`04`→`00`)에 들어가고 맨 위 `08`만 남아요.'},
+  {lv:4,q:'이 프로그램에서 입력만으로 반환 주소를 정확히 `0x08048500`으로 만들 수 있을까요? 입력 글자 수 n = 8, 9, 10, 11, 12일 때 반환 주소가 각각 어떤 모양이 되는지 먼저 정리한 다음 판단해 보세요. (n번째 글자의 아스키 값을 cₙ이라고 쓰세요.)',
+   sol:'<table><tr><th>n</th><th>반환 주소</th></tr><tr><td>8</td><td>08 04 86 <b>00</b></td></tr><tr><td>9</td><td>08 04 <b>00</b> c₉</td></tr><tr><td>10</td><td>08 <b>00</b> c₁₀ c₉</td></tr><tr><td>11</td><td><b>00</b> c₁₁ c₁₀ c₉</td></tr><tr><td>12</td><td>c₁₂ c₁₁ c₁₀ c₉ (널 문자는 그 위 칸)</td></tr></table><b>만들 수 없어요.</b> `0x08048500`이 되려면 맨 아래 바이트가 `00`, 그 위가 `85`, 위쪽 `08 04`는 그대로여야 해요. 위쪽 두 바이트가 그대로이려면 쓰기가 아래 두 바이트 안에서 끝나야 하는데(n = 8 또는 9), n=8이면 둘째 바이트가 `86` 그대로이고, n=9이면 둘째 바이트가 널 문자 `00`이 돼요. 마지막에 쓴 바이트 바로 다음은 항상 `00`이 된다는 점이 제약이에요. 공격자가 주소를 고를 때 널 바이트가 왜 골칫거리인지 보여 주는 예예요.'}]},
+];
+const au=$('au'),GAP=.45;
+const total=window.setup(DURS,GAP);
+const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let res=store.get('bofplay.res',{}),passed={},stopNow=null,lastT=0;
+function fit(){const w=$('frame').clientWidth;$('stage').style.transform='scale('+(w/1280)+')'}
+addEventListener('resize',fit);fit();
+// 타임라인
+const tl=$('tl');
+CH.forEach(([bi,name],j)=>{if(j){const i=document.createElement('i');i.style.left=(100*T[bi][0]/total)+'%';tl.appendChild(i)}
+  const b=document.createElement('button');b.className='chap';b.textContent=name;b.onclick=()=>jump(T[bi][0]-.1);$('chaps').appendChild(b)});
+STOPS.forEach(s=>{const b=document.createElement('b');b.style.left=(100*T[s.at][0]/total)+'%';tl.appendChild(b)});
+function chapterAt(t){let k=0;CH.forEach(([bi],j)=>{if(t>=T[bi][0]-.2)k=j});return k}
+function paint(){const t=au.currentTime||0;window.seek(Math.min(t,total-.05));$('tlf').style.width=(100*t/total)+'%';
+  $('time').textContent=fmt(t)+' / '+fmt(total);const k=chapterAt(t);[...$('chaps').children].forEach((el,j)=>el.classList.toggle('on',j===k));
+  $('play').textContent=au.paused?'▶ 재생':'❚❚ 멈춤'}
+function loop(){const t=au.currentTime||0;
+  if(!au.paused&&!stopNow)for(const s of STOPS){const at=T[s.at][0]-.25;if(lastT<at&&t>=at&&!passed[s.at]){passed[s.at]=1;au.pause();au.currentTime=at;openStop(s);break}}
+  lastT=t;paint();requestAnimationFrame(loop)}
+function jump(t){closeStop();au.currentTime=Math.max(0,Math.min(total-.2,t));lastT=au.currentTime;STOPS.forEach(s=>{if(T[s.at][0]-.25>au.currentTime)passed[s.at]=0});paint()}
+function play(){$('start').hidden=true;if(stopNow)return;au.play().catch(()=>{})}
+$('start').onclick=play;
+$('play').onclick=()=>{if(au.paused)play();else au.pause()};
+addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,textarea'))return;
+  if(e.key==='ArrowLeft'){e.preventDefault();jump((au.currentTime||0)-(e.shiftKey?30:5))}
+  else if(e.key==='ArrowRight'){e.preventDefault();jump((au.currentTime||0)+(e.shiftKey?30:5))}
+  else if(e.key===' '&&!(e.target.closest&&e.target.closest('button'))){e.preventDefault();if(au.paused)play();else au.pause()}});
+const SP=[1,1.25,1.5,.8];let spi=0;$('speed').onclick=()=>{spi=(spi+1)%SP.length;au.playbackRate=SP[spi];$('speed').textContent=SP[spi].toFixed(SP[spi]===1.25?2:1)+'배'};
+function tlSeek(e){const r=tl.getBoundingClientRect();jump(total*Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)))}
+tl.addEventListener('pointerdown',e=>{tl.setPointerCapture(e.pointerId);tlSeek(e)});tl.addEventListener('pointermove',e=>{if(e.buttons)tlSeek(e)});
+// 문제 패널
+const LV={1:'기본',2:'응용',3:'심화',4:'공책'};
+function closeStop(){stopNow=null;$('panel').hidden=true}
+function openStop(s){stopNow=s;let k=0;const P=$('panel');P.hidden=false;
+  const show=()=>{const it=s.items[k];const key=s.at+'.'+k;const prev=res[key];
+    P.innerHTML=`<h3>${s.title} · ${k+1} / ${s.items.length}</h3><p class="qq"><span class="lv l${it.lv}">${LV[it.lv]}</span>${c(it.q)}</p><div class="os"></div><div id="fb"></div>`;
+    const os=P.querySelector('.os');let done=false;
+    if(!it.o){os.innerHTML='<p class="nb">공책에 직접 풀어 보세요. 다 풀었으면 풀이를 열어 맞춰 보세요.</p><div class="ctl"><button class="pb pri" id="so">풀이 보기</button></div>';
+      $('so').onclick=()=>{const last=k===s.items.length-1;os.innerHTML='<div class="solw"><div class="sol">'+c(it.sol)+'</div></div>';
+        $('fb').innerHTML='<div class="ctl" style="margin-top:4px"><span style="font-weight:700">내 풀이는?</span><button class="pb" id="y1">맞았어요</button><button class="pb" id="y0">틀렸어요</button></div>';
+        const go=v=>{if(res[key]===undefined){res[key]=v;store.set('bofplay.res',res)}
+          if(last){const r=s.resume;closeStop();au.currentTime=T[r][0]-.2;lastT=au.currentTime;passed[s.at]=1;au.play().catch(()=>{})}else{k++;show()}};
+        $('y1').onclick=()=>go(1);$('y0').onclick=()=>go(0)}}
+
+    const finish=pick=>{done=true;[...os.children].forEach((b,j)=>{b.disabled=true;if(j===it.a)b.classList.add('right');else if(j===pick)b.classList.add('wrong')});
+      if(res[key]===undefined){res[key]=pick===it.a?1:0;store.set('bofplay.res',res)}
+      const last=k===s.items.length-1;
+      $('fb').innerHTML=`<p class="why"><b>${pick===it.a?'맞았어요.':'아쉬워요.'}</b> ${c(it.why)}</p><div class="ctl" style="margin-top:10px"><button class="pb pri" id="nx">${last?'영상 이어 보기 →':'다음 문제 →'}</button></div>`;
+      $('nx').onclick=()=>{if(last){const r=s.resume;closeStop();au.currentTime=T[r][0]-.2;lastT=au.currentTime;passed[s.at]=1;au.play().catch(()=>{})}else{k++;show()}};$('nx').focus()};
+    (it.o||[]).forEach((txt,j)=>{const b=document.createElement('button');b.className='o';b.innerHTML='<b>'+'ABCD'[j]+'.</b> '+c(txt);b.onclick=()=>{if(!done)finish(j)};os.appendChild(b)});
+    const sk=document.createElement('button');sk.className='pb';sk.textContent='건너뛰기';sk.style.justifySelf='start';sk.onclick=()=>{const r=s.resume;closeStop();au.currentTime=T[r][0]-.2;lastT=au.currentTime;au.play().catch(()=>{})};P.appendChild(sk);
+    P.scrollIntoView({block:'nearest',behavior:'smooth'})};
+  show()}
+au.addEventListener('ended',()=>{const keys=[];STOPS.forEach(s=>s.items.forEach((it,k)=>keys.push([s,k,it])));
+  const ok=keys.filter(([s,k])=>res[s.at+'.'+k]===1).length,tried=keys.filter(([s,k])=>res[s.at+'.'+k]!==undefined).length;
+  const by=[1,2,3,4].map(l=>{const a=keys.filter(([s,k,it])=>it.lv===l);return LV[l]+' '+a.filter(([s,k])=>res[s.at+'.'+k]===1).length+'/'+a.length}).join(' · ');
+  const wrong=keys.filter(([s,k])=>res[s.at+'.'+k]===0);const P=$('panel');P.hidden=false;
+  P.innerHTML=`<h3>결과 (처음 고른 답 기준)</h3><p class="qq">${keys.length}문제 중 ${ok}문제 정답 <span style="font-weight:500;font-size:15px">(푼 문제 ${tried}개 · ${by})</span></p>`+(wrong.length?'<p class="sum">다시 볼 곳:</p>':'')+'<div class="ctl" id="wr"></div><div class="ctl"><button class="pb" id="rs">기록 지우고 처음부터</button></div>';
+  wrong.forEach(([s,k])=>{const b=document.createElement('button');b.className='pb';b.textContent=s.title+' '+(k+1)+'번';b.onclick=()=>{jump(T[s.at][0]-8);passed[s.at]=0;play()};$('wr').appendChild(b)});
+  $('rs').onclick=()=>{res={};store.set('bofplay.res',res);passed={};jump(0);$('start').hidden=false}});
+paint();requestAnimationFrame(loop);
+</script>

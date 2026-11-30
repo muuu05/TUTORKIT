@@ -1,0 +1,327 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0}
+:root{--bg:#fdf6e9;--ink:#2d2a3a;--dim:#8d8676;--line:#eadfc8;--card:#fff;--blue:#3f6fe6;--bluebg:#dde8ff;--gold:#f29d1f;--goldbg:#ffedc9;--green:#2fa866;--greenbg:#d6f5e2;--red:#e5484d;--redbg:#ffdcd8;--purple:#8456d8}
+body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--ink);font:22px/1.5 "Noto Sans CJK KR",sans-serif;
+ background-image:radial-gradient(#ecdfc4 1.4px,transparent 1.4px);background-size:28px 28px}
+.mono{font-family:"DejaVu Sans Mono",monospace}
+#bar{position:absolute;top:0;left:0;height:7px;background:linear-gradient(90deg,#3f6fe6,#8456d8);z-index:9;border-radius:0 4px 4px 0}
+#flash{position:absolute;inset:0;background:#ff3b30;opacity:0;z-index:8;pointer-events:none}
+.scene{position:absolute;inset:0 0 108px 0;padding:36px 56px;opacity:0}
+.cap{position:absolute;left:0;right:0;bottom:0;height:108px;background:#fff;border-top:3px solid var(--line);padding:0 50px 0 150px;display:flex;align-items:center;font-size:24px;line-height:1.45;font-weight:500}
+.chap{position:absolute;top:18px;right:28px;font-size:14px;color:var(--dim);letter-spacing:.06em;font-weight:700}
+#badge{position:absolute;top:14px;left:56px;font-size:15px;font-weight:900;padding:3px 14px;border-radius:999px;z-index:6;opacity:0}
+h1{font-size:92px;font-weight:900;letter-spacing:-.03em;line-height:1.1}
+h1 em{font-style:normal;color:var(--blue)}
+h2{font-size:32px;font-weight:900;margin:14px 0 18px}
+h2 span{background:linear-gradient(transparent 58%,#ffe08a 58%);padding:0 4px}
+.q{font-size:32px;color:var(--gold);font-weight:900}
+.row{display:flex;gap:32px;align-items:flex-start}
+.panel{background:#262b3d;color:#eef1f8;border-radius:18px;padding:18px 24px;box-shadow:0 8px 0 #0000000f}
+pre{font:20px/1.5 "DejaVu Sans Mono",monospace;white-space:pre}
+pre span{display:block;padding:0 10px;border-radius:7px;margin:0 -10px}
+pre span.hl{background:#4b6fd6;color:#fff}
+pre span.bad{background:#d8454a;color:#fff}
+.cm{color:#8f98b3}
+.term{background:#14161f;min-width:430px;min-height:340px}
+.term div{font:20px/1.55 "DejaVu Sans Mono",monospace;min-height:31px}
+.err{color:#ff8f86;font-weight:700}.ok{color:#7fe3a8}
+.card{border-radius:18px;padding:16px 22px;font-size:24px;font-weight:900;margin-bottom:14px;background:#fff;border:3px solid var(--line);box-shadow:0 6px 0 #0000000d}
+.card.red{background:var(--redbg);border-color:var(--red);color:#8f1d22}
+.pill{display:inline-block;background:#fff;border:3px solid var(--line);border-radius:999px;padding:8px 22px;font-weight:900;font-size:24px;margin:0 10px 12px 0;box-shadow:0 5px 0 #0000000d}
+.pill b{color:var(--blue);margin-right:8px}
+.strip{display:flex;gap:7px;margin-top:8px}
+.sc{width:60px;height:60px;border-radius:14px;border:3px solid var(--blue);background:#fff;display:flex;align-items:center;justify-content:center;font:700 24px "DejaVu Sans Mono",monospace}
+.sc.out{border-color:#d9cfb8;border-style:dashed;background:transparent}
+.sc.w{background:var(--greenbg);border-color:var(--green)}.sc.x{background:var(--redbg);border-color:var(--red);border-style:solid}
+.stack{margin-top:26px;display:grid;grid-template-columns:170px repeat(4,98px) 190px;gap:10px 8px;align-items:center}
+.stack .lab{font-size:21px;font-weight:900;text-align:right;padding-right:12px}
+.stack .side{font:700 18px "DejaVu Sans Mono",monospace;color:var(--purple);padding-left:12px}
+.cell{height:84px;border-radius:16px;background:#fff;border:3px solid #d9cfb8;display:flex;align-items:center;justify-content:center;font:700 32px "DejaVu Sans Mono",monospace;box-shadow:0 5px 0 #0000000d}
+.cell.buf{border-color:var(--blue);background:#f1f5ff}
+.cell.w{background:var(--greenbg);border-color:var(--green);color:#1d6a40}
+.cell.x{background:var(--redbg);border-color:var(--red);color:#9a1f24}
+.idx{font:700 15px "DejaVu Sans Mono",monospace;color:var(--dim);text-align:center}
+.frameb{grid-column:2/6;text-align:center;color:var(--dim);font-size:16px;font-weight:700;border:3px dashed #d9cfb8;border-radius:14px;padding:6px}
+.input{font:700 38px "DejaVu Sans Mono",monospace;margin:6px 0 16px;min-height:58px}
+.input span{display:inline-block;color:var(--gold)}.input span.used{color:#cfc6b2}
+.verdict{font-size:23px;font-weight:900;padding:10px 18px;border-radius:14px;display:inline-block}
+.verdict.ok{background:var(--greenbg);color:#1d6a40}.verdict.no{background:var(--redbg);color:#9a1f24}
+#chip{position:absolute;width:66px;height:56px;border-radius:14px;background:#ffc94d;color:#2d2a3a;display:flex;align-items:center;justify-content:center;font:700 26px "DejaVu Sans Mono",monospace;z-index:7;opacity:0;box-shadow:0 8px 18px #0003}
+.chain{display:flex;align-items:center;gap:16px;margin-top:8px}
+.box{flex:1;text-align:center;padding:20px 10px;border-radius:18px;font-size:27px;font-weight:900;background:#fff;border:3px solid #d9cfb8;box-shadow:0 6px 0 #0000000d}
+.box.on{background:var(--redbg);border-color:var(--red);color:#9a1f24}
+.arrow{font-size:38px;color:var(--dim);font-weight:900}
+.quiz{max-width:920px;margin:0 auto;background:#fff;border:3px solid var(--line);border-radius:26px;padding:28px 34px;box-shadow:0 10px 0 #0000000d}
+.qtag{display:inline-block;background:var(--gold);color:#fff;font-weight:900;font-size:20px;padding:4px 16px;border-radius:999px;margin-bottom:14px}
+.qtext{font-size:32px;font-weight:900;line-height:1.4;margin-bottom:22px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.opt{border:3px solid #d9cfb8;background:#fffaf0;border-radius:16px;padding:14px 20px;font:700 25px "DejaVu Sans Mono","Noto Sans CJK KR",monospace}
+.opt b{color:var(--blue);margin-right:14px}
+.opt.right{background:var(--greenbg);border-color:var(--green)}.opt.dim{opacity:.35}
+.timer{height:12px;border-radius:6px;background:#f1e8d4;margin-top:22px;overflow:hidden}.timer i{display:block;height:100%;background:var(--gold);border-radius:6px}
+.think{margin-top:10px;font-size:21px;color:var(--gold);font-weight:900;min-height:32px}
+/* 비유 */
+.lockers{display:flex;gap:10px;margin:150px 0 0 200px;position:relative}
+.lk{width:112px;height:140px;border-radius:16px 16px 8px 8px;background:#dbe6ff;border:4px solid var(--blue);position:relative;display:flex;align-items:flex-end;justify-content:center;padding-bottom:12px}
+.lk.nb{background:#fff3cf;border-color:var(--gold)}
+.lk::before{content:"";position:absolute;top:12px;left:50%;width:34px;height:8px;margin-left:-17px;border-radius:4px;background:#0002}
+.lkl{position:absolute;top:-38px;left:0;right:0;text-align:center;font-size:17px;font-weight:900;color:var(--dim)}
+.pkg{width:78px;height:70px;border-radius:12px;background:#c98a4b;border:4px solid #8f5a25;color:#fff;font:900 30px "Noto Sans CJK KR";display:flex;align-items:center;justify-content:center;position:absolute}
+.note{position:absolute;width:92px;height:84px;background:#ffe45c;border-radius:4px 4px 18px 4px;box-shadow:2px 4px 0 #0002;font-size:15px;font-weight:900;text-align:center;padding-top:12px;line-height:1.3;left:463px;top:38px}
+.truck{position:absolute;left:0;top:176px;width:170px;height:96px}
+.truck .b{position:absolute;left:0;top:0;width:112px;height:74px;border-radius:12px;background:var(--purple);color:#fff;font-weight:900;font-size:22px;display:flex;align-items:center;justify-content:center}
+.truck .c{position:absolute;left:116px;top:22px;width:52px;height:52px;border-radius:8px 18px 8px 8px;background:#a98be6}
+.truck i{position:absolute;top:64px;width:28px;height:28px;border-radius:50%;background:#2d2a3a;border:5px solid #fff}
+.maprow{display:flex;gap:16px;margin:46px 0 0 200px}
+/* 프레임 만들기 */
+.fst{width:420px;margin-left:30px}
+.fb{height:74px;border-radius:16px;border:3px solid #d9cfb8;background:#fff;display:flex;align-items:center;justify-content:center;font-size:25px;font-weight:900;margin-bottom:10px;box-shadow:0 5px 0 #0000000d;position:relative}
+.fb.top{border-style:dashed;background:transparent;box-shadow:none;color:var(--dim);font-size:19px;height:60px}
+.fb.ret{background:#ffe9e7;border-color:var(--red)}.fb.ebp{background:#f0e9ff;border-color:var(--purple)}.fb.buf{background:#f1f5ff;border-color:var(--blue)}
+.fp{position:absolute;right:-150px;top:18px;font:700 22px "DejaVu Sans Mono",monospace;color:var(--purple)}
+/* 생각 넓히기 */
+.ext{max-width:980px;margin:10px auto 0}
+.ext h3{font-size:38px;font-weight:900;margin-bottom:22px;line-height:1.3}
+.codeline{font:700 30px "DejaVu Sans Mono",monospace;border-radius:16px;padding:14px 24px;margin-bottom:14px;display:inline-block}
+.scale{display:flex;gap:20px;align-items:stretch}
+.scale>div{flex:1;border-radius:20px;padding:22px;font-size:26px;font-weight:900;text-align:center;border:3px solid var(--line);background:#fff}
+/* 캐릭터 */
+#mas{position:absolute;left:44px;bottom:16px;width:78px;height:78px;z-index:10}
+#mas .body{position:absolute;inset:0;border-radius:46% 46% 42% 42%;background:#ffc94d;border:4px solid #2d2a3a}
+#mas .eye{position:absolute;top:27px;width:11px;height:14px;border-radius:50%;background:#2d2a3a}
+#mas .mouth{position:absolute;left:50%;top:48px;width:18px;height:6px;margin-left:-9px;border-radius:0 0 12px 12px;background:#2d2a3a}
+#mas .q{position:absolute;right:-14px;top:-22px;font-size:30px;color:var(--purple);opacity:0}
+</style></head><body>
+<div id="bar"></div><div id="flash"></div><div id="chip"></div><div id="badge"></div>
+<div class="chap">시스템 프로그래밍 · BUFFER OVERFLOW</div>
+
+<div class="scene" id="s-intro" style="display:flex;flex-direction:column;justify-content:center">
+  <div data-k="i0" style="color:var(--blue);font-size:24px;font-weight:900;margin-bottom:6px">오늘의 주제</div>
+  <h1 data-k="i1">Buffer <em>Overflow</em></h1>
+  <div class="q" data-k="i2" style="margin:18px 0 30px">입력이 조금 길었을 뿐인데, 왜 프로그램이 죽을까?</div>
+  <div><span class="pill" data-k="m1"><b>1</b>비유로 감 잡기</span><span class="pill" data-k="m2"><b>2</b>문제의 코드</span><span class="pill" data-k="m3"><b>3</b>gets가 위험한 이유</span><span class="pill" data-k="m4"><b>4</b>스택이 망가지는 과정</span></div>
+</div>
+
+<div class="scene" id="s-ana"><h2><span>비유: 사물함과 택배 기사님</span></h2>
+  <div style="position:relative;height:420px;display:flow-root">
+    <div class="truck" id="truck" data-k="an2"><div class="b">택배</div><div class="c"></div><i style="left:14px"></i><i style="left:112px"></i></div>
+    <div class="lockers" data-k="an0">
+      <div class="lk" id="lk0"><div class="lkl">내 사물함 ①</div></div><div class="lk" id="lk1"><div class="lkl">②</div></div><div class="lk" id="lk2"><div class="lkl">③</div></div><div class="lk" id="lk3"><div class="lkl">④</div></div>
+      <div class="lk nb" id="lk4"><div class="lkl" style="color:var(--gold)">옆 칸</div></div>
+      <div class="note" id="note" data-k="an1">돌아갈 곳<br>→ main</div>
+    </div>
+    <div class="maprow"><span class="pill" data-k="an3">사물함 = <b style="margin:0 0 0 6px">buf</b></span><span class="pill" data-k="an4">기사님 = <b style="margin:0 0 0 6px">gets</b></span><span class="pill" data-k="an5">쪽지 = <b style="margin:0 0 0 6px;color:var(--red)">반환 주소</b></span></div>
+    <div id="pkgs"></div>
+  </div>
+</div>
+
+<div class="scene" id="s-code"><h2><span>문제의 코드</span></h2><div class="row">
+  <div class="panel"><pre id="code" style="font-size:21px"><span class="cm" data-l>/* Echo Line */</span><span data-l>void echo()</span><span data-l>{</span><span data-l data-h="buf">    char buf[4];   <i class="cm">// Way too small!</i></span><span data-l data-h="gets">    gets(buf);</span><span data-l data-h="puts">    puts(buf);</span><span data-l>}</span><span data-l> </span><span data-l>int main()</span><span data-l>{</span><span data-l data-h="m1">    printf("Type: ");</span><span data-l data-h="m2">    echo();</span><span data-l>    return 0;</span><span data-l>}</span></pre></div>
+  <div><div class="panel term" id="term"></div>
+    <div class="q" data-k="wrong" style="text-align:right;margin-top:14px">What's wrong?</div></div>
+</div></div>
+
+<div class="scene" id="s-gets"><h2><span>범인: gets()</span></h2><div class="row">
+  <div class="panel"><pre id="gcode"><span class="cm">/* Get string from stdin */</span><span data-h="sig">char *gets(char *dest) {</span><span data-h="init">    int c = getc();</span><span data-h="init">    char *p = dest;</span><span data-h="cond">    while (c != EOF && c != '\n') {</span><span data-h="body">        *p++ = c;</span><span data-h="body">        c = getc();</span><span>    }</span><span data-h="term">    *p = '\0';</span><span>    return dest;</span><span>}</span></pre></div>
+  <div style="flex:1">
+    <div data-k="sim">
+      <div style="font-size:19px;color:var(--dim);font-weight:700">입력 <b class="mono" style="color:var(--gold)">12345⏎</b> &nbsp;→&nbsp; <span class="mono">char buf[4]</span></div>
+      <div style="position:relative;height:36px"><div id="parrow" class="mono" style="position:absolute;top:4px;font-size:21px;font-weight:700;color:var(--purple);width:60px;text-align:center">p▼</div></div>
+      <div class="strip" id="strip"></div>
+      <div style="display:flex;gap:7px;font-size:15px;font-weight:700;color:var(--dim);margin:6px 0 20px"><div style="width:261px;text-align:center">buf (4바이트)</div><div style="width:261px;text-align:center;color:var(--red)">buf 밖</div></div>
+    </div>
+    <div class="card red" data-k="nolimit">읽을 글자 수를 제한할 방법이 없다</div>
+    <div class="card mono" data-k="strcpy">strcpy <span style="font:500 19px 'Noto Sans CJK KR'">— 길이 상관없이 복사</span></div>
+    <div class="card mono" data-k="scanf">scanf / fscanf / sscanf <span style="font:500 19px 'Noto Sans CJK KR'">— %s 로 읽을 때</span></div>
+  </div>
+</div></div>
+
+<div class="scene" id="s-frame"><h2><span>스택 프레임이 만들어지는 순서</span></h2><div class="row">
+  <div class="panel" style="width:560px"><pre id="fcode" style="font-size:19px"><span class="cm">main:</span><span data-h="call">  call 804857c &lt;echo&gt;</span><span> </span><span class="cm">echo:</span><span data-h="push">  pushl %ebp          <i class="cm"># Save %ebp on stack</i></span><span data-h="mov">  movl %esp,%ebp</span><span data-h="lea">  leal -4(%ebp),%eax  <i class="cm"># compute buf as %ebp-4</i></span><span>  movl %eax,(%esp)    <i class="cm"># save to the stack</i></span><span>  call gets           <i class="cm"># Call gets</i></span></pre></div>
+  <div class="fst" id="fst">
+    <div class="fb top" data-k="f0">main의 스택 프레임 (높은 주소 ↑)</div>
+    <div class="fb ret" data-k="f1" data-drop id="fb1">반환 주소</div>
+    <div class="fb ebp" data-k="f2" data-drop id="fb2">저장된 %ebp<div class="fp" data-k="f3">← %ebp</div></div>
+    <div class="fb buf" data-k="f4" data-drop id="fb3">buf &nbsp;<span class="mono" style="font-size:19px">[3][2][1][0]</span></div>
+  </div>
+</div></div>
+
+<div class="scene" id="s-stack"><h2><span>스택에서 벌어지는 일</span></h2><div class="row">
+  <div style="width:330px">
+    <div style="color:var(--dim);font-size:20px;font-weight:700">입력</div>
+    <div class="input" id="input"></div>
+    <div class="panel" style="padding:14px 20px"><pre id="note2" style="font-size:17px"></pre></div>
+    <div style="margin-top:18px;min-height:60px"><span class="verdict" id="verdict" style="opacity:0"></span></div>
+  </div>
+  <div class="stack" id="stack">
+    <div></div><div class="frameb">main의 스택 프레임 (높은 주소)</div><div></div>
+    <div class="lab" data-k="r">반환 주소</div><div class="cell" id="r3"></div><div class="cell" id="r2"></div><div class="cell" id="r1"></div><div class="cell" id="r0"></div><div class="side" id="rside"></div>
+    <div class="lab" data-k="e">저장된 %ebp</div><div class="cell" id="e3"></div><div class="cell" id="e2"></div><div class="cell" id="e1"></div><div class="cell" id="e0"></div><div class="side" id="eside"></div>
+    <div class="lab" data-k="b">buf</div><div class="cell buf" id="b3"></div><div class="cell buf" id="b2"></div><div class="cell buf" id="b1"></div><div class="cell buf" id="b0"></div><div class="side" data-k="b" style="color:var(--dim)">char buf[4]</div>
+    <div></div><div class="idx">[3]</div><div class="idx">[2]</div><div class="idx">[1]</div><div class="idx">[0]</div><div class="side" style="font-size:15px;color:var(--dim)">← 쓰는 방향</div>
+  </div>
+</div></div>
+
+<div class="scene" id="s-quiz" style="display:flex;align-items:center"><div class="quiz" style="width:100%">
+  <div class="qtag" id="qtag"></div><div class="qtext" id="qtext"></div>
+  <div class="opts" id="opts"></div>
+  <div class="timer" id="timer"><i id="timeri"></i></div><div class="think" id="think"></div>
+</div></div>
+
+<div class="scene" id="s-ext"><div class="ext" id="ext"></div></div>
+
+<div class="scene" id="s-wrap"><h2><span>정리</span></h2>
+  <div class="card" data-k="w1"><b style="color:var(--blue)">①</b> gets는 길이를 확인하지 않는다</div>
+  <div class="card" data-k="w2"><b style="color:var(--blue)">②</b> buf 바로 위에 저장된 %ebp, 반환 주소가 있다</div>
+  <div data-k="w3"><div class="chain"><div class="box" id="c0">buf</div><div class="arrow">→</div><div class="box" id="c1">저장된 %ebp</div><div class="arrow">→</div><div class="box" id="c2">반환 주소</div></div></div>
+  <div class="q" data-k="wq1" style="margin-top:26px">Q. 반환 주소 4바이트를 전부 바꾸려면 몇 글자?</div>
+  <div class="q" data-k="wq2" style="margin-top:8px;color:var(--purple)">Q. 막으려면 스택의 어디를, 어떻게 지킬까?</div>
+</div>
+
+<div id="mas"><div class="body"></div><div class="eye" id="ey1" style="left:21px"></div><div class="eye" id="ey2" style="right:21px"></div><div class="mouth" id="mouth"></div><div class="q" id="masq">?</div></div>
+<div class="cap"><div id="cap"></div></div>
+<script src="beats.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const ease=x=>1-Math.pow(1-cl(x),3);
+const back=x=>{x=cl(x);const c=1.70158;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)};
+const B=BEATS;
+const BASE={r:['08','04','86','4d'],e:['bf','ff','f8','f8'],b:['xx','xx','xx','xx']};
+const ORDER=['b0','b1','b2','b3','e0','e1','e2','e3','r0','r1','r2','r3'];
+const bytesOf=s=>[...s].map(c=>c.charCodeAt(0).toString(16)).concat(['00']);
+const QUIZ={
+ 1:{tag:'문제 1',q:'buf는 4바이트. "1234"를 입력하면 메모리에 실제로 쓰이는 건 몇 바이트일까요?',o:['3바이트','4바이트','5바이트','8바이트'],a:2},
+ 2:{tag:'예제',q:'"12345"를 입력하면 저장된 %ebp(원래 0xbffff8f8)는 어떤 값이 될까요?',o:['0xbffff8f8 (그대로)','0xbfff0035','0x3500f8f8','0x00000035'],a:1},
+ 3:{tag:'문제 2',q:'반환 주소가 바뀌기 시작하려면 최소 몇 글자를 입력해야 할까요?',o:['4글자','5글자','8글자','9글자'],a:2}};
+const EXT={
+ 1:`<h3>크기를 알려 주면 되지 않을까?</h3><div data-k="x1a"><span class="codeline" style="background:var(--redbg);color:#9a1f24;text-decoration:line-through">gets(buf);</span></div><div data-k="x1b"><span class="codeline" style="background:var(--greenbg);color:#1d6a40">fgets(buf, <u>4</u>, stdin);</span></div><div data-k="x1c" style="font-size:22px;font-weight:700;color:var(--dim);margin-top:8px">→ 뒤쪽 "Avoiding Buffer Overflow"에서 다시</div>`,
+ 2:`<h3>왜 C는 스스로 검사해 주지 않을까?</h3><div class="scale"><div data-k="x2a" style="border-color:var(--blue)">검사하지 않는다<br><span style="font-size:20px;font-weight:700;color:var(--dim)">빠르다 · 책임은 프로그래머</span></div><div data-k="x2b" style="border-color:var(--green)">매번 검사한다<br><span style="font-size:20px;font-weight:700;color:var(--dim)">안전하다 · 시간이 든다</span></div></div><div data-k="x2c" class="q" style="margin-top:26px;text-align:center;color:var(--purple)">내가 아는 다른 언어는 어느 쪽일까?</div>`,
+ 3:`<h3>우연이 아니라, 의도라면?</h3><div data-k="x3a" style="display:flex;gap:10px;align-items:center;font-size:24px;font-weight:900;margin-bottom:18px">지금:&nbsp;<div class="cell" style="width:90px">08</div><div class="cell" style="width:90px">04</div><div class="cell" style="width:90px">86</div><div class="cell x" style="width:90px">00</div><span style="color:var(--dim);font-size:20px">우연히 한 바이트</span></div><div data-k="x3b" style="display:flex;gap:10px;align-items:center;font-size:24px;font-weight:900">만약:&nbsp;<div class="cell x" style="width:90px">??</div><div class="cell x" style="width:90px">??</div><div class="cell x" style="width:90px">??</div><div class="cell x" style="width:90px">??</div><span style="color:var(--red);font-size:20px">4바이트 전부 내가 고른 값</span></div>`,
+ 4:`<h3>쪽지를 바꿔치기한다면</h3><div style="display:flex;gap:60px;align-items:center;margin-top:30px;justify-content:center"><div data-k="x4a" class="note" style="position:static;width:170px;height:150px;font-size:24px;padding-top:30px;text-decoration:line-through;opacity:.5">돌아갈 곳<br>→ main</div><div class="arrow">→</div><div data-k="x4b" class="note" style="position:static;width:190px;height:160px;font-size:25px;padding-top:30px;background:#ff9d94;transform:rotate(-4deg)">여기로<br>오세요<br><span style="font-size:17px">— 공격자</span></div></div>`};
+const BADGE={ana:['비유','#8456d8'],ext:['생각 넓히기 · 일부는 슬라이드 밖 보충','#2fa866'],quiz:['풀어 보기','#f29d1f']};
+let T=[],END=0,shownAt={},firstOf={},RUNS=[],SIMS=[],ANAS=[];
+const tw=(i,o,k)=>{const [t0,d]=T[i];const [a,b]=o.span||[0,0];return t0+d*(a+(k-o.from-.5)/Math.max(1,o.to-o.from)*(b-a))};
+window.setup=(durs,gap)=>{let t=0.5;T=durs.map(d=>{const a=[t,d];t+=d+gap;return a});END=t+1;
+  B.forEach((b,i)=>{(b.add||[]).forEach(([k,f])=>{shownAt[k]=T[i][0]+T[i][1]*f});if(firstOf[b.s]===undefined)firstOf[b.s]=i;if(b.run)RUNS.push(i);if(b.sim)SIMS.push(i);if(b.ana)ANAS.push(i)});
+  const st=$('strip');for(let j=0;j<8;j++){const c=document.createElement('div');c.className='sc'+(j>3?' out':'');c.id='sc'+j;st.appendChild(c)}
+  const pk=$('pkgs');for(let j=0;j<5;j++){const c=document.createElement('div');c.className='pkg';c.id='pk'+j;c.textContent=j+1;pk.appendChild(c)}
+  return END};
+window.sfx=()=>{const ev=[];B.forEach((b,i)=>{const [t0,d]=T[i];
+  if(i>0&&(B[i-1].s!==b.s||b.ext))ev.push([t0-.12,'whoosh']);
+  (b.add||[]).forEach(([k,f])=>ev.push([t0+d*f,/^f[1-4]$/.test(k)?'thud':'pop2']));
+  if(b.run){const r=b.run;[...r.inp].forEach((c,j)=>ev.push([t0+d*(r.t0+(r.t1-r.t0)*(j+.5)/r.inp.length),'key']));ev.push([t0+d*r.at,r.cls==='err'?'error':'ok'])}
+  for(const o of [b.sim,b.ana])if(o)for(let k=o.from+1;k<=o.to;k++)ev.push([tw(i,o,k),k>4?'bad':'pop']);
+  if(b.st&&b.st.input)for(let k=b.st.from+1;k<=b.st.to;k++)ev.push([tw(i,b.st,k),k>4?'bad':'pop']);
+  if(b.st&&b.st.sweep)for(let k=0;k<12;k++)ev.push([t0+d*(b.st.sweep[0]+(b.st.sweep[1]-b.st.sweep[0])*k/12),'tick']);
+  if(b.st&&b.st.ding)ev.push([t0+d*b.st.ding,'ding']);
+  if(b.st&&b.st.boom)ev.push([t0+d*b.st.boom,'error']);
+  if(b.st&&b.st.verdict&&b.st.verdict[0]==='ok')ev.push([t0+.2,'ok']);
+  if(b.chain&&b.chain[0])b.chain.forEach(f=>ev.push([t0+d*f,'bad']));
+  if(b.quiz){if(b.ph==='ask'){ev.push([t0,'q']);for(let j=0;j<4;j++)ev.push([t0+d*.45+j*.18,'pop2'])}
+    if(b.ph==='think')for(let x=0;x<d-.3;x+=1)ev.push([t0+x,'tock']);
+    if(b.ph==='reveal')ev.push([t0+.25,'ding'])}
+  if(b.tock)for(let x=0;x<d-.3;x+=1)ev.push([t0+x,'tock']);
+ });return ev};
+function center(el){const r=el.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]}
+window.seek=t=>{
+  let i=0;for(let k=0;k<T.length;k++)if(t>=T[k][0])i=k;
+  const [t0,d]=T[i];const p=cl((t-t0)/d),dt=t-t0;const b=B[i];
+  $('bar').style.width=(100*t/END)+'%';
+  const prev=i>0?B[i-1].s:null;const k=ease((dt+.12)/.5);
+  document.querySelectorAll('.scene').forEach(el=>{const id=el.id.slice(2);let o=0,x=0;
+    if(id===b.s){o=(prev===b.s||i===0)?1:k;x=(1-o)*70}else if(id===prev&&prev!==b.s){o=1-k;x=-k*70}
+    el.style.opacity=o;el.style.transform=`translateX(${x}px)`});
+  const bd=BADGE[b.s];$('badge').style.opacity=bd?1:0;if(bd){$('badge').textContent=bd[0];$('badge').style.background=bd[1];$('badge').style.color='#fff'}
+  const ck=ease(dt/.3);$('cap').textContent=b.say;$('cap').style.opacity=ck;$('cap').style.transform=`translateY(${(1-ck)*10}px)`;
+  if(b.s==='ext'){if($('ext').dataset.id!==String(b.ext)){$('ext').innerHTML=EXT[b.ext];$('ext').dataset.id=b.ext}
+    const a=ease(dt/.45);if(i>0&&B[i-1].s==='ext'){$('ext').style.opacity=a;$('ext').style.transform=`translateY(${(1-a)*24}px)`}else{$('ext').style.opacity=1;$('ext').style.transform='none'}}
+  document.querySelectorAll('[data-k]').forEach(el=>{const at=shownAt[el.dataset.k];if(at===undefined)return;const a=(t-at)/.5;el.style.opacity=cl(a*2.5);
+    const drop=el.hasAttribute('data-drop');
+    el.style.transform=a<1?(drop?`translateY(${(1-back(a))*-90}px)`:`translateY(${(1-back(a))*22}px) scale(${.9+.1*back(a)})`):'none'});
+  let flash=0,chip=null,mood='idle';
+  if(b.tts&&dt<d)mood='talk';
+  if(b.s==='ana'){
+    let n=0;const when={};for(const bi of ANAS){const o=B[bi].ana;for(let kk=o.from+1;kk<=o.to;kk++){const w=tw(bi,o,kk);when[kk]=w;if(t>=w)n=kk}}
+    const [tx0,ty0]=[70,150];
+    for(let j=0;j<5;j++){const el=$('pk'+j);const w=when[j+1];const lx=200+j*122+17,ly=150+56;
+      if(w===undefined||t<w-.5){el.style.opacity=0;continue}const a=cl((t-(w-.5))/.5),e=ease(a);
+      el.style.opacity=1;el.style.left=(tx0+(lx-tx0)*e)+'px';el.style.top=(ty0+(ly-ty0)*e-Math.sin(Math.PI*e)*110)+'px';
+      const land=t-w;el.style.transform=land>=0&&land<.25?`scale(${1+.2*(1-land/.25)},${1-.2*(1-land/.25)})`:`rotate(${(1-e)*-200}deg)`;
+      if(j===4){el.style.background='#e5484d';el.style.borderColor='#9a1f24'}}
+    const w5=when[5];const nt=$('note');if(w5!==undefined&&t>=w5){const a=t-w5;nt.style.transform=`translate(${a*150}px,${-60*a+260*a*a}px) rotate(${a*240}deg)`;nt.style.opacity=cl(1-a/1.1)*(shownAt.an1<=t?1:0);
+      if(a<.5){flash=.22*(1-a/.5);mood='shock'}$('lk4').style.transform=a<.5?`translateX(${Math.sin(a*60)*7*(1-a/.5)}px)`:'none'}
+    else if(shownAt.an1<=t+0){nt.style.transform=`rotate(${Math.sin(t*2)*3}deg)`}
+    const tr=$('truck');if(shownAt.an2!==undefined&&t>=shownAt.an2){const a=ease((t-shownAt.an2)/.8);tr.style.opacity=1;tr.style.transform=`translateX(${(1-a)*-260}px) translateY(${Math.abs(Math.sin(t*9))*-3}px)`}
+  }
+  if(b.s==='code'){
+    const L=[...document.querySelectorAll('#code [data-l]')];const fi=firstOf.code;const first=T[fi][0],span=T[fi][1]*.25;
+    L.forEach((el,j)=>{const a=(t-(first+span*j/L.length))/.3;el.style.opacity=cl(a);el.style.transform=`translateX(${(1-ease(a))*-16}px)`;
+      const h=el.dataset.h;const hl=b.hl?b.hl(p):[];el.className=(b.bad||[]).includes(h)?'bad':hl.includes(h)?'hl':(j===0?'cm':'')});
+    let html='';let shake=0;
+    for(const bi of RUNS){const r=B[bi].run;const [s0,sd]=T[bi];if(t<s0)break;const q=(t-s0)/sd;
+      const n=Math.floor(cl((q-r.t0)/(r.t1-r.t0))*r.inp.length);const cur=q<r.at&&Math.floor(t*3)%2?'▌':'';
+      html+=`<div>$ ./bufdemo</div><div>Type: ${r.inp.slice(0,n)}${cur}</div>`+(q>=r.at?`<div class="${r.cls}">${r.out}</div>`:'<div></div>')+'<div></div>';
+      if(r.cls==='err'&&q>=r.at){const a=(t-(s0+sd*r.at));if(a<.5){shake=Math.sin(a*60)*10*(1-a/.5);flash=Math.max(flash,.28*(1-a/.5));mood='shock'}}
+      if(r.cls==='ok'&&q>=r.at&&t-(s0+sd*r.at)<1)mood='happy'}
+    $('term').innerHTML=html;$('term').style.transform=`translateX(${shake}px)`;
+  }
+  if(b.s==='gets'||b.s==='frame'){
+    const hl=b.hl?b.hl(p):[];document.querySelectorAll('#s-'+b.s+' pre [data-h]').forEach(el=>{el.className=hl.includes(el.dataset.h)?(el.dataset.h==='cond'||el.dataset.h==='sig'?'bad':'hl'):''});}
+  if(b.s==='gets'){
+    const chars=['1','2','3','4','5','\\0'];let n=0;const when={};
+    for(const bi of SIMS){const o=B[bi].sim;for(let kk=o.from+1;kk<=o.to;kk++){const w=tw(bi,o,kk);when[kk]=w;if(t>=w)n=kk}}
+    for(let j=0;j<8;j++){const c=$('sc'+j);const on=j<n;c.textContent=on?chars[j]:'';c.className='sc'+(j>3?' out':'')+(on?(j>3?' x':' w'):'');
+      let tr='none';if(on){const a=t-when[j+1];if(a<.3)tr=`scale(${1+.35*(1-a/.3)})`;else if(j>3&&a<.75)tr=`translateX(${Math.sin(a*50)*6*(1-(a-.3)/.45)}px)`;if(j>3&&a<.4){flash=Math.max(flash,.14*(1-a/.4));mood='shock'}}c.style.transform=tr}
+    $('parrow').style.left=(Math.min(n,7)*67)+'px';$('parrow').style.transform=`translateY(${Math.sin(t*7)*3}px)`;
+  }
+  if(b.s==='frame'){const g=b.glow?`0 0 0 4px #f29d1f, 0 0 ${16+8*Math.sin(t*6)}px #f29d1f88`:'';$('fb1').style.boxShadow=g;$('fb2').style.boxShadow=g}
+  if(b.s==='stack'){const st=b.st;const bytes=st.input?bytesOf(st.input):[];let n=st.from||0;const when={};
+    if(st.input)for(let kk=st.from+1;kk<=st.to;kk++){const w=tw(i,st,kk);when[kk]=w;if(t>=w)n=kk;else if(!chip&&t>=w-.42)chip={k:kk,a:(t-(w-.42))/.42}}
+    const sweepIdx=st.sweep?Math.floor(cl((p-st.sweep[0])/(st.sweep[1]-st.sweep[0]),0,.999)*12):-1;
+    for(const row of ['r','e','b'])for(let j=0;j<4;j++){const el=$(row+j);const id=row+j;const oi=ORDER.indexOf(id);const wr=oi<n;
+      el.style.opacity=shownAt[row]!==undefined?cl((t-shownAt[row])/.3):0;
+      el.textContent=wr?bytes[oi]:BASE[row][3-j];el.className='cell'+(row==='b'?' buf':'')+(wr?(row==='b'?' w':' x'):'');
+      let tr='none';if(wr&&when[oi+1]!==undefined){const a=t-when[oi+1];if(a<.3)tr=`scale(${1+.3*(1-a/.3)})`;else if(row!=='b'&&a<.75)tr=`translateX(${Math.sin(a*55)*6*(1-(a-.3)/.45)}px)`;
+        if(row!=='b'&&a<.4){flash=Math.max(flash,.16*(1-a/.4));mood='shock'}}
+      el.style.transform=tr;
+      const foc=st.focus===row||(sweepIdx>=0&&oi===sweepIdx&&p>=st.sweep[0]);
+      el.style.boxShadow=foc?`0 0 0 4px #f29d1f, 0 0 ${14+8*Math.sin(t*6)}px #f29d1f88`:'0 5px 0 #0000000d'}
+    $('input').innerHTML=st.input?'"'+[...st.input].map((c,j)=>`<span id="in${j}" class="${j<n?'used':''}">${c}</span>`).join('')+'"':'&nbsp;';
+    if(chip){const kk=chip.k;const src=kk<=st.input.length?$('in'+(kk-1)):$('input');const [x0,y0]=center(src);const [x1,y1]=center($(ORDER[kk-1]));
+      const a=ease(chip.a);const x=x0+(x1-x0)*a,y=y0+(y1-y0)*a-Math.sin(Math.PI*a)*80;const c=$('chip');
+      c.style.left=(x-33)+'px';c.style.top=(y-28)+'px';c.style.opacity=1;c.style.transform=`scale(${.7+.5*Math.sin(Math.PI*cl(chip.a))}) rotate(${(1-a)*-20}deg)`;
+      const ch=kk<=st.input.length?st.input[kk-1]:'\\0';c.textContent=chip.a<.4?(kk<=st.input.length?"'"+ch+"'":ch):bytes[kk-1];
+      c.style.background=kk>4?'#ff8f86':'#ffc94d'}
+    let rs=st.rside||'';if(st.rsideAt&&p>=st.rsideAt[0])rs=st.rsideAt[1];
+    $('rside').textContent=rs;$('eside').textContent=st.eside||(st.eside0&&n<5?st.eside0:'');
+    $('note2').innerHTML=(st.note||['char buf[4];','gets(buf);']).map(x=>`<span${/<b>/.test(x)?' class="hl"':''}>${x}</span>`).join('');
+    const v=$('verdict');if(st.verdict){const a=back(dt/.4);v.className='verdict '+st.verdict[0];v.textContent=st.verdict[1];v.style.opacity=cl(dt/.2);v.style.transform=`scale(${a})`;if(st.verdict[0]==='ok'&&dt<1.2)mood='happy'}else v.style.opacity=0;
+    if(st.ding&&p>=st.ding&&t-(t0+d*st.ding)<1.2)mood='happy';
+    if(st.boom&&p>=st.boom){const a=t-(t0+d*st.boom);if(a<.6){flash=Math.max(flash,.3*(1-a/.6));mood='shock';$('stack').style.transform=`translateX(${Math.sin(a*60)*9*(1-a/.6)}px)`}else $('stack').style.transform='none'}else $('stack').style.transform='none';
+  }
+  if(!chip)$('chip').style.opacity=0;
+  if(b.s==='quiz'){const Q=QUIZ[b.quiz];$('qtag').textContent=Q.tag;$('qtext').textContent=Q.q;const reveal=b.ph==='reveal';
+    $('opts').innerHTML=Q.o.map((o,j)=>{let a=1;if(b.ph==='ask')a=(t-(t0+d*.45+j*.18))/.3;
+      return `<div class="opt${reveal?(j===Q.a?' right':' dim'):''}" style="opacity:${cl(a)};transform:translateY(${(1-back(cl(a)))*16}px)${reveal&&j===Q.a?` scale(${1+.06*Math.max(0,1-dt/.5)})`:''}"><b>${'ABCD'[j]}</b>${o}${reveal&&j===Q.a?' ✓':''}</div>`}).join('');
+    $('timer').style.opacity=b.ph==='think'?1:0;$('timeri').style.width=(100*(1-p))+'%';
+    $('think').textContent=b.ph==='think'?`생각할 시간 ${Math.ceil(d-dt)}초 — 영상을 멈추고 풀어 봐도 좋아요`:'';
+    if(b.ph==='think')mood='think';if(reveal&&dt<1.5)mood='happy';
+  }
+  if(b.tock)mood='think';
+  if(b.s==='wrap'){const ch=b.chain||[0,0,0];for(let j=0;j<3;j++){const on=p>=ch[j];const el=$('c'+j);el.className='box'+(on?' on':'');
+      const a=t-(t0+d*ch[j]);el.style.transform=on&&a<.35&&ch[j]>0?`scale(${1+.12*(1-a/.35)})`:'none'}}
+  $('flash').style.opacity=flash;
+  // 캐릭터
+  const m=$('mas'),mo=$('mouth'),e1=$('ey1'),e2=$('ey2');let y=Math.sin(t*2.2)*2,rot=0,sc=1;
+  const blink=(t%3.7)<.12;let eh=blink?3:14,ew=11,mh=6,mw=18,et=27;
+  if(mood==='talk'){mh=5+Math.abs(Math.sin(t*11))*11;mw=16;y+=Math.sin(t*5)*1.5}
+  if(mood==='shock'){eh=19;ew=15;mh=16;mw=14;rot=Math.sin(t*50)*7}
+  if(mood==='happy'){y-=Math.abs(Math.sin(t*9))*12;mh=13;mw=26;eh=blink?3:10}
+  if(mood==='think'){et=23;rot=-8;mh=5;mw=10}
+  m.style.transform=`translateY(${y}px) rotate(${rot}deg) scale(${sc})`;
+  for(const e of [e1,e2]){e.style.height=eh+'px';e.style.width=ew+'px';e.style.top=et+'px'}
+  mo.style.height=mh+'px';mo.style.width=mw+'px';mo.style.marginLeft=(-mw/2)+'px';
+  $('masq').style.opacity=mood==='think'?1:0;$('masq').style.transform=`translateY(${Math.sin(t*4)*4}px)`;
+};
+</script></body></html>
