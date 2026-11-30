@@ -12,7 +12,7 @@
       beats.js     대본 + 화면 지시 (say 자막 · tts 읽을 글 · dur 소리 없는 비트 · 장면별 지시)
       page.html    장면과 엔진 — window.setup(길이들, 간격) · window.seek(초) · window.sfx()
       dur.json     비트별 소리 길이(초)
-      shell.html   재생기(슬라이드 한 쪽 = 영상 하나 · 영상 목록 · 멈추는 문제 · 영상 끝 연습 문제 · 공책 문제 · 결과)
+      shell.html   재생기(강의 전체 = 영상 하나 · 슬라이드별 챕터 타임라인 · 방향키 · 멈추는 문제 · 공책 문제 · 결과)
       build.py     page.html + beats.js + shell.html → site/…/index.html
     site/buffer-overflow/   완성본 (index.html + lecture.mp3)
     tools/

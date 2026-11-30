@@ -123,9 +123,8 @@ body{background:var(--p-bg);color:var(--p-ink);font:16px/1.6 "Noto Sans KR",sans
 #tlf{position:absolute;left:0;top:0;bottom:0;border-radius:8px;background:var(--p-blue);pointer-events:none}
 #tl i{position:absolute;top:0;bottom:0;width:2px;background:#fff;pointer-events:none}
 #tl b{position:absolute;top:-4px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--p-gold);border:2px solid #fff;pointer-events:none}
-#chaps{display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
-.chap{text-align:left;font:700 14px "Noto Sans KR",sans-serif;padding:9px 14px;border-radius:12px;min-height:44px;display:flex;gap:8px;align-items:center;border:2px solid var(--p-line);background:var(--p-card);color:var(--p-ink);cursor:pointer;}
-.chap small{margin-left:auto;font:700 12px "IBM Plex Mono",monospace;opacity:.7}
+#chaps{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.chap{flex:none;font:700 13px "Noto Sans KR",sans-serif;padding:6px 12px;border-radius:999px;border:2px solid var(--p-line);background:var(--p-card);color:var(--p-ink);cursor:pointer;white-space:nowrap}
 .chap.on{background:var(--p-ink);border-color:var(--p-ink);color:#fff}
 #panel{background:var(--p-card);border:2px solid var(--p-line);border-radius:16px;padding:18px;display:grid;gap:12px}
 #panel h3{margin:0;font-size:15px;color:var(--p-dim);font-weight:700}
@@ -245,9 +244,9 @@ body{background:var(--p-bg);color:var(--p-ink);font:16px/1.6 "Noto Sans KR",sans
         <button class="pb" id="speed">1.0배</button>
     <span class="keys">← → 5초 · Shift 30초 · 스페이스 재생/멈춤</span><span id="time">0:00 / 0:00</span>
   </div>
+  <div id="chaps" aria-label="슬라이드별 챕터"></div>
   <div id="panel" hidden></div>
-  <div id="chaps" aria-label="슬라이드별 영상"></div>
-  <p class="note">슬라이드 한 쪽이 영상 하나예요(5~11쪽 견본). 영상이 끝나면 그 쪽의 연습 문제가 나오고, 다 풀면 다음 영상으로 넘어가요. 문제가 나오면 영상이 멈추고, 답을 고르면 이어져요. 보라색 "공책" 문제는 직접 써서 푼 뒤 풀이와 맞춰 보는 문제예요. "비유"와 "생각 넓히기" 일부, 그리고 문제는 슬라이드에 없는 내용을 포함해요. 본인 공부용으로만 써 주세요.</p>
+  <p class="note">강의 전체가 영상 하나이고, 슬라이드별 챕터로 이동해요. 지금은 5~11쪽까지만 들어 있어요. 문제가 나오면 영상이 멈추고, 답을 고르면 이어져요. 보라색 "공책" 문제는 직접 써서 푼 뒤 풀이와 맞춰 보는 문제예요. "비유"와 "생각 넓히기" 일부, 그리고 문제는 슬라이드에 없는 내용을 포함해요. 본인 공부용으로만 써 주세요.</p>
 </div>
 <audio id="au" src="lecture.mp3" preload="auto"></audio>
 <script>
@@ -522,7 +521,7 @@ window.seek=t=>{
 
 // ---------------- 재생기 ----------------
 const DURS=[10.86, 12.51, 15.79, 11.12, 10.02, 12.85, 14.21, 9.58, 7.21, 7.76, 5.39, 9.42, 5.0, 12.88, 5.04, 7.91, 12.55, 13.11, 8.26, 9.26, 9.01, 13.9, 18.54, 9.0, 6.31, 5.98, 10.16, 11.7, 10.77, 9.94, 8.61, 10.38, 13.14, 4.32, 9.9, 6.0, 15.87, 7.43, 10.83, 13.24, 6.16, 6.0, 11.35, 7.32, 7.91, 10.59, 14.93, 12.07, 17.49, 13.7, 4.0, 5.52];
-const VIDS=[[0,6,'들어가기'],[6,14,'5쪽 · 문제의 코드'],[14,23,'6쪽 · gets'],[23,29,'8쪽 · 스택 프레임'],[29,32,'7쪽 · 실제 값'],[32,34,'9쪽 · 입력 "123"'],[34,40,'10쪽 · 입력 "12345"'],[40,48,'11쪽 · 입력 "12345678"'],[48,52,'정리']];
+const CH=[[0,'시작'],[2,'비유'],[6,'5쪽 · 문제의 코드'],[14,'6쪽 · gets'],[23,'8쪽 · 스택 프레임'],[29,'7쪽 · 실제 값'],[32,'9쪽 · "123"'],[34,'10쪽 · "12345"'],[40,'11쪽 · "12345678"'],[48,'정리']];
 const c=s=>s.replace(/`([^`]+)`/g,'<code>$1</code>');
 // 멈추는 곳: at = 이 비트가 시작될 때 멈춤, resume = 이어서 볼 비트. lv 1 기본 · 2 응용 · 3 심화
 const STOPS=[
@@ -537,7 +536,7 @@ const STOPS=[
   {lv:3,q:'줄바꿈 전까지 n글자를 입력하면, 이 `gets` 구현이 `dest`부터 쓰는 바이트는 모두 몇 개일까요?',o:['n − 1','n','n + 1','n + 2'],a:2,why:'반복문이 n글자를 쓰고, 반복이 끝난 뒤 `*p = \'\\0\'`으로 1바이트를 더 써요. 줄바꿈 자체는 쓰지 않아요.'},
   {lv:4,q:'`gets` 코드를 손으로 추적해 보세요. 입력이 `ab⏎`일 때 ① 반복마다 `c`의 값과 쓰는 위치(`dest`에서 몇 번째 칸)를 표로 쓰고, ② `getc`가 모두 몇 번 호출되는지, ③ `dest`에 쓰이는 바이트를 순서대로 16진수로 적어 보세요. (\'a\'=`61`, \'b\'=`62`)',
    sol:'<table><tr><th>시점</th><th>c</th><th>쓰는 곳</th><th>쓴 값</th></tr><tr><td>반복 1</td><td>\'a\'</td><td>dest[0]</td><td>61</td></tr><tr><td>반복 2</td><td>\'b\'</td><td>dest[1]</td><td>62</td></tr><tr><td>반복 끝</td><td>\'\\n\'</td><td>dest[2]</td><td>00</td></tr></table>② `getc`는 3번 호출돼요. 반복 전에 1번(\'a\'), 반복 안에서 2번(\'b\', 줄바꿈).<br>③ `61 62 00`. 줄바꿈은 조건 검사에서 걸러져 쓰이지 않고, 대신 널 문자가 쓰여요. 그래서 n글자 입력이면 항상 n+1바이트예요.'}]},
- {at:32,resume:32,title:'7·8쪽 연습 문제',items:[
+ {at:31,resume:31,title:'7·8쪽 연습 문제',items:[
   {lv:1,q:'`echo`의 스택에서 `buf` 바로 위(높은 주소 쪽)에 있는 것은?',o:['반환 주소','저장된 `%ebp`','`main`의 지역 변수','`gets`의 스택 프레임'],a:1,why:'아래에서부터 buf → 저장된 %ebp → 반환 주소 순서예요.'},
   {lv:2,q:'`leal -4(%ebp),%eax`가 `%eax`에 넣는 값은?',o:['`buf`의 시작 주소','`buf[3]`에 들어 있는 값','저장된 `%ebp`의 값','반환 주소'],a:0,why:'`%ebp`에서 4를 뺀 주소, 즉 buf가 시작하는 주소를 계산해요. (슬라이드 주석: compute buf as %ebp-4)'},
   {lv:3,q:'`buf[0]`의 주소가 A라면, 반환 주소의 가장 낮은 바이트(그림의 `4d`)는 어느 주소에 있을까요?',o:['A + 4','A + 7','A + 8','A + 12'],a:2,why:'buf 4바이트(A~A+3), 저장된 %ebp 4바이트(A+4~A+7) 다음이라 A+8이에요.'},
@@ -557,29 +556,25 @@ const STOPS=[
 ];
 const au=$('au'),GAP=.45;
 const total=window.setup(DURS,GAP);
-const fmt=s=>{s=Math.max(0,s);return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')};
+const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-let res=store.get('bofplay.res',{}),seen=store.get('bofplay.seen',{}),passed={},stopNow=null,lastT=0,v=0,ended=false;
-VIDS.forEach(x=>{x.s=Math.max(0,T[x[0]][0]-.3);x.e=x[1]<B.length?T[x[1]][0]-.3:total-.05});
-STOPS.forEach(s=>{s.end=VIDS.some(x=>x[1]===s.at)});
+let res=store.get('bofplay.res',{}),passed={},stopNow=null,lastT=0;
 function fit(){const w=$('frame').clientWidth;$('stage').style.transform='scale('+(w/1280)+')'}
 addEventListener('resize',fit);fit();
+// 타임라인
 const tl=$('tl');
-function drawList(){const box=$('chaps');box.innerHTML='';VIDS.forEach((x,j)=>{const b=document.createElement('button');b.className='chap'+(j===v?' on':'');
-  b.innerHTML='<span>'+(seen[j]?'✓ ':'')+x[2]+'</span><small>'+fmt(x.e-x.s)+'</small>';b.onclick=()=>setVideo(j,true);box.appendChild(b)})}
-function setVideo(j,go){closeStop();v=j;ended=false;const x=VIDS[v];au.pause();au.currentTime=x.s;lastT=x.s;passed={};
-  tl.querySelectorAll('b').forEach(e=>e.remove());STOPS.forEach(s=>{const t=T[s.at][0];if(!s.end&&t>x.s&&t<x.e){const b=document.createElement('b');b.style.left=(100*(t-x.s)/(x.e-x.s))+'%';tl.appendChild(b)}});
-  store.set('bofplay.v',v);drawList();paint();if(go)play()}
-function paint(){const x=VIDS[v];const t=Math.min(Math.max(au.currentTime||0,x.s),x.e);window.seek(t);const f=(t-x.s)/(x.e-x.s);
-  $('tlf').style.width=(100*f)+'%';$('bar').style.width=(100*f)+'%';$('time').textContent=fmt(t-x.s)+' / '+fmt(x.e-x.s);$('play').textContent=au.paused?'▶ 재생':'❚❚ 멈춤'}
-function loop(){const x=VIDS[v];const t=au.currentTime||0;
-  if(!au.paused&&!stopNow){
-    for(const s of STOPS){if(s.end)continue;const at=T[s.at][0]-.25;if(at>x.s&&at<x.e&&lastT<at&&t>=at&&!passed[s.at]){passed[s.at]=1;au.pause();au.currentTime=at;openStop(s);break}}
-    if(!stopNow&&t>=x.e){au.pause();au.currentTime=x.e;endVideo()}}
+CH.forEach(([bi,name],j)=>{if(j){const i=document.createElement('i');i.style.left=(100*T[bi][0]/total)+'%';tl.appendChild(i)}
+  const b=document.createElement('button');b.className='chap';b.textContent=name;b.onclick=()=>jump(T[bi][0]-.1);$('chaps').appendChild(b)});
+STOPS.forEach(s=>{const b=document.createElement('b');b.style.left=(100*T[s.at][0]/total)+'%';tl.appendChild(b)});
+function chapterAt(t){let k=0;CH.forEach(([bi],j)=>{if(t>=T[bi][0]-.2)k=j});return k}
+function paint(){const t=au.currentTime||0;window.seek(Math.min(t,total-.05));$('tlf').style.width=(100*t/total)+'%';
+  $('time').textContent=fmt(t)+' / '+fmt(total);const k=chapterAt(t);[...$('chaps').children].forEach((el,j)=>el.classList.toggle('on',j===k));
+  $('play').textContent=au.paused?'▶ 재생':'❚❚ 멈춤'}
+function loop(){const t=au.currentTime||0;
+  if(!au.paused&&!stopNow)for(const s of STOPS){const at=T[s.at][0]-.25;if(lastT<at&&t>=at&&!passed[s.at]){passed[s.at]=1;au.pause();au.currentTime=at;openStop(s);break}}
   lastT=t;paint();requestAnimationFrame(loop)}
-function endVideo(){ended=true;seen[v]=1;store.set('bofplay.seen',seen);drawList();const s=STOPS.find(s=>s.end&&s.at===VIDS[v][1]);if(s)openStop(s);else nextPanel()}
-function jump(t){const x=VIDS[v];closeStop();ended=false;au.currentTime=Math.max(x.s,Math.min(x.e-.3,t));lastT=au.currentTime;STOPS.forEach(s=>{if(T[s.at][0]-.25>au.currentTime)passed[s.at]=0});paint()}
-function play(){$('start').hidden=true;if(stopNow)return;if(ended){setVideo(v,false)}au.play().catch(()=>{})}
+function jump(t){closeStop();au.currentTime=Math.max(0,Math.min(total-.2,t));lastT=au.currentTime;STOPS.forEach(s=>{if(T[s.at][0]-.25>au.currentTime)passed[s.at]=0});paint()}
+function play(){$('start').hidden=true;if(stopNow)return;au.play().catch(()=>{})}
 $('start').onclick=play;
 $('play').onclick=()=>{if(au.paused)play();else au.pause()};
 addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,textarea'))return;
@@ -587,38 +582,37 @@ addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,text
   else if(e.key==='ArrowRight'){e.preventDefault();jump((au.currentTime||0)+(e.shiftKey?30:5))}
   else if(e.key===' '&&!(e.target.closest&&e.target.closest('button'))){e.preventDefault();if(au.paused)play();else au.pause()}});
 const SP=[1,1.25,1.5,.8];let spi=0;$('speed').onclick=()=>{spi=(spi+1)%SP.length;au.playbackRate=SP[spi];$('speed').textContent=SP[spi].toFixed(SP[spi]===1.25?2:1)+'배'};
-function tlSeek(e){const x=VIDS[v],r=tl.getBoundingClientRect();jump(x.s+(x.e-x.s)*Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)))}
+function tlSeek(e){const r=tl.getBoundingClientRect();jump(total*Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)))}
 tl.addEventListener('pointerdown',e=>{tl.setPointerCapture(e.pointerId);tlSeek(e)});tl.addEventListener('pointermove',e=>{if(e.buttons)tlSeek(e)});
 // 문제 패널
 const LV={1:'기본',2:'응용',3:'심화',4:'공책'};
 function closeStop(){stopNow=null;$('panel').hidden=true}
-function after(s){closeStop();if(s.end){nextPanel()}else{au.currentTime=T[s.resume][0]-.2;lastT=au.currentTime;passed[s.at]=1;au.play().catch(()=>{})}}
-function nextPanel(){const P=$('panel');P.hidden=false;const last=v===VIDS.length-1;
-  if(last){showResult();return}
-  P.innerHTML='<h3>'+VIDS[v][2]+' 영상 끝</h3><p class="qq">다음 영상: '+VIDS[v+1][2]+'</p><div class="ctl"><button class="pb pri" id="nv">다음 영상 →</button><button class="pb" id="rv">이 영상 다시 보기</button></div>';
-  $('nv').onclick=()=>setVideo(v+1,true);$('rv').onclick=()=>setVideo(v,true);$('nv').focus();P.scrollIntoView({block:'nearest',behavior:'smooth'})}
 function openStop(s){stopNow=s;let k=0;const P=$('panel');P.hidden=false;
-  const show=()=>{const it=s.items[k];const key=s.at+'.'+k;const last=k===s.items.length-1;
+  const show=()=>{const it=s.items[k];const key=s.at+'.'+k;const prev=res[key];
     P.innerHTML=`<h3>${s.title} · ${k+1} / ${s.items.length}</h3><p class="qq"><span class="lv l${it.lv}">${LV[it.lv]}</span>${c(it.q)}</p><div class="os"></div><div id="fb"></div>`;
-    const os=P.querySelector('.os');let done=false;const mark=val=>{if(res[key]===undefined){res[key]=val;store.set('bofplay.res',res)}};
-    const step=()=>{if(last)after(s);else{k++;show()}};
+    const os=P.querySelector('.os');let done=false;
     if(!it.o){os.innerHTML='<p class="nb">공책에 직접 풀어 보세요. 다 풀었으면 풀이를 열어 맞춰 보세요.</p><div class="ctl"><button class="pb pri" id="so">풀이 보기</button></div>';
-      $('so').onclick=()=>{os.innerHTML='<div class="solw"><div class="sol">'+c(it.sol)+'</div></div>';
+      $('so').onclick=()=>{const last=k===s.items.length-1;os.innerHTML='<div class="solw"><div class="sol">'+c(it.sol)+'</div></div>';
         $('fb').innerHTML='<div class="ctl" style="margin-top:4px"><span style="font-weight:700">내 풀이는?</span><button class="pb" id="y1">맞았어요</button><button class="pb" id="y0">틀렸어요</button></div>';
-        $('y1').onclick=()=>{mark(1);step()};$('y0').onclick=()=>{mark(0);step()}}}
-    const finish=pick=>{done=true;[...os.children].forEach((b,j)=>{b.disabled=true;if(j===it.a)b.classList.add('right');else if(j===pick)b.classList.add('wrong')});mark(pick===it.a?1:0);
-      $('fb').innerHTML=`<p class="why"><b>${pick===it.a?'맞았어요.':'아쉬워요.'}</b> ${c(it.why)}</p><div class="ctl" style="margin-top:10px"><button class="pb pri" id="nx">${last?(s.end?'문제 끝 →':'영상 이어 보기 →'):'다음 문제 →'}</button></div>`;
-      $('nx').onclick=step;$('nx').focus()};
+        const go=v=>{if(res[key]===undefined){res[key]=v;store.set('bofplay.res',res)}
+          if(last){const r=s.resume;closeStop();au.currentTime=T[r][0]-.2;lastT=au.currentTime;passed[s.at]=1;au.play().catch(()=>{})}else{k++;show()}};
+        $('y1').onclick=()=>go(1);$('y0').onclick=()=>go(0)}}
+
+    const finish=pick=>{done=true;[...os.children].forEach((b,j)=>{b.disabled=true;if(j===it.a)b.classList.add('right');else if(j===pick)b.classList.add('wrong')});
+      if(res[key]===undefined){res[key]=pick===it.a?1:0;store.set('bofplay.res',res)}
+      const last=k===s.items.length-1;
+      $('fb').innerHTML=`<p class="why"><b>${pick===it.a?'맞았어요.':'아쉬워요.'}</b> ${c(it.why)}</p><div class="ctl" style="margin-top:10px"><button class="pb pri" id="nx">${last?'영상 이어 보기 →':'다음 문제 →'}</button></div>`;
+      $('nx').onclick=()=>{if(last){const r=s.resume;closeStop();au.currentTime=T[r][0]-.2;lastT=au.currentTime;passed[s.at]=1;au.play().catch(()=>{})}else{k++;show()}};$('nx').focus()};
     (it.o||[]).forEach((txt,j)=>{const b=document.createElement('button');b.className='o';b.innerHTML='<b>'+'ABCD'[j]+'.</b> '+c(txt);b.onclick=()=>{if(!done)finish(j)};os.appendChild(b)});
-    const sk=document.createElement('button');sk.className='pb';sk.textContent='건너뛰기';sk.style.justifySelf='start';sk.onclick=()=>after(s);P.appendChild(sk);
+    const sk=document.createElement('button');sk.className='pb';sk.textContent='건너뛰기';sk.style.justifySelf='start';sk.onclick=()=>{const r=s.resume;closeStop();au.currentTime=T[r][0]-.2;lastT=au.currentTime;au.play().catch(()=>{})};P.appendChild(sk);
     P.scrollIntoView({block:'nearest',behavior:'smooth'})};
   show()}
-function showResult(){const keys=[];STOPS.forEach(s=>s.items.forEach((it,k)=>keys.push([s,k,it])));
+au.addEventListener('ended',()=>{const keys=[];STOPS.forEach(s=>s.items.forEach((it,k)=>keys.push([s,k,it])));
   const ok=keys.filter(([s,k])=>res[s.at+'.'+k]===1).length,tried=keys.filter(([s,k])=>res[s.at+'.'+k]!==undefined).length;
   const by=[1,2,3,4].map(l=>{const a=keys.filter(([s,k,it])=>it.lv===l);return LV[l]+' '+a.filter(([s,k])=>res[s.at+'.'+k]===1).length+'/'+a.length}).join(' · ');
   const wrong=keys.filter(([s,k])=>res[s.at+'.'+k]===0);const P=$('panel');P.hidden=false;
-  P.innerHTML=`<h3>결과 (처음 고른 답 기준)</h3><p class="qq">${keys.length}문제 중 ${ok}문제 정답 <span style="font-weight:500;font-size:15px">(푼 문제 ${tried}개 · ${by})</span></p>`+(wrong.length?'<p class="sum">다시 볼 영상:</p>':'')+'<div class="ctl" id="wr"></div><div class="ctl"><button class="pb" id="rs">기록 지우고 처음부터</button></div>';
-  [...new Set(wrong.map(([s])=>VIDS.findIndex(x=>T[s.at][0]-.25>x.s&&T[s.at][0]-.25<=x.e+.1)))].filter(j=>j>=0).forEach(j=>{const b=document.createElement('button');b.className='pb';b.textContent=VIDS[j][2];b.onclick=()=>setVideo(j,true);$('wr').appendChild(b)});
-  $('rs').onclick=()=>{res={};seen={};store.set('bofplay.res',res);store.set('bofplay.seen',seen);setVideo(0,false);$('start').hidden=false}}
-setVideo(Math.min(VIDS.length-1,store.get('bofplay.v',0)),false);requestAnimationFrame(loop);
+  P.innerHTML=`<h3>결과 (처음 고른 답 기준)</h3><p class="qq">${keys.length}문제 중 ${ok}문제 정답 <span style="font-weight:500;font-size:15px">(푼 문제 ${tried}개 · ${by})</span></p>`+(wrong.length?'<p class="sum">다시 볼 곳:</p>':'')+'<div class="ctl" id="wr"></div><div class="ctl"><button class="pb" id="rs">기록 지우고 처음부터</button></div>';
+  wrong.forEach(([s,k])=>{const b=document.createElement('button');b.className='pb';b.textContent=s.title+' '+(k+1)+'번';b.onclick=()=>{jump(T[s.at][0]-8);passed[s.at]=0;play()};$('wr').appendChild(b)});
+  $('rs').onclick=()=>{res={};store.set('bofplay.res',res);passed={};jump(0);$('start').hidden=false}});
+paint();requestAnimationFrame(loop);
 </script>
