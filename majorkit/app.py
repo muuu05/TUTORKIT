@@ -22,7 +22,8 @@ from flask import Flask, abort, g, jsonify, redirect, render_template_string, re
 
 from . import __version__, ai, build, tts
 
-DATA = Path(os.environ.get("MAJORKIT_DATA", "data"))
+# 서버 콘솔(fly ssh)에는 환경 변수가 없을 수 있다 — /data 디스크가 있으면 그곳을 쓴다 (2026-11-30: 키가 엉뚱한 곳에 만들어져 로그인이 안 됐음)
+DATA = Path(os.environ.get("MAJORKIT_DATA") or ("/data" if Path("/data").is_dir() else "data"))
 MAX_PDF = 40 * 1024 * 1024
 MAX_PAGES = 60
 SCHEMA = """

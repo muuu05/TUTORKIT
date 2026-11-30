@@ -7,6 +7,7 @@ from . import app as A
 
 cmd = sys.argv[1] if len(sys.argv) > 1 else ""
 if cmd == "key":
+    print(f"저장소: {A.DATA.resolve()}")
     print("새 키 (지금만 보여요 — 적어 두고, 채팅 · 저장소에 붙이지 마세요):\n\n  " + A.new_key() + "\n")
 elif cmd == "serve":
     os.environ.setdefault("MAJORKIT_INSECURE", "1")
