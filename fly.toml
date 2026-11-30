@@ -1,0 +1,31 @@
+app = "majorkit-bm"
+primary_region = "nrt"          # 도쿄
+swap_size_mb = 256
+
+[env]
+  MAJORKIT_DATA = "/data"
+  MAJORKIT_AI_MONTHLY_USD = "10"      # AI 대본 작성 한 달 상한(달러)
+  MAJORKIT_VOICE = "ZJCNdZEjYwkOElxugmW2"   # ElevenLabs 해설 목소리 ID (tutorkit과 같은 목소리 — 비밀 값 아님)
+  MAJORKIT_VOICE_MODEL = "eleven_v4"
+
+[[mounts]]
+  source = "majorkit_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"         # 쓸 때만 켜짐 (2026-11-30 결정) — 요청이 없으면 꺼지고, 열면 몇 초 뒤 켜진다
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    path = "/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "20s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
