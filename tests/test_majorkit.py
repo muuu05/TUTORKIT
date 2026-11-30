@@ -57,7 +57,7 @@ def test_full_flow(client):
     lid = r.headers["Location"].rsplit("/", 1)[1]
     _wait(c, lid, "review")
     page = c.get(f"/l/{lid}").get_data(as_text=True)
-    assert "목소리 받고 만들기" in page and "공책" in page
+    assert "목소리 받기" in page and "공책" in page
     # 자막 고치기 → 저장
     r = c.post(f"/l/{lid}/script", data={"csrf": _csrf(c), "say.0.0": "고친 <b>자막</b>이에요."})
     assert "saved=1" in r.headers["Location"]

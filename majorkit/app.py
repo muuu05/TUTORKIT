@@ -21,6 +21,7 @@ from pathlib import Path
 from flask import Flask, abort, g, jsonify, redirect, render_template_string, request, send_file, session, url_for
 
 from . import __version__, ai, build, tts
+from .pages import BASE, HOME, LOGIN, REVIEW, STATUS
 
 # 서버 콘솔(fly ssh)에는 환경 변수가 없을 수 있다 — /data 디스크가 있으면 그곳을 쓴다 (2026-11-30: 키가 엉뚱한 곳에 만들어져 로그인이 안 됐음)
 DATA = Path(os.environ.get("MAJORKIT_DATA") or ("/data" if Path("/data").is_dir() else "data"))
@@ -174,69 +175,17 @@ def worker() -> None:
             (_write if row["status"] == "writing" else _voice)(row)
         except Exception as e:                                       # noqa: BLE001 — 까닭을 화면에 보여 주고 멈춘다
             back = "uploaded" if row["status"] == "writing" else "review"
-            _set(row["id"], status=back, error=str(e)[:600], progress="")
+            try:
+                _set(row["id"], status=back, error=str(e)[:600], progress="")
+            except sqlite3.Error:
+                time.sleep(2)
 
 
 # ---------------------------------------------------------------- 웹
-BASE = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>{% block title %}MajorKit{% endblock %}</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
-<style>:root{--bg:#f6efe1;--card:#fff;--ink:#2d2a3a;--dim:#857e6e;--line:#e6dcc6;--blue:#3f6fe6;--red:#d23c41;--green:#23915a}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR",sans-serif;padding:16px max(16px,env(safe-area-inset-right)) 48px max(16px,env(safe-area-inset-left))}
-main{max-width:860px;margin:0 auto;display:grid;gap:14px}h1{font-size:24px;margin:6px 0}h2{font-size:18px;margin:10px 0 4px}a{color:var(--blue)}
-.card{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:10px}
-.btn{font:700 15px "Noto Sans KR",sans-serif;padding:9px 16px;border-radius:10px;border:2px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;min-height:44px;text-decoration:none;display:inline-flex;align-items:center}
-.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}.btn.danger{color:var(--red)}
-input[type=text],input[type=password],select,textarea{font:inherit;padding:9px 12px;border-radius:10px;border:2px solid var(--line);width:100%;background:#fff;color:var(--ink)}
-textarea{font:14px/1.5 "IBM Plex Mono",monospace;min-height:90px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.dim{color:var(--dim);font-size:14px}
-.err{background:#ffdcd8;border-radius:12px;padding:10px 14px;white-space:pre-wrap}.ok{background:#d6f5e2;border-radius:12px;padding:10px 14px}
-.tag{display:inline-block;font-size:12px;font-weight:900;padding:2px 10px;border-radius:999px;background:var(--line)}.bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--blue)}
-code{font:700 .93em "IBM Plex Mono",monospace;background:#f1e8d4;padding:1px 5px;border-radius:5px}</style></head><body><main>
-<div class="row"><a href="/" style="font-weight:900;font-size:20px;text-decoration:none;color:var(--ink)">MajorKit</a><span class="dim" style="margin-left:auto">{% if session.get('in') %}AI 이번 달 ${{ '%.2f'|format(spent) }} / ${{ '%g'|format(cap) }} · <a href="/logout">나가기</a>{% endif %}</span></div>
-{% block body %}{% endblock %}</main></body></html>"""
-
-LOGIN = """{% extends base %}{% block body %}<form class="card" method="post"><h1>들어가기</h1>
-{% if err %}<div class="err">{{ err }}</div>{% endif %}<input type="password" name="key" placeholder="키" autocomplete="current-password" autofocus>
-<button class="btn pri">들어가기</button><p class="dim">키를 잊었으면 서버 콘솔에서 <code>python -m majorkit key</code>로 새로 만들어요.</p></form>{% endblock %}"""
-
-HOME = """{% extends base %}{% block body %}
-<form class="card" method="post" action="/upload" enctype="multipart/form-data"><h2>강의 슬라이드 올리기</h2><input type="hidden" name="csrf" value="{{ csrf }}">
-<input type="file" name="pdf" accept="application/pdf" required>
-<div class="row"><select name="model" style="width:auto">{% for k, v in models.items() %}<option value="{{ k }}" {{ 'selected' if k == default }}>{{ v[0] }}</option>{% endfor %}</select><button class="btn pri">올리고 대본 쓰기</button></div>
-{% if not ai_ready %}<div class="err">Claude API 키가 서버에 없어요 — <code>fly secrets set ANTHROPIC_API_KEY=…</code></div>{% endif %}
-{% if not tts_ready %}<div class="err">ElevenLabs 키 · 목소리 ID가 서버에 없어요 — <code>ELEVENLABS_API_KEY</code> · <code>MAJORKIT_VOICE</code></div>{% endif %}
-<p class="dim">PDF {{ max_pages }}쪽 · 40MB까지. 대본이 나오면 먼저 읽어 보고 고친 다음 목소리를 받아요. 교수님 자료는 본인 공부용으로만.</p></form>
-<div class="card"><h2>강의</h2>{% for l in lectures %}<div class="row"><a href="/l/{{ l.id }}" style="font-weight:700">{{ l.title }}</a><span class="tag">{{ names[l.status] }}</span>
-<span class="dim">{{ l.pages }}쪽 · {{ l.created[:10] }}</span></div>{% else %}<p class="dim">아직 올린 강의가 없어요.</p>{% endfor %}
-<div class="row"><a href="/sample/buffer-overflow/" style="font-weight:700">Buffer Overflow (손으로 만든 견본)</a><span class="tag">견본</span></div></div>{% endblock %}"""
-
-STATUS = """{% extends base %}{% block title %}{{ l.title }}{% endblock %}{% block body %}<div class="card"><h1>{{ l.title }}</h1>
-{% if l.error %}<div class="err">{{ l.error }}</div>{% endif %}
-{% if l.status in ('writing','voicing') %}<p><b>{{ names[l.status] }}</b> — <span id="pg">{{ l.progress or '차례 기다리는 중' }}</span></p><div class="bar"><i id="pb" style="width:5%"></i></div>
-<p class="dim">이 화면을 열어 두면 서버가 꺼지지 않아요. 닫았다가 다시 열어도 하던 곳부터 이어서 해요.</p>
-<script>setInterval(function(){fetch('/l/{{ l.id }}/status.json').then(function(r){return r.json()}).then(function(d){if(d.status!=='{{ l.status }}'){location.reload();return}
-document.getElementById('pg').textContent=d.progress||'차례 기다리는 중';var m=/(\\d+)\\/(\\d+)/.exec(d.progress||'');if(m)document.getElementById('pb').style.width=Math.max(5,100*m[1]/m[2])+'%'})},3000)</script>
-{% else %}<form method="post" action="/l/{{ l.id }}/start" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn pri">{{ '이어서 쓰기' if l.parts else '대본 쓰기' }}</button></form>{% endif %}
-<form method="post" action="/l/{{ l.id }}/delete" onsubmit="return this.sure.checked" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><label class="dim"><input type="checkbox" name="sure"> 이 강의를 지워요</label><button class="btn danger">지우기</button></form></div>{% endblock %}"""
-
-REVIEW = """{% extends base %}{% block title %}{{ l.title }}{% endblock %}{% block body %}
-<div class="card"><h1>{{ l.title }}</h1>{% if l.error %}<div class="err">{{ l.error }}</div>{% endif %}{% if saved %}<div class="ok">저장했어요.</div>{% endif %}
-<p>대본 {{ n.beats }}줄 · 읽을 글 {{ '{:,}'.format(n.chars) }}자 · 문제 기본 {{ n.problems[1] }} · 응용 {{ n.problems[2] }} · 심화 {{ n.problems[3] }} · 공책 {{ n.problems[4] }} · AI 비용 ${{ '%.2f'|format(l.spent) }}</p>
-<form method="post" action="/l/{{ l.id }}/make" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn pri">{{ '목소리 다시 받고 만들기' if l.durs else '목소리 받고 만들기' }}</button>{% if l.durs %}<a class="btn" href="/l/{{ l.id }}/play">보기</a>{% endif %}</form>
-<p class="dim">먼저 아래 대본과 문제를 읽어 보세요. 틀린 설명은 고친 뒤에 목소리를 받아야 크레딧을 아껴요. <b>보충 · 비유 · 생각 넓히기</b> 표시는 슬라이드에 없는 내용이에요.</p></div>
-<form method="post" action="/l/{{ l.id }}/script" class="card"><input type="hidden" name="csrf" value="{{ csrf }}">
-{% for ch in script.chapters %}{% set ci = loop.index0 %}<h2>{{ ch.slides }}{{ '쪽 · ' if ch.slides }}{{ ch.title }}</h2>
-{% for b in ch.beats %}{% set bi = loop.index0 %}{% if b.quiz %}<div class="dim"><span class="tag">영상 속 문제</span> {{ b.quiz.q }} → 정답 {{ 'ABCD'[b.quiz.a] }}. {{ b.quiz.o[b.quiz.a] }}</div>
-{% else %}<div><span class="tag">{{ b.scene.badge or b.scene.type }}</span> <span class="dim">{{ b.scene.title }}</span><textarea name="say.{{ ci }}.{{ bi }}" rows="2" style="font:15px/1.5 'Noto Sans KR',sans-serif;min-height:0">{{ b.say }}</textarea></div>{% endif %}{% endfor %}
-{% for p in ch.problems or [] %}<div class="dim"><span class="tag">{{ ['','기본','응용','심화','공책'][p.lv] }}</span> {{ p.q }}{% if p.o %} → 정답 {{ 'ABCD'[p.a] }}. {{ p.o[p.a] }}{% endif %}</div>{% endfor %}{% endfor %}
-<details><summary>전체 JSON 고치기 (문제 · 장면 · 읽을 글)</summary><p class="dim">여기에 글을 넣으면 위 칸 대신 이 JSON으로 저장해요.</p><textarea name="json" rows="16" placeholder="비워 두면 위 칸의 자막만 저장"></textarea>
-<p class="dim">지금 JSON: <a href="/l/{{ l.id }}/script.json">내려받기</a></p></details>
-<div class="row"><button class="btn pri">저장</button></div><p class="dim">자막(say)을 고치면 읽을 글(tts)도 같은 글로 바뀌어요 — 영어 발음을 따로 적으려면 JSON에서 tts를 고쳐요.</p></form>
-<form method="post" action="/l/{{ l.id }}/delete" onsubmit="return this.sure.checked" class="card row"><input type="hidden" name="csrf" value="{{ csrf }}"><label class="dim"><input type="checkbox" name="sure"> 이 강의를 지워요</label><button class="btn danger">지우기</button></form>{% endblock %}"""
-
 PLAYER = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>{{ lec.title }} — MajorKit</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap"><link rel="stylesheet" href="/static/player.css?v={{ v }}">
-<style>body{margin:0}[hidden]{display:none!important}#stage h1 em{font-style:normal;color:var(--blue)}#stage code.mono{background:#0000000d;padding:0 5px;border-radius:5px}.o code,.qq code,.why code,.sol code{font:700 .95em "IBM Plex Mono",monospace;background:#f1e8d4;padding:1px 5px;border-radius:5px}</style></head><body>
-<div class="pw"><div class="ctl"><a href="/" style="font-weight:900;color:inherit;text-decoration:none">MajorKit</a><span style="font-weight:700">{{ lec.title }}</span><a href="/l/{{ lec.id }}" style="margin-left:auto;font-size:14px">대본 고치기</a></div>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap"><style>body{margin:0}[hidden]{display:none!important}:root{--p-bg:#f3f5fa;--p-card:#fff;--p-ink:#1b2140;--p-dim:#5d6585;--p-line:#dfe3ef}body,.pb,.chap,.o{font-family:"IBM Plex Sans KR","Noto Sans KR",sans-serif!important}.mk{font:700 20px/1 "IBM Plex Sans KR",sans-serif;letter-spacing:-.02em;text-decoration:none;color:inherit;background:linear-gradient(transparent 55%,#ffdd55 55%);padding:0 3px}#frame{border-color:#1b2140;border-radius:10px}#tl{background:#cfd5e6;border-radius:3px;height:14px}#tlf{background:#1b2140;border-radius:3px}#tl i{background:#f3f5fa}#tl b{background:#ffdd55;border-color:#1b2140}.pb{border-radius:8px;border-color:#1b2140}.pb.pri{background:#1b2140;border-color:#1b2140}.chap{border-radius:6px;font-weight:500;border-color:#dfe3ef}.chap.on{background:#1b2140;border-color:#1b2140}#panel{border-radius:10px;border-color:#1b2140}.o{border-radius:8px;background:#fff}.why,.nb{border-radius:8px}.why{background:#eef1f8}#stage h1 em{font-style:normal;color:var(--blue)}#stage code.mono{background:#0000000d;padding:0 5px;border-radius:5px}.o code,.qq code,.why code,.sol code{font:700 .95em "IBM Plex Mono",monospace;background:#f1e8d4;padding:1px 5px;border-radius:5px}</style></head><body>
+<div class="pw"><div class="ctl"><a href="/" class="mk">MajorKit</a><span style="font-weight:700">{{ lec.title }}</span><a href="/l/{{ lec.id }}" style="margin-left:auto;font-size:14px">대본 고치기</a></div>
 <div id="frame"><div id="stage"><div id="bar"></div><div id="flash"></div><div id="badge"></div><div class="chap">MAJORKIT</div>
 <div class="scene" id="s-title" style="display:flex;flex-direction:column;justify-content:center"><div id="tt-k" style="color:var(--blue);font-size:24px;font-weight:900;margin-bottom:6px"></div><h1 id="tt-h" style="font-size:72px"></h1><div class="q" id="tt-s" style="margin:18px 0 30px"></div><div id="tt-p"></div></div>
 <div class="scene" id="s-pts"><h2><span id="ptst"></span></h2><div class="row"><div id="ptsl" style="display:none"></div><div id="ptsr" style="flex:1;min-width:0"></div></div></div>
@@ -251,6 +200,46 @@ PLAYER = """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta nam
 <audio id="au" src="/l/{{ lec.id }}/audio.mp3?v={{ av }}" preload="auto"></audio><script>window.LEC={{ data|safe }};</script><script src="/static/player.js?v={{ v }}"></script></body></html>"""
 
 NAMES = {"uploaded": "올림", "writing": "대본 쓰는 중", "review": "대본 확인", "voicing": "목소리 받는 중", "ready": "완성"}
+STEPS = ["슬라이드 올림", "대본 쓰기", "대본 확인", "목소리 받기", "완성"]
+STEP_AT = {"uploaded": 1, "writing": 1, "review": 2, "voicing": 3, "ready": 5}
+
+
+def _mmss(sec: float) -> str:
+    return f"{int(sec // 60)}:{int(sec % 60):02d}"
+
+
+def card(l, res: dict) -> dict:
+    """홈의 강의 한 줄 — 완성된 강의는 타임라인 띠(챕터 비율 · 문제 자리 · 푼 문제)를 그린다."""
+    c = {"title": l["title"], "href": f"/l/{l['id']}", "state": NAMES[l["status"]], "live": l["status"] in ("writing", "voicing"),
+         "meta": f"{l['pages']}쪽", "strip": None, "dots": [], "line": "", "action": "", "primary": False}
+    if l["status"] == "ready" and l["compiled"] and l["durs"]:
+        comp, durs = json.loads(l["compiled"]), json.loads(l["durs"])
+        starts, t = [], 0.5
+        for d in durs:
+            starts.append(t)
+            t += d + 0.45
+        total = t + 0.5
+        marks = [starts[bi] for bi, _ in comp["chapters"]] + [total]
+        tried = {s["key"]: [res.get(f"{s['key']}.{k}") for k in range(len(s["items"]))] for s in comp["stops"]}
+        done_until = max([starts[min(s["at"], len(starts) - 1)] for s in comp["stops"] if all(v is not None for v in tried[s["key"]])], default=0)
+        c["strip"] = [(round(marks[i + 1] - marks[i], 1), marks[i + 1] <= done_until + 1) for i in range(len(marks) - 1)]
+        for s in comp["stops"]:
+            v = tried[s["key"]]
+            x = 100 * (starts[s["at"]] if s["at"] < len(starts) else total) / total
+            c["dots"].append((round(x, 2), "" if any(a is None for a in v) else "ok" if all(a == 1 for a in v) else "no"))
+        n = sum(len(s["items"]) for s in comp["stops"])
+        solved = sum(1 for v in tried.values() for a in v if a is not None)
+        right = sum(1 for v in tried.values() for a in v if a == 1)
+        c.update(href=f"/l/{l['id']}/play", meta=f"{l['pages']}쪽 {_mmss(total)}", action="이어 보기" if solved else "보기", primary=True,
+                 line=f"문제 {n}개 중 {solved}개 풀었고 {right}개 맞았어요." if solved else f"챕터 {len(comp['chapters'])}개, 문제 {n}개가 기다리고 있어요.")
+    elif l["status"] == "review":
+        c.update(line="대본이 나왔어요. 읽어 보고 목소리를 받으세요.", action="대본 확인", primary=True)
+    elif c["live"]:
+        c.update(line=l["progress"] or "차례를 기다리는 중이에요.", action="진행 보기")
+    else:
+        c.update(line=(l["error"] or "대본을 아직 쓰지 않았어요.")[:120], action="열기")
+    return c
+
 
 
 def create_app() -> Flask:
@@ -262,7 +251,8 @@ def create_app() -> Flask:
     threading.Thread(target=worker, daemon=True).start()
 
     def page(tpl, **kw):
-        return render_template_string(tpl, base=app.jinja_env.from_string(BASE), spent=spent(), cap=cap(), csrf=session.get("csrf", ""), names=NAMES, **kw)
+        return render_template_string(tpl, base=app.jinja_env.from_string(BASE), spent=spent(), cap=cap(), csrf=session.get("csrf", ""), names=NAMES, v=__version__,
+                                      steps=STEPS, **kw)
 
     @app.before_request
     def gate():
@@ -316,9 +306,18 @@ def create_app() -> Flask:
 
     @app.get("/")
     def home():
+        return home_page()
+
+    def home_page(msg: str = "", code: int = 200):
         with db() as con:
             rows = con.execute("select * from lectures order by created desc").fetchall()
-        return page(HOME, lectures=rows, models=ai.MODELS, default=ai.DEFAULT_MODEL, ai_ready=ai.key_ready(), tts_ready=tts.ready(), max_pages=MAX_PAGES)
+            res: dict = {}
+            for r in con.execute("select lecture, key, val from results"):
+                res.setdefault(r["lecture"], {})[r["key"]] = r["val"]
+        cards = [card(l, res.get(l["id"], {})) for l in rows]
+        cards.append({"title": "Buffer Overflow", "href": "/sample/buffer-overflow/", "state": "견본", "live": False, "meta": "29쪽 23:07", "strip": [(1, False)], "dots": [],
+                      "line": "손으로 만든 견본이에요. 풀이 기록은 이 브라우저에만 남아요.", "action": "보기", "primary": not rows})
+        return page(HOME, cards=cards, msg=msg, models=ai.MODELS, default=ai.DEFAULT_MODEL, ai_ready=ai.key_ready(), tts_ready=tts.ready(), max_pages=MAX_PAGES), code
 
     def lecture(lid):
         with db() as con:
@@ -332,17 +331,17 @@ def create_app() -> Flask:
         f = request.files.get("pdf")
         data = f.read(MAX_PDF + 1) if f else b""
         if not data.startswith(b"%PDF") or len(data) > MAX_PDF:
-            return page(HOME, lectures=[], models=ai.MODELS, default=ai.DEFAULT_MODEL, ai_ready=True, tts_ready=True, max_pages=MAX_PAGES), 400
+            return home_page("PDF 파일이 아니거나 40MB를 넘어요. 슬라이드를 PDF로 저장해서 다시 올려 주세요.", 400)
         lid = "l_" + secrets.token_hex(5)
         (DATA / "pdf" / f"{lid}.pdf").write_bytes(data)
         try:
             n = len(_slides(lid, images=False))
         except Exception:                                            # noqa: BLE001 — 읽지 못하는 PDF
             (DATA / "pdf" / f"{lid}.pdf").unlink(missing_ok=True)
-            abort(400)
+            return home_page("이 PDF를 읽지 못했어요. 암호가 걸려 있거나 파일이 깨졌을 수 있어요.", 400)
         if n > MAX_PAGES:
             (DATA / "pdf" / f"{lid}.pdf").unlink(missing_ok=True)
-            abort(400)
+            return home_page(f"슬라이드가 {n}쪽이에요. {MAX_PAGES}쪽까지 올릴 수 있으니 나눠서 올려 주세요.", 400)
         model = request.form.get("model") if request.form.get("model") in ai.MODELS else ai.DEFAULT_MODEL
         title = Path(f.filename or "강의").stem[:60] or "강의"
         with db() as con:
@@ -356,8 +355,8 @@ def create_app() -> Flask:
         l = lecture(lid)
         if l["status"] in ("review", "ready") and l["script"]:
             script = json.loads(l["script"])
-            return page(REVIEW, l=l, script=script, n=build.counts(script), saved=request.args.get("saved"))
-        return page(STATUS, l=l)
+            return page(REVIEW, l=l, script=script, n=build.counts(script), saved=request.args.get("saved"), at=STEP_AT[l["status"]])
+        return page(STATUS, l=l, at=STEP_AT[l["status"]])
 
     @app.get("/l/<lid>/status.json")
     def status(lid):
