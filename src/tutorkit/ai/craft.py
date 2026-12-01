@@ -374,7 +374,7 @@ def to_question(cell: str, q: dict, p: Passage, nxt) -> Question:
     """검사를 통과한 답 → Question. 객관식 선지는 정답 번호를 nxt()로 다시 배치한다."""
     kind = kind_of(cell)
     vtype, tlabel, mc_kind = VTYPE[kind]
-    try:                                   # 순서 문항은 answer가 "B-C-A"처럼 올 수 있다 (2026-12-01: 이 줄에서 작업 전체가 멈췄음)
+    try:                                   # 순서 문항은 answer가 "B-C-A"처럼 올 수 있다 (dev51)
         ans = int(q.get("answer") or 0) - 1
     except (TypeError, ValueError):
         ans = -1
@@ -530,7 +530,11 @@ def write(client: C.ClaudeClient, model: str, p: Passage, want: list[str], plann
                           + "\n".join(fixes)}]}]
         for i, cell in enumerate(todo):
             if i in done:
-                q = to_question(cell, done[i], p, planner.next)
+                try:                       # 한 문항이 이상해도 묶음 전체를 버리지 않는다 (dev51)
+                    q = to_question(cell, done[i], p, planner.next)
+                except Exception as e:     # noqa: BLE001
+                    got.failed.append((cell, f"문항으로 바꾸지 못했어요 ({type(e).__name__})"))
+                    continue
                 if q.choice_style in ("text", "combo"):
                     planner.commit(q.answer)
                 q.qid = question_id(q)

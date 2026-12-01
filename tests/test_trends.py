@@ -1109,3 +1109,18 @@ def test_echo_survives_cp949_console(monkeypatch):
     cli._echo("  올림 — 모의고사 33-40번 ✓")
     out.flush()
     assert "올림" in buf.getvalue().decode("cp949")
+
+
+def test_craft_order_answer_as_letters_does_not_crash():
+    """dev51: 순서 문항의 answer가 'C-A-B'로 와도 to_question이 멈추지 않는다 (2026-12-01 묶음 3개가 사라졌음)."""
+    from types import SimpleNamespace
+
+    from tutorkit.ai import craft as K
+
+    orig = "One. Two. Three. Four."
+    q = {"given": "One.", "parts": {"(A)": "Three.", "(B)": "Four.", "(C)": "Two."}, "order": "C-A-B",
+         "answer": "C-A-B", "why": ["x"]}
+    assert K.verify("etc:순서", q, orig) == []
+    p = SimpleNamespace(ref="t", title="t", effective_license="own", foot=[])
+    out = K.to_question("etc:순서", q, p, lambda: 0)
+    assert out.choices[out.answer] == "(C) – (A) – (B)"
