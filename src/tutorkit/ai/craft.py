@@ -374,7 +374,10 @@ def to_question(cell: str, q: dict, p: Passage, nxt) -> Question:
     """검사를 통과한 답 → Question. 객관식 선지는 정답 번호를 nxt()로 다시 배치한다."""
     kind = kind_of(cell)
     vtype, tlabel, mc_kind = VTYPE[kind]
-    ans = int(q.get("answer") or 0) - 1
+    try:                                   # 순서 문항은 answer가 "B-C-A"처럼 올 수 있다 (2026-12-01: 이 줄에서 작업 전체가 멈췄음)
+        ans = int(q.get("answer") or 0) - 1
+    except (TypeError, ValueError):
+        ans = -1
     toks = tokens(q.get("text", ""))
     base = dict(vtype=vtype, type_label=tlabel, source=p.ref, source_title=p.title,
                 license=p.effective_license, foot=list(p.foot),
