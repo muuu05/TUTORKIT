@@ -7,7 +7,7 @@
 <h1>{{ imp.exam_short }} · {{ imp.numbers|replace('[', '')|replace(']', '') }}번</h1>
 {% else %}
 <span class="badge">{{ label }}</span>
-<h1>{{ row.title if row else label }}</h1>
+<h1>{{ j.title or (row.title if row else label) }}</h1>
 {% endif %}
 {% if same %}<p class="note small" role="status">같은 자료를 이미 만드는 중이라 그 작업을 보여 드려요 — 두 번 만들지 않아요.</p>{% endif %}
 <div class="card">
@@ -34,6 +34,14 @@
     </ul>
     <noscript><meta http-equiv="refresh" content="3"></noscript>
   </div>
+  {% if not j.cancelling %}
+  <form method="post" action="{{ url_for('studio.job_cancel', jid=job.id) }}" class="row" style="margin:10px 0 0">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="back" value="{{ url_for('studio.jobs_page') }}">
+    <span class="muted small grow">{{ '아직 시작하지 않아서 취소해도 비용이 들지 않아요.' if job.status == 'queued' else '취소하면 지금 단계가 끝난 뒤 멈춰요 (이미 보낸 AI 요청의 비용은 나가요).' }}</span>
+    <button class="btn small ghost" type="submit">취소</button>
+  </form>
+  {% else %}<p class="note small" role="status" style="margin:10px 0 0">멈추는 중이에요 — 지금 단계가 끝나면 멈춰요.</p>{% endif %}
   {% if imp %}
   <p class="muted small" style="margin:10px 0 0">번호마다 1~3분 걸려요 (Claude가 쓰고, 원문 · 해석을 PDF와 대조하고, 틀린 곳은 고쳐 쓰게 해요).
     닫아도 서버에서 계속 만들어요 (나중에 [만들기] → 모의고사 PDF에서 가져오기 → 지난 가져오기).</p>

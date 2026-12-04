@@ -393,7 +393,11 @@ COLUMNS = (("passages", "origin", "TEXT NOT NULL DEFAULT ''"),     # '' = 선생
            ("jobs", "started_at", "TEXT"),
            ("jobs", "updated_at", "TEXT"),
            ("jobs", "log", "TEXT NOT NULL DEFAULT '[]'"),            # 진행 소식 [[시각, 글], …] — 마지막 40줄
-           ("jobs", "fingerprint", "TEXT NOT NULL DEFAULT ''"))      # 같은 PDF를 두 번 누르면 하던 작업으로
+           ("jobs", "fingerprint", "TEXT NOT NULL DEFAULT ''"),      # 같은 PDF를 두 번 누르면 하던 작업으로
+           # 작업 목록 정리 (2.0.0.dev52, 선생님 2026-12-04: 목록에서 지우기 · 취소 · 뭘 만드는지)
+           ("jobs", "title", "TEXT NOT NULL DEFAULT ''"),            # 무엇을 만드는지 (지문 · 단원 · 자료 이름)
+           ("jobs", "cancel", "INTEGER NOT NULL DEFAULT 0"),         # 1 = 선생님이 취소함
+           ("jobs", "hidden", "INTEGER NOT NULL DEFAULT 0"))         # 1 = 목록에서 지움 (기록 · 결과물은 그대로)
 
 
 def init(con: sqlite3.Connection) -> None:

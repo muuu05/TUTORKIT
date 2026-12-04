@@ -212,7 +212,7 @@ def make_lesson(pid: str):
     check_csrf()
     con = get_db()
     row = _passage_or_404(pid)
-    jid = jobs.create(con, "lesson", pid)
+    jid = jobs.create(con, "lesson", pid, title=f"{row['name']} · {row['title']}")
     data, name, today = _data(), row["name"], db.today_kst()
     body = row["body"]
 
@@ -297,7 +297,7 @@ def jobs_active():
     out = []
     for r in jobs.active(con):
         i = jobs.info(con, r)
-        i["label"] = JOB_LABELS.get(r["kind"], "만들기")
+        i["label"] = JOB_LABELS.get(r["kind"], "만들기") + (f" · {i['title']}" if i["title"] else "")
         i["page"] = url_for("studio.job_page", jid=r["id"])
         out.append(i)
     resp = jsonify(jobs=out, all=url_for("studio.jobs_page"))
@@ -349,7 +349,9 @@ def _start_import(con, iid: str):
 
 
 def import_job(con, iid: str) -> str:
-    jid = jobs.create(con, "import")
+    imp = con.execute("SELECT exam_short, numbers FROM imports WHERE id = ?", (iid,)).fetchone()
+    nums = ", ".join(str(n) for n in json.loads(imp["numbers"] or "[]")) if imp else ""
+    jid = jobs.create(con, "import", title=f"{imp['exam_short']} {nums}번" if imp else "")
     imports.set_job(con, iid, jid)
     data = _data()
 
@@ -747,7 +749,7 @@ def trends_classify():
     except trends.TrendProblem as e:
         return _trends_page(400, error=str(e))
     db.set_meta(con, "ai_model", model)
-    jid = jobs.create(con, "trends-passages")
+    jid = jobs.create(con, "trends-passages", title=f"기출 지문 {len(todo)}개 분류")
 
     def work(c, progress):
         res = trends.classify_passages(c, model, progress)
@@ -760,7 +762,8 @@ def trends_classify():
 
 
 def _start_paper(con, pid: str):
-    jid = jobs.create(con, "trends-paper")
+    pr = trends.paper(con, pid)
+    jid = jobs.create(con, "trends-paper", title=" · ".join(x for x in (pr["grp"], pr["exam"]) if x) if pr else "")
     trends.set_paper_job(con, pid, jid)
     data = _data()
 
@@ -897,7 +900,9 @@ def _print_job(kind: str, title: str, spec: dict, set_id: str = "", meta: dict |
                                fields=[(k, v) for k, vs in request.form.lists() for v in vs
                                        if k not in ("again", "csrf")],
                                name=lambda r: printing.nice_name(r, alias.get(r["student_id"], "")))
-    jid = jobs.create(con, "print", fingerprint=fp)
+    eds = " · ".join(printing.EDITION_KO.get(e, e) for e in (spec.get("editions") or []))
+    jid = jobs.create(con, "print", fingerprint=fp,
+                      title=f"{printing.KIND_SHORT.get(kind, kind)} · {title}" + (f" ({eds})" if eds else ""))
     data = _data()
 
     def work(c, progress):
@@ -1246,7 +1251,7 @@ def _start_textbook(con, work, label: str):
 
 
 def _textbook_job(con, work, label: str) -> str:
-    jid = jobs.create(con, "textbook")
+    jid = jobs.create(con, "textbook", title=label)
 
     def run(c, progress):
         uid = work(c, progress)
@@ -1442,7 +1447,9 @@ def unit_passages(uid: str):
 
 
 def _start_author(con, pids: list[str], model: str):
-    jid = jobs.create(con, "textbook-author")
+    names = [r["name"] for r in (library.passage(con, p) for p in pids[:3]) if r]
+    more = f" 외 {len(pids) - 3}개" if len(pids) > 3 else ""
+    jid = jobs.create(con, "textbook-author", title=" · ".join(names) + more)
 
     def run(c, progress):
         last, notes = units.author_passages(c, pids, model, progress)
@@ -1916,7 +1923,7 @@ def craft_start():
     name = " ".join(f.get("name", "").split())[:60] or f"변형 문제 {total}문항"
     data = _data()
     seed = int(db.today_kst().replace("-", "")) % 10000 + len(pids) * 7 + total
-    jid = jobs.create(con, "craft")
+    jid = jobs.create(con, "craft", title=f"{name} — 지문 {len(pids)}개 · {total}문항")
 
     def work(c, progress):
         client = C.AIClient()
@@ -2049,7 +2056,7 @@ def vocab_fill(lid: str):
         trends.check_budget(con, AW.estimate(n, model))
     except trends.TrendProblem as e:
         return _vocab_list_page(lid, 400, error=str(e))
-    jid = jobs.create(con, "vocab")
+    jid = jobs.create(con, "vocab", title=f"{vocab.get_list(con, lid)['name']} — 뜻 · 예문 {n}개")
 
     def work(c, progress):
         res = vocab.fill_meanings(c, lid, model, progress)
@@ -2321,9 +2328,9 @@ def start_unit_batch(con, uids: list[str], kinds: list[str], model: str, *, data
     def add(uname, kind, **kw):
         entries.append({"unit": uname, "kind": kind, "label": BATCH_KINDS[kind], **kw})
 
-    def job(kind: str, make_work, fp: str = "") -> str:
+    def job(kind: str, make_work, fp: str = "", title: str = "") -> str:
         """make_work(작업 ID) → work(con, progress). PDF는 작업 ID로 저장되니 ID를 먼저 만든다."""
-        jid = jobs.create(con, kind, fingerprint=fp)
+        jid = jobs.create(con, kind, fingerprint=fp, title=title)
         jobs.start(paths, jid, make_work(jid), inline=inline)
         return jid
 
@@ -2361,7 +2368,8 @@ def start_unit_batch(con, uids: list[str], kinds: list[str], model: str, *, data
                         qset = units.paper_set(row, data, today)
                         sid = qset.set_id if qset else ""
                     add(u.title, k, job=job("print", lambda jid, s=spec, t=title, q=sid, kk=k, m=meta: lambda c, p:
-                                            printing.make(c, jid, data, kk, t, s, p, q, m), fp))
+                                            printing.make(c, jid, data, kk, t, s, p, q, m), fp,
+                                            f"{printing.KIND_SHORT.get(k, k)} · {title}"))
                 elif k == "homework":
                     made = units.homework(row, data, f"{u.title} 확인 숙제", seed=int(today.replace("-", "")) % 10000,
                                           date=today)
@@ -2378,7 +2386,8 @@ def start_unit_batch(con, uids: list[str], kinds: list[str], model: str, *, data
                         why = " / ".join(r["error"] for r in bad)[:300]
                         raise units.UnitProblem("지문으로 올리지 못했어요: " + why)
                     pids = [r["id"] for r in saved]
-                    add(u.title, k, job=job("batch-lesson", lambda jid, w=_lesson_chain(pids, model, data, today): w))
+                    add(u.title, k, job=job("batch-lesson", lambda jid, w=_lesson_chain(pids, model, data, today): w,
+                                            title=f"{u.title} — 수업 페이지 {len(pids)}개"))
             except (units.UnitProblem, printing.PrintProblem, trends.TrendProblem, BuildError) as e:
                 add(u.title, k, status="error", note=str(e)[:300])
     bid = db.new_id("b_", 8)
@@ -2467,15 +2476,55 @@ def batch_page(bid: str):
 def jobs_page():
     """만드는 중 · 끝남 · 실패 — 최근 작업 (까닭까지)."""
     con = get_db()
-    rows = con.execute("SELECT * FROM jobs ORDER BY created_at DESC LIMIT 40").fetchall()
+    rows = con.execute("SELECT * FROM jobs WHERE hidden = 0 ORDER BY created_at DESC LIMIT 40").fetchall()
     live = {r["id"]: jobs.info(con, r) for r in rows if r["status"] in ("queued", "running")}
+    names = {r["id"]: jobs.describe(con, r) for r in rows}
     resp = current_app.make_response(render_template("web/t_jobs.html.j2", nav="passages", rows=rows,
-                                                      labels=JOB_LABELS, live=live))
+                                                      labels=JOB_LABELS, live=live, names=names,
+                                                      msg=request.args.get("msg", "")))
     if any(r["status"] in ("queued", "running") for r in rows):
         resp.headers["Refresh"] = "5"
     return resp
 
 
 JOB_LABELS = {"lesson": "수업 페이지", "batch-lesson": "수업 페이지(단원)", "print": "PDF",
-              "import": "모의고사 가져오기", "textbook": "교과서 본문", "textbook-author": "교과서 → 지문",
-              "vocab": "단어", "classify": "기출 경향", "craft": "유형 × 난이도 변형"}
+              "import": "모의고사 가져오기", "textbook": "단원 (교과서 · 모의고사)", "textbook-author": "교과서 → 지문",
+              "vocab": "단어", "classify": "기출 경향", "trends-passages": "기출 경향 분류",
+              "trends-paper": "내신 시험지 분류", "craft": "유형 × 난이도 변형"}
+
+
+@bp.post("/jobs/<jid>/cancel")
+@teacher_required
+def job_cancel(jid: str):
+    """작업 취소 — 기다리는 것은 바로, 만드는 중인 것은 지금 단계가 끝나면 (선생님 2026-12-04)."""
+    check_csrf()
+    con = get_db()
+    state = jobs.cancel(con, jid)
+    if state == "missing":
+        abort(404)
+    msg = {"queued": "취소했어요 — 시작하지 않아요", "running": "멈추는 중이에요 — 지금 단계가 끝나면 멈춰요",
+           "over": "이미 끝난 작업이에요"}[state]
+    back = request.form.get("back") or ""
+    if not back.startswith("/t/") or back.startswith("//"):          # 다른 사이트로 보내지 않게
+        back = url_for("studio.jobs_page")
+    return redirect(f"{back}{'&' if '?' in back else '?'}msg={quote(msg)}")
+
+
+@bp.post("/jobs/<jid>/hide")
+@teacher_required
+def job_hide(jid: str):
+    """목록에서 지우기 — 끝난 · 실패한 작업만. 만든 초안 · PDF와 기록은 그대로."""
+    check_csrf()
+    con = get_db()
+    jobs.get(con, jid) or abort(404)
+    ok = jobs.hide(con, jid)
+    msg = "목록에서 지웠어요" if ok else "만드는 중인 작업은 먼저 취소해 주세요"
+    return redirect(url_for("studio.jobs_page", msg=msg))
+
+
+@bp.post("/jobs/clear")
+@teacher_required
+def jobs_clear():
+    check_csrf()
+    n = jobs.hide_finished(get_db())
+    return redirect(url_for("studio.jobs_page", msg=f"끝난 작업 {n}개를 목록에서 지웠어요"))

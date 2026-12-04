@@ -3,6 +3,12 @@
 서버는 일꾼 하나(gunicorn -w 1)라 같은 프로세스 안의 스레드로 돌린다. 한 번에 하나씩(잠금) —
 메모리와 ElevenLabs 크레딧이 한꺼번에 몰리지 않게. 서버가 다시 켜지면 하던 작업은 '멈춤'으로 적는다 (prepare).
 시험(testing)에서는 바로 그 자리에서 돈다.
+
+취소 · 목록에서 지우기 (2.0.0.dev52, 선생님 2026-12-04: 작업 목록에서 제거할 수 있게 · 뭘 만드는지 보이게):
+- 차례를 기다리는 작업은 바로 취소(시작하지 않음). 만드는 중인 작업은 다음 진행 소식 때 멈춘다 — 이미 보낸 AI 요청의
+  답은 기다리므로 그 몫의 비용은 나간다. 취소는 status='error' + cancel=1 (표의 상태 칸 제약을 바꾸지 않으려고).
+- 끝난 · 실패한 · 취소한 작업은 목록에서 숨길 수 있다(hidden=1) — 기록과 만든 결과물(초안 · PDF)은 그대로.
+- title: 무엇을 만드는지 (지문 · 단원 · 자료 이름). 예전 작업은 describe()가 초안 · PDF · 지문 이름에서 찾는다.
 """
 
 from __future__ import annotations
@@ -25,12 +31,73 @@ STALL_SECONDS = 600
 LOG_KEEP = 40
 
 
-def create(con, kind: str, passage_id: str | None = None, fingerprint: str = "") -> str:
+class Cancelled(BaseException):
+    """선생님이 취소한 작업 — 작업 안의 `except Exception`(지문 하나 실패해도 계속 …)에 잡히지 않게 BaseException."""
+
+
+CANCELLED = "취소했어요"
+
+
+def create(con, kind: str, passage_id: str | None = None, fingerprint: str = "", title: str = "") -> str:
     jid = db.new_id("j_", 10)
     now = db.now()
-    con.execute("INSERT INTO jobs (id, kind, passage_id, status, created_at, updated_at, fingerprint) "
-                "VALUES (?, ?, ?, 'queued', ?, ?, ?)", (jid, kind, passage_id, now, now, fingerprint))
+    con.execute("INSERT INTO jobs (id, kind, passage_id, status, created_at, updated_at, fingerprint, title) "
+                "VALUES (?, ?, ?, 'queued', ?, ?, ?, ?)",
+                (jid, kind, passage_id, now, now, fingerprint, " ".join((title or "").split())[:160]))
     return jid
+
+
+def cancel(con, jid: str) -> str:
+    """취소 — 'queued'(바로 취소) · 'running'(멈추는 중) · 'over'(이미 끝남) · 'missing'."""
+    row = get(con, jid)
+    if row is None:
+        return "missing"
+    if row["status"] == "queued":
+        _set(con, jid, status="error", cancel=1, error=CANCELLED + " (시작하기 전)", finished_at=db.now())
+        return "queued"
+    if row["status"] == "running":
+        _set(con, jid, cancel=1)
+        _say(con, jid, "멈추는 중 — 지금 단계가 끝나면 멈춰요")
+        return "running"
+    return "over"
+
+
+def hide(con, jid: str) -> bool:
+    """목록에서 지우기 — 끝난 · 실패한 작업만 (만드는 중이면 먼저 취소)."""
+    cur = con.execute("UPDATE jobs SET hidden = 1 WHERE id = ? AND status IN ('done', 'error')", (jid,))
+    return bool(cur.rowcount)
+
+
+def hide_finished(con) -> int:
+    return con.execute("UPDATE jobs SET hidden = 1 WHERE hidden = 0 AND status IN ('done', 'error')").rowcount or 0
+
+
+def describe(con, row) -> str:
+    """무엇을 만드는(만든) 작업인지 — 적어 둔 이름, 없으면(예전 작업) 초안 · PDF · 지문 · 가져오기 이름에서."""
+    keys = row.keys()
+    if "title" in keys and row["title"]:
+        return row["title"]
+    try:
+        if row["draft_id"]:
+            r = con.execute("SELECT title FROM drafts WHERE id = ?", (row["draft_id"],)).fetchone()
+            if r:
+                return r["title"]
+        if row["kind"] == "print":
+            r = con.execute("SELECT title FROM prints WHERE job_id = ? ORDER BY id LIMIT 1",
+                            (row["id"],)).fetchone()
+            if r:
+                return r["title"]
+        if row["passage_id"]:
+            r = con.execute("SELECT name, title FROM passages WHERE id = ?", (row["passage_id"],)).fetchone()
+            if r:
+                return f"{r['name']} · {r['title']}"
+        if row["kind"] == "import" and db.has_table(con, "imports"):
+            r = con.execute("SELECT exam_short, numbers FROM imports WHERE job_id = ?", (row["id"],)).fetchone()
+            if r:
+                return f"{r['exam_short']} {', '.join(str(n) for n in json.loads(r['numbers'] or '[]'))}번"
+    except Exception:  # noqa: BLE001 — 이름을 못 찾아도 목록은 보여 준다
+        log.debug("작업 이름 찾기 실패 %s", row["id"], exc_info=True)
+    return ""
 
 
 def same_running(con, fingerprint: str):
@@ -103,6 +170,7 @@ def info(con, row) -> dict:
     end = row["finished_at"]
     elapsed = (_secs(started, now) - (_secs(end, now) or 0)) if started else None
     return {"id": row["id"], "kind": row["kind"], "status": row["status"], "progress": msg, "fraction": frac,
+            "title": describe(con, row), "cancelling": bool("cancel" in keys and row["cancel"]),
             "error": row["error"], "ahead": ahead, "elapsed": elapsed, "quiet": quiet,
             "stalled": row["status"] == "running" and quiet is not None and quiet >= STALL_SECONDS,
             "log": log_[-12:], "created_at": row["created_at"]}
@@ -134,18 +202,34 @@ def start(paths: dict, jid: str, work: Callable, inline: bool = False) -> None:
     threading.Thread(target=_run, args=(paths, jid, work), name=f"tutorkit-job-{jid}", daemon=True).start()
 
 
+def _cancelled(con, jid: str) -> bool:
+    row = con.execute("SELECT cancel FROM jobs WHERE id = ?", (jid,)).fetchone()
+    return bool(row and row["cancel"])
+
+
 def _run(paths: dict, jid: str, work: Callable) -> None:
     con = db.connect(paths["db"], paths.get("analytics"))
     try:
-        _say(con, jid, "차례를 기다리는 중")
+        if not _cancelled(con, jid):
+            _say(con, jid, "차례를 기다리는 중")
         with _LOCK:
+            if _cancelled(con, jid):                     # 기다리는 동안 취소됨 — 시작하지 않는다
+                return
             _say(con, jid, "시작", status="running", started_at=db.now())
 
             def progress(msg: str) -> None:
+                if _cancelled(con, jid):
+                    raise Cancelled()
                 _say(con, jid, msg)
 
             try:
                 draft_id = work(con, progress)
+            except Cancelled:
+                if con.in_transaction:
+                    con.execute("ROLLBACK")
+                _set(con, jid, status="error", finished_at=db.now(),
+                     error=CANCELLED + " (만드는 중에 멈춤 — 그때까지 쓴 AI 비용은 이미 나갔어요)")
+                return
             except Exception as e:  # noqa: BLE001 — 폰 화면에 까닭을 보여 준다
                 log.exception("만들기 실패 %s", jid)
                 _set(con, jid, status="error", error=str(e)[:2000], finished_at=db.now())

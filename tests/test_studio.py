@@ -529,3 +529,74 @@ def test_phone_landscape_keeps_clear_of_notch(srv):
             b.close()
     finally:
         httpd.shutdown()
+
+
+def test_jobs_cancel_hide_and_names(srv):
+    """작업 목록 (2.0.0.dev52, 선생님 2026-12-04): 무엇을 만드는지 보이고 · 취소 · 목록에서 지우기."""
+    from tutorkit.web import jobs
+
+    t, paths = srv["t"], {"db": srv["data"] / wdb.DB_NAME}
+    con = wdb.connect(paths["db"])
+    pid = pid_of(upload(srv, STORY))
+    name = con.execute("SELECT name, title FROM passages WHERE id = ?", (pid,)).fetchone()
+
+    # 1) 기다리는 작업 취소 → 시작하지 않는다
+    q = jobs.create(con, "craft", title="승우 변형 ① — 지문 5개 · 80문항")
+    ran = []
+    r = t.post(f"/t/jobs/{q}/cancel", data={"csrf": srv["csrf"]})
+    assert r.status_code == 302 and "msg=" in r.headers["Location"]
+    jobs.start(paths, q, lambda c, p: ran.append(1), inline=True)
+    row = jobs.get(con, q)
+    assert not ran and row["status"] == "error" and row["cancel"] == 1 and "취소" in row["error"]
+
+    # 2) 만드는 중 취소 → 다음 진행 소식에서 멈춤 (안쪽의 except Exception에 잡히지 않음)
+    m = jobs.create(con, "print", title="워크북 · 승우 워크북 (교사용)")
+    steps = []
+
+    def work(c, progress):
+        progress("1/3")
+        steps.append(1)
+        jobs.cancel(c, m)
+        try:
+            progress("2/3")
+        except Exception:  # noqa: BLE001 — 작업 코드가 넓게 잡아도 취소는 지나간다
+            steps.append("swallowed")
+        steps.append("after")
+        return None
+
+    jobs.start(paths, m, work, inline=True)
+    row = jobs.get(con, m)
+    assert steps == [1] and row["status"] == "error" and row["cancel"] == 1 and "만드는 중에 멈춤" in row["error"]
+
+    # 3) 목록: 이름이 보이고, 취소한 것은 '취소함', 지우면 사라진다 (기록은 남음)
+    page = t.get("/t/jobs").get_data(as_text=True)
+    assert "승우 변형 ① — 지문 5개 · 80문항" in page and "워크북 · 승우 워크북 (교사용)" in page
+    assert "취소함" in page and "목록에서 지우기" in page
+    assert t.post(f"/t/jobs/{q}/hide", data={"csrf": srv["csrf"]}).status_code == 302
+    page = t.get("/t/jobs").get_data(as_text=True)
+    assert "승우 변형 ①" not in page and jobs.get(con, q) is not None
+
+    # 4) 만드는 중인 작업은 지울 수 없고, 예전 작업(이름 없음)은 지문 이름으로
+    old = jobs.create(con, "lesson", pid)
+    assert not jobs.hide(con, old)
+    assert name["name"] in jobs.describe(con, jobs.get(con, old))
+    con.execute("UPDATE jobs SET status = 'done' WHERE id = ?", (old,))
+    r = t.post("/t/jobs/clear", data={"csrf": srv["csrf"]})
+    assert r.status_code == 302 and "msg=" in r.headers["Location"]
+    assert con.execute("SELECT COUNT(*) FROM jobs WHERE hidden = 0 AND status IN ('done', 'error')").fetchone()[0] == 0
+
+    # 5) 다른 사이트로 돌려보내지 않는다 · 없는 작업은 404
+    r = t.post(f"/t/jobs/{old}/cancel", data={"csrf": srv["csrf"], "back": "https://evil.example/"})
+    assert r.headers["Location"].startswith("/t/jobs")
+    assert t.post("/t/jobs/j_nope/cancel", data={"csrf": srv["csrf"]}).status_code == 404
+
+
+def test_new_jobs_get_titles(srv):
+    t = srv["t"]
+    pid = pid_of(upload(srv, FORGET))
+    t.post(f"/t/p/{pid}/lesson", data={"csrf": srv["csrf"]})
+    con = wdb.connect(srv["data"] / wdb.DB_NAME)
+    row = con.execute("SELECT title FROM jobs WHERE kind = 'lesson' ORDER BY created_at DESC LIMIT 1").fetchone()
+    assert " · " in row["title"]      # 지문 이름 · 제목
+    band = t.get("/t/jobs-active.json").get_json()
+    assert "jobs" in band

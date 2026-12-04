@@ -3,13 +3,28 @@
 {% block content %}
 <p class="small"><a href="{{ url_for('studio.passages_page') }}">← 만들기</a></p>
 <h1>작업 목록</h1>
-<p class="muted small">최근 40개 — 만드는 중 · 끝남 · 실패(까닭). 서버는 한 번에 하나씩 만들어요. 이 화면은 만드는 중인 것이 있으면 저절로 바뀌어요.</p>
-{% if rows %}<div class="stack">{% for j in rows %}
-<a class="card" href="{{ url_for('studio.job_page', jid=j.id) }}" style="text-decoration:none;display:block">
-  <div class="row"><b>{{ labels.get(j.kind, j.kind) }}</b><span class="muted small">· {{ j.created_at|kst }}</span><span class="grow"></span>
-    {% if j.status == 'done' %}<span class="chip done">끝남</span>{% elif j.status == 'error' %}<span class="chip late">실패</span>
-    {% elif j.status == 'running' %}<span class="chip doing">만드는 중</span>{% else %}<span class="chip todo">차례 기다림</span>{% endif %}</div>
-  {% if j.status == 'error' %}<div class="hint small" style="margin-top:4px;white-space:pre-wrap">{{ (j.error or '')[:300] }}</div>
+<p class="muted small">최근 40개 — 무엇을 만드는지 · 만드는 중 · 끝남 · 실패(까닭). 서버는 한 번에 하나씩 만들어요. 이 화면은 만드는 중인 것이 있으면 저절로 바뀌어요.</p>
+{% if msg %}<p class="note small" role="status">{{ msg }}</p>{% endif %}
+{% if rows|selectattr('status', 'in', ['done', 'error'])|list %}
+<form method="post" action="{{ url_for('studio.jobs_clear') }}" class="row" style="margin:0 0 10px">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <span class="grow"></span>
+  <button class="btn small ghost" type="submit">끝난 · 실패한 작업 모두 목록에서 지우기</button>
+</form>
+{% endif %}
+{% if rows %}<div class="stack">{% for j in rows %}{% set name = names.get(j.id) %}{% set cancelled = j.status == 'error' and j.cancel %}
+<div class="card">
+  <div class="row" style="align-items:flex-start">
+    <div class="grow" style="min-width:0">
+      <div class="muted small">{{ labels.get(j.kind, j.kind) }} · {{ j.created_at|kst }}</div>
+      <a href="{{ url_for('studio.job_page', jid=j.id) }}" style="text-decoration:none"><b style="overflow-wrap:anywhere">{{ name or labels.get(j.kind, j.kind) }}</b></a>
+    </div>
+    {% if j.status == 'done' %}<span class="chip done">끝남</span>{% elif cancelled %}<span class="chip">취소함</span>
+    {% elif j.status == 'error' %}<span class="chip late">실패</span>
+    {% elif j.cancel %}<span class="chip late">멈추는 중</span>
+    {% elif j.status == 'running' %}<span class="chip doing">만드는 중</span>{% else %}<span class="chip todo">차례 기다림</span>{% endif %}
+  </div>
+  {% if j.status == 'error' %}<div class="{{ 'muted' if cancelled else 'hint' }} small" style="margin-top:4px;white-space:pre-wrap">{{ (j.error or '')[:300] }}</div>
   {% elif j.id in live %}{% set L = live[j.id] %}
   <div class="small" style="margin-top:6px"><b>{{ L.progress or '곧 시작해요' }}</b>{% if L.status == 'queued' and L.ahead %} · 앞에 {{ L.ahead }}개{% endif %}</div>
   <div class="progress {{ '' if L.fraction else 'indet' }}" style="margin-top:6px"><i style="width:{{ (100 * L.fraction[0] / L.fraction[1])|round|int if L.fraction else 0 }}%"></i></div>
@@ -17,6 +32,22 @@
     {% if L.quiet is not none and L.status == 'running' %}<span>마지막 소식 <b>{{ L.quiet }}초 전</b></span>{% endif %}
     {% if L.stalled %}<span class="chip late">멈춘 것 같아요</span>{% endif %}</div>
   {% elif j.progress %}<div class="muted small" style="margin-top:4px">{{ (j.progress or '').split('|')[0] }}</div>{% endif %}
-</a>{% endfor %}</div>
+  <div class="row" style="margin-top:8px;gap:8px">
+    <a class="btn small ghost" href="{{ url_for('studio.job_page', jid=j.id) }}">{{ '결과 보기' if j.status == 'done' else '자세히' }}</a>
+    <span class="grow"></span>
+    {% if j.status in ('queued', 'running') and not j.cancel %}
+    <form method="post" action="{{ url_for('studio.job_cancel', jid=j.id) }}" style="margin:0">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button class="btn small ghost" type="submit"
+              title="{{ '아직 시작하지 않아서 비용이 들지 않아요' if j.status == 'queued' else '지금 단계가 끝나면 멈춰요 — 이미 보낸 AI 요청의 비용은 나가요' }}">취소</button>
+    </form>
+    {% elif j.status in ('done', 'error') %}
+    <form method="post" action="{{ url_for('studio.job_hide', jid=j.id) }}" style="margin:0">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button class="btn small ghost" type="submit" title="만든 초안 · PDF는 그대로 남아요">목록에서 지우기</button>
+    </form>
+    {% endif %}
+  </div>
+</div>{% endfor %}</div>
 {% else %}<p class="muted">아직 작업이 없어요.</p>{% endif %}
 {% endblock %}
