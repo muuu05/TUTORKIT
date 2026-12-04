@@ -1,14 +1,15 @@
 {% extends "web/t_base.html.j2" %}
-{% from "web/_files.html.j2" import file_row with context %}
+{% from "web/_files.html.j2" import file_row, files_bulk with context %}
 {% block title %}만든 PDF{% endblock %}
 {% block content %}
 <p class="small"><a href="{{ url_for('studio.print_page') }}">← 인쇄 자료</a></p>
 <h1>만든 PDF</h1>
 {% if job and job.status == 'error' %}<p class="alert small" role="alert" style="white-space:pre-wrap">{{ job.error }}</p>{% endif %}
 {% if job and job.status == 'done' %}<p class="note small" role="status">{{ (job.progress or '').split('|')[0] }}</p>{% endif %}
+{% if request.args.get('msg') %}<p class="note small" role="status">{{ request.args.get('msg') }}</p>{% endif %}
 {% if request.args.get('tidied') %}<p class="note small" role="status">같은 자료 {{ request.args.get('tidied') }}개를 목록에서 숨겼어요 (가장 새것만 남김).</p>{% endif %}
 {% set here = request.full_path %}
-{% if new %}<h2 style="margin-top:8px">방금 만든 것</h2><div class="files" style="margin-bottom:18px">{% for r in new %}{{ file_row(r, name(r), students, cats, here, fromjson) }}{% endfor %}</div>{% endif %}
+{% if new %}<h2 style="margin-top:8px">방금 만든 것</h2><div class="files" style="margin-bottom:18px">{% for r in new %}{{ file_row(r, name(r), students, cats, here, fromjson, 'bulkp') }}{% endfor %}</div>{% endif %}
 
 <div class="catbar" role="navigation" aria-label="학생별">
   <a class="chip {{ 'sel' if who == 'all' }}" href="{{ url_for('studio.prints_page', c=cat or None) }}">전체</a>
@@ -28,9 +29,11 @@
 
 {% for title, sid, rows in groups %}
 <h2>{{ title }} <span class="muted small">{{ rows|length }}</span>{% if sid %} <a class="small" href="{{ url_for('teacher.student_page', sid=sid, tab='files') }}" style="font-weight:400">자료함 →</a>{% endif %}</h2>
-<div class="files">{% for r in rows %}{{ file_row(r, name(r), students, cats, here, fromjson) }}{% endfor %}</div>
+<div class="files">{% for r in rows %}{{ file_row(r, name(r), students, cats, here, fromjson, 'bulkp') }}{% endfor %}</div>
 {% else %}{% if not new %}<p class="muted">아직 만든 PDF가 없어요.</p>{% endif %}{% endfor %}
-<p class="muted small" style="margin-top:16px">학생 자료함에 넣은 자료는 지우기 전까지 남아요. 자료함을 정하지 않은 PDF는 30일 뒤(학부모용은 하루 뒤) 서버에서 지워져요.
+{% if groups or new %}{{ files_bulk(url_for('studio.prints_bulk'), here, students, cats) }}{% endif %}
+<p class="muted small" style="margin-top:16px">칸 왼쪽 네모를 눌러 여러 개를 고르면, 아래에서 한꺼번에 옮기거나 지울 수 있어요.
+  학생 자료함에 넣은 자료는 지우기 전까지 남아요. 자료함을 정하지 않은 PDF는 30일 뒤(학부모용은 하루 뒤) 서버에서 지워져요.
   기출 원문이 든 자료는 수업용으로만 써 주세요.</p>
 {% endblock %}
 {% block after %}<script src="{{ url_for('static', filename='teacher.js') }}"></script>{% endblock %}

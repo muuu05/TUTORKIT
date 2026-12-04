@@ -1,4 +1,5 @@
 {% extends "web/t_base.html.j2" %}
+{% from "web/_bulk.html.j2" import pick, bulk_bar with context %}
 {% block title %}만들기{% endblock %}
 {% block content %}
 <h1>만들기</h1>
@@ -67,14 +68,19 @@
 
 {% if drafts %}
 <h2 id="drafts">배정 전 초안 <span class="muted small">{{ drafts|length }}</span></h2>
+{% if request.args.get('msg') %}<p class="note small" role="status">{{ request.args.get('msg') }}</p>{% endif %}
 <div class="stack">
 {% for d in drafts %}{% set i = info(d) %}
+<div class="has-pick">{{ pick('bulkd', d.id, d.title) }}
 <a class="card" href="{{ url_for('studio.draft_page', did=d.id) }}" style="text-decoration:none;display:block">
   <span class="badge">{{ '수업 페이지' if d.kind == 'lesson' else '숙제' }}</span> <b>{{ d.title }}</b>
   <div class="muted small">{{ d.created_at|kst }} · 문항 {{ i.questions or 0 }}개{% if d.kind == 'lesson' %} · {{ '목소리 ' ~ i.voiced ~ '개' if i.voiced else '자막 + 효과음' }}{% endif %}</div>
-</a>
+</a></div>
 {% endfor %}
 </div>
+{% call bulk_bar('bulkd', url_for('studio.drafts_bulk'), url_for('studio.passages_page') ~ '#drafts') %}
+  <button class="btn small ghost danger" type="submit" name="op" value="delete" data-ask="고른 초안 {n}개를 지울까요? 배정한 과제는 그대로예요. 되돌릴 수 없어요.">지우기</button>
+{% endcall %}
 {% endif %}
 
 <h2>올린 지문 <span class="muted small">{{ rows|length }}</span></h2>
@@ -95,3 +101,4 @@
   PC의 지문을 한꺼번에 올리려면 <span class="mono">tutorkit web push 지문폴더</span>.</p>
 {% endif %}
 {% endblock %}
+{% block after %}<script src="{{ url_for('static', filename='teacher.js') }}"></script>{% endblock %}

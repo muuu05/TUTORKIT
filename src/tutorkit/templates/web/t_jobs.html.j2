@@ -1,9 +1,11 @@
 {% extends "web/t_base.html.j2" %}
+{% from "web/_bulk.html.j2" import pick, bulk_bar with context %}
 {% block title %}작업 목록{% endblock %}
 {% block content %}
 <p class="small"><a href="{{ url_for('studio.passages_page') }}">← 만들기</a></p>
 <h1>작업 목록</h1>
-<p class="muted small">최근 40개 — 무엇을 만드는지 · 만드는 중 · 끝남 · 실패(까닭). 서버는 한 번에 하나씩 만들어요. 이 화면은 만드는 중인 것이 있으면 저절로 바뀌어요.</p>
+<p class="muted small">최근 40개 — 무엇을 만드는지 · 만드는 중 · 끝남 · 실패(까닭). 서버는 한 번에 하나씩 만들어요.
+  네모를 눌러 여러 개를 고르면 한꺼번에 취소하거나 목록에서 지울 수 있어요. 끝난 지 {{ auto_days[0] }}일 지난 작업(실패는 {{ auto_days[1] }}일)은 저절로 목록에서 빠져요.</p>
 {% if msg %}<p class="note small" role="status">{{ msg }}</p>{% endif %}
 {% if rows|selectattr('status', 'in', ['done', 'error'])|list %}
 <form method="post" action="{{ url_for('studio.jobs_clear') }}" class="row" style="margin:0 0 10px">
@@ -14,7 +16,8 @@
 {% endif %}
 {% if rows %}<div class="stack">{% for j in rows %}{% set name = names.get(j.id) %}{% set cancelled = j.status == 'error' and j.cancel %}
 <div class="card">
-  <div class="row" style="align-items:flex-start">
+  <div class="row" style="align-items:flex-start;flex-wrap:nowrap">
+    {{ pick('bulkj', j.id, name or labels.get(j.kind, j.kind)) }}
     <div class="grow" style="min-width:0">
       <div class="muted small">{{ labels.get(j.kind, j.kind) }} · {{ j.created_at|kst }}</div>
       <a href="{{ url_for('studio.job_page', jid=j.id) }}" style="text-decoration:none"><b style="overflow-wrap:anywhere">{{ name or labels.get(j.kind, j.kind) }}</b></a>
@@ -49,5 +52,10 @@
     {% endif %}
   </div>
 </div>{% endfor %}</div>
+{% call bulk_bar('bulkj', url_for('studio.jobs_bulk'), url_for('studio.jobs_page')) %}
+  <button class="btn small ghost" type="submit" name="op" value="cancel" title="기다리는 작업은 바로, 만드는 중인 작업은 지금 단계가 끝나면">취소</button>
+  <button class="btn small" type="submit" name="op" value="hide" title="만든 초안 · PDF는 그대로 남아요">목록에서 지우기</button>
+{% endcall %}
 {% else %}<p class="muted">아직 작업이 없어요.</p>{% endif %}
 {% endblock %}
+{% block after %}<script src="{{ url_for('static', filename='teacher.js') }}"></script>{% endblock %}

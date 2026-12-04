@@ -1,7 +1,9 @@
-{# 자료 한 줄 — 만든 PDF 목록 · 학생 자료함에서 같이 쓴다 (2.0.0.dev49) #}
-{% macro file_row(r, label, students, cats, next, fromjson) %}{% set pr = fromjson(r.problems or '{}') %}
+{# 자료 한 줄 — 만든 PDF 목록 · 학생 자료함에서 같이 쓴다 (2.0.0.dev49) · bulk = 여러 개 고르기 폼 ID (dev52) #}
+{% from "web/_bulk.html.j2" import pick, bulk_bar with context %}
+{% macro file_row(r, label, students, cats, next, fromjson, bulk="") %}{% set pr = fromjson(r.problems or '{}') %}
 {% set ext = (r.file.rsplit('.', 1)[-1] if '.' in r.file else 'pdf')|upper %}
 <div class="file">
+  {% if bulk %}{{ pick(bulk, r.id, label) }}{% endif %}
   <span class="ic {{ 't' if r.edition == 'teacher' }}" title="{{ '교사용' if r.edition == 'teacher' else ext }}">{{ '교사' if r.edition == 'teacher' else ('수업' if r.kind == 'analysis' else ext[:4]) }}</span>
   <div class="nm"><b>{{ label }}</b>
     <span>{{ r.created_at|kst }}{% if r.pages %} · {{ r.pages }}쪽{% endif %}{% if r.kind == 'upload' %} · 올린 파일{% endif %}
@@ -33,3 +35,10 @@
   </details>
 </div>
 {% endmacro %}
+
+{% macro files_bulk(action, next, students, cats) %}{% call bulk_bar("bulkp", action, next) %}
+    <select name="student_id" aria-label="옮길 학생"><option value="">학생 정하지 않음</option>{% for s in students %}<option value="{{ s.id }}">{{ s.alias }}</option>{% endfor %}</select>
+    <select name="category" aria-label="옮길 칸"><option value="">칸 정하지 않음</option>{% for k, v in cats.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+    <button class="btn small" type="submit" name="op" value="move">옮기기</button>
+    <button class="btn small ghost danger" type="submit" name="op" value="delete" data-ask="고른 자료 {n}개를 지울까요? 되돌릴 수 없어요.">지우기</button>
+{% endcall %}{% endmacro %}

@@ -600,3 +600,63 @@ def test_new_jobs_get_titles(srv):
     assert " · " in row["title"]      # 지문 이름 · 제목
     band = t.get("/t/jobs-active.json").get_json()
     assert "jobs" in band
+
+
+def test_bulk_jobs_prints_drafts_and_auto_tidy(srv, monkeypatch):
+    """여러 개 한꺼번에 (선생님 2026-12-04: 하나씩 옮기려니 너무 귀찮다) + 오래된 작업 자동 정리."""
+    import datetime as dt
+
+    from tutorkit.web import jobs, library, printing
+
+    t = srv["t"]
+    con = wdb.connect(srv["data"] / wdb.DB_NAME)
+    # 작업: 둘은 기다리는 중, 하나는 끝남 → 한꺼번에 취소 · 지우기
+    a, b, c = (jobs.create(con, "craft", title=f"묶음 {x}") for x in "ABC")
+    con.execute("UPDATE jobs SET status = 'done', finished_at = ? WHERE id = ?", (wdb.now(), c))
+    r = t.post("/t/jobs/bulk", data={"csrf": srv["csrf"], "op": "cancel", "ids": [a, b, c]})
+    assert "msg=" in r.headers["Location"]
+    assert all(jobs.get(con, j)["cancel"] == 1 for j in (a, b))
+    t.post("/t/jobs/bulk", data={"csrf": srv["csrf"], "op": "hide", "ids": [a, b, c]})
+    assert con.execute("SELECT COUNT(*) FROM jobs WHERE hidden = 0").fetchone()[0] == 0
+    page = t.get("/t/jobs").get_data(as_text=True)
+    assert "묶음 A" not in page
+
+    # 자동 정리: 끝난 지 8일 → 빠짐, 실패한 지 8일 → 남음(14일까지)
+    d, e = jobs.create(con, "print", title="오래된 끝"), jobs.create(con, "print", title="오래된 실패")
+    old = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=8)).strftime("%Y-%m-%dT%H:%M:%S")
+    con.execute("UPDATE jobs SET status = 'done', finished_at = ? WHERE id = ?", (old, d))
+    con.execute("UPDATE jobs SET status = 'error', error = 'x', finished_at = ? WHERE id = ?", (old, e))
+    page = t.get("/t/jobs").get_data(as_text=True)
+    assert "오래된 끝" not in page and "오래된 실패" in page and "저절로" in page
+
+    # 만든 PDF: 고른 것을 한꺼번에 학생 자료함으로 → 지우기
+    out = srv["data"] / "prints" / "r_bulk"
+    out.mkdir(parents=True)
+    for n in ("s.pdf", "t.pdf"):
+        (out / n).write_bytes(b"%PDF-1.4")
+    printing.save(con, "j_x", "set", "변형 묶음", out, [{"edition": "student", "file": "s.pdf"},
+                                                          {"edition": "teacher", "file": "t.pdf"}])
+    ids = [r["id"] for r in con.execute("SELECT id FROM prints WHERE job_id = 'j_x'")]
+    page = t.get("/t/prints").get_data(as_text=True)
+    assert 'form="bulkp"' in page and "모두 고르기" in page
+    sid = srv["sids"]["민지"]
+    r = t.post("/t/prints/bulk", data={"csrf": srv["csrf"], "op": "move", "ids": ids, "student_id": sid,
+                                       "category": "mock", "next": "/t/prints?s=none"})
+    assert r.status_code == 302 and r.headers["Location"].startswith("/t/prints?s=none&msg=")
+    rows = con.execute("SELECT student_id, category FROM prints WHERE job_id = 'j_x'").fetchall()
+    assert all(x["student_id"] == sid and x["category"] == "mock" for x in rows)
+    assert 'form="bulkp"' in t.get(f"/t/s/{sid}?tab=files").get_data(as_text=True)
+    r = t.post("/t/prints/bulk", data={"csrf": srv["csrf"], "op": "delete", "ids": ids, "next": "https://evil.example"})
+    assert r.headers["Location"].startswith("/t/prints")
+    assert con.execute("SELECT COUNT(*) FROM prints WHERE job_id = 'j_x'").fetchone()[0] == 0
+    assert t.post("/t/prints/bulk", data={"csrf": srv["csrf"], "op": "move", "ids": ["r_nope"],
+                                          "student_id": "s_nope"}).status_code == 302   # 고른 것이 없으면 그냥 안내
+
+    # 배정 전 초안 여러 개 지우기
+    pid = pid_of(upload(srv, FORGET))
+    t.post(f"/t/p/{pid}/homework", data={"csrf": srv["csrf"], "types": ["grammar"], "name": "초안1"})
+    t.post(f"/t/p/{pid}/homework", data={"csrf": srv["csrf"], "types": ["grammar"], "name": "초안2"})
+    dids = [d["id"] for d in library.drafts(con, 60)]
+    assert len(dids) >= 2 and 'form="bulkd"' in t.get("/t/passages").get_data(as_text=True)
+    r = t.post("/t/drafts/bulk", data={"csrf": srv["csrf"], "op": "delete", "ids": dids})
+    assert r.status_code == 302 and not library.drafts(con, 60)

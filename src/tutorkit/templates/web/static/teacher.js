@@ -100,3 +100,46 @@
   });
   show();
 })();
+
+/* 여러 개 한꺼번에 (2.0.0.dev52) — 고른 수 · 모두 고르기 · 되돌릴 수 없는 일은 화면 안에서 한 번 더 */
+(() => {
+  "use strict";
+  document.querySelectorAll("form[data-bulk]").forEach((f) => {
+    const boxes = () => [...document.querySelectorAll(`input[name=ids][form="${f.id}"]`)];
+    const all = f.querySelector("[data-bulk-all]");
+    const show = () => {
+      const n = boxes().filter((b) => b.checked).length;
+      f.querySelector("[data-bulk-n]").textContent = n;
+      f.hidden = n === 0 && boxes().length === 0;
+      f.classList.toggle("idle", n === 0);
+      f.querySelectorAll("button[name=op]").forEach((b) => { b.disabled = n === 0; });
+      if (all) all.textContent = n && n === boxes().length ? "모두 풀기" : "모두 고르기";
+    };
+    document.addEventListener("change", (e) => { if (e.target.matches(`input[name=ids][form="${f.id}"]`)) show(); });
+    if (all) all.addEventListener("click", () => {
+      const bs = boxes(); const on = !bs.every((b) => b.checked);
+      bs.forEach((b) => { b.checked = on; }); show();
+    });
+    f.addEventListener("submit", (e) => {
+      const b = e.submitter;
+      if (!b || !b.dataset.ask || f.dataset.ok === "1") return;
+      e.preventDefault();
+      if (f.querySelector(".ask")) return;
+      const n = boxes().filter((x) => x.checked).length;
+      const box = document.createElement("div");
+      box.className = "note ask";
+      box.style.marginTop = "6px";
+      box.innerHTML = '<div class="msg"></div><div class="row" style="margin-top:6px">'
+        + '<button type="button" class="btn small yes">네</button><button type="button" class="btn small ghost no">아니요</button></div>';
+      box.querySelector(".msg").textContent = b.dataset.ask.replace("{n}", n);
+      box.querySelector(".yes").addEventListener("click", () => {
+        f.dataset.ok = "1";
+        const h = document.createElement("input"); h.type = "hidden"; h.name = "op"; h.value = b.value; f.appendChild(h);
+        f.submit();
+      });
+      box.querySelector(".no").addEventListener("click", () => box.remove());
+      f.querySelector(".bulk-in").after(box);
+    });
+    show();
+  });
+})();

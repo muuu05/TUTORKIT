@@ -1,0 +1,16 @@
+{# 여러 개 한꺼번에 (2.0.0.dev52, 선생님 2026-12-04: 하나씩 옮기려니 너무 귀찮다)
+   — 목록의 칸마다 pick(form_id, id, label), 아래에 bulk_bar(form_id, action, …) 하나.
+   칸은 form="…" 속성으로 이 폼에 붙어서, 줄마다 있는 다른 폼(옮기기 · 지우기)과 겹치지 않는다. #}
+{% macro pick(form_id, value, label) %}<label class="pick" title="고르기"><input type="checkbox" name="ids" value="{{ value }}" form="{{ form_id }}" aria-label="{{ label }} 고르기"></label>{% endmacro %}
+
+{% macro bulk_bar(form_id, action, next) %}
+<form id="{{ form_id }}" method="post" action="{{ action }}" class="bulkbar" data-bulk>
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ next }}">
+  <div class="bulk-in">
+    <span class="small"><b data-bulk-n>0</b>개 골랐어요</span>
+    <button type="button" class="btn small ghost" data-bulk-all>모두 고르기</button>
+    <span class="grow"></span>
+    {{ caller() }}
+  </div>
+</form>
+{% endmacro %}

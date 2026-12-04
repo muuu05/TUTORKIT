@@ -68,6 +68,20 @@ def hide(con, jid: str) -> bool:
     return bool(cur.rowcount)
 
 
+# 자동 정리 (선생님 2026-12-04): 끝낸 지 오래된 작업은 저절로 목록에서 뺀다 — 실패는 까닭을 볼 시간을 더 준다
+AUTO_HIDE_DAYS = (7, 14)          # (끝남 · 취소, 실패)
+
+
+def auto_tidy(con, now: dt.datetime | None = None) -> int:
+    now = now or dt.datetime.now(dt.timezone.utc)
+    done_cut = (now - dt.timedelta(days=AUTO_HIDE_DAYS[0])).strftime("%Y-%m-%dT%H:%M:%S")
+    err_cut = (now - dt.timedelta(days=AUTO_HIDE_DAYS[1])).strftime("%Y-%m-%dT%H:%M:%S")
+    cur = con.execute("UPDATE jobs SET hidden = 1 WHERE hidden = 0 AND COALESCE(finished_at, created_at) < "
+                      "CASE WHEN status = 'done' OR cancel = 1 THEN ? ELSE ? END AND status IN ('done', 'error')",
+                      (done_cut, err_cut))
+    return cur.rowcount or 0
+
+
 def hide_finished(con) -> int:
     return con.execute("UPDATE jobs SET hidden = 1 WHERE hidden = 0 AND status IN ('done', 'error')").rowcount or 0
 

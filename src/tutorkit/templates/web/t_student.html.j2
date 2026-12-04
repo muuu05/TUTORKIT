@@ -1,5 +1,5 @@
 {% extends "web/t_base.html.j2" %}
-{% from "web/_files.html.j2" import file_row with context %}
+{% from "web/_files.html.j2" import file_row, files_bulk with context %}
 {% set nav = 'students' %}
 {% block title %}{{ s.alias }}{% endblock %}
 {% block content %}
@@ -30,6 +30,7 @@
 {% if tab == 'files' %}
 {# ── 자료함: 교과서 · 모의고사 · 부교재 · 수업 자료 ── #}
 {% if uploaded %}<p class="note small" role="status">{{ uploaded }}개를 올렸어요.</p>{% endif %}
+{% if request.args.get('msg') %}<p class="note small" role="status">{{ request.args.get('msg') }}</p>{% endif %}
 {% if upload_error %}<p class="alert small" role="alert">{{ upload_error }}</p>{% endif %}
 <div class="catbar" aria-label="칸">
   <a class="chip {{ 'sel' if not cat }}" href="{{ url_for('teacher.student_page', sid=s.id, tab='files') }}">전체 <span class="muted">{{ n_files }}</span></a>
@@ -41,15 +42,16 @@
 {% if not cat %}
   {% for k, v in cats.items() %}{% set grp = files|selectattr('category', 'equalto', k)|list %}{% if grp %}
   <h2 style="margin:18px 0 8px;font-size:16px">{{ v }} <span class="muted small">{{ grp|length }}</span></h2>
-  <div class="files">{% for r in grp %}{{ file_row(r, fname(r), students, cats, here, fromjson) }}{% endfor %}</div>
+  <div class="files">{% for r in grp %}{{ file_row(r, fname(r), students, cats, here, fromjson, 'bulkp') }}{% endfor %}</div>
   {% endif %}{% endfor %}
   {% set rest = files|rejectattr('category', 'in', cats.keys()|list)|list %}{% if rest %}
   <h2 style="margin:18px 0 8px;font-size:16px">칸 없음 <span class="muted small">{{ rest|length }}</span></h2>
-  <div class="files">{% for r in rest %}{{ file_row(r, fname(r), students, cats, here, fromjson) }}{% endfor %}</div>
+  <div class="files">{% for r in rest %}{{ file_row(r, fname(r), students, cats, here, fromjson, 'bulkp') }}{% endfor %}</div>
   {% endif %}
 {% else %}
-  <div class="files">{% for r in files %}{{ file_row(r, fname(r), students, cats, here, fromjson) }}{% endfor %}</div>
+  <div class="files">{% for r in files %}{{ file_row(r, fname(r), students, cats, here, fromjson, 'bulkp') }}{% endfor %}</div>
 {% endif %}
+{{ files_bulk(url_for('studio.prints_bulk'), here, students, cats) }}
 {% else %}
 <p class="muted small">아직 이 칸에 자료가 없어요. 단원 화면에서 '이 단원의 자료함'을 {{ s.alias }}(으)로 정해 두면, 그 단원으로 만든 PDF가 저절로 여기에 들어와요.
   <a href="{{ url_for('studio.prints_page', s='none') }}">자료함을 정하지 않은 PDF</a>에서 옮겨 올 수도 있어요.</p>

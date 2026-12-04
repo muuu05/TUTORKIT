@@ -127,7 +127,7 @@ def _save_items(con, items: list[tuple[str, str]]) -> list[dict]:
 def passages_page():
     con = get_db()
     return render_template("web/t_passages.html.j2", nav="passages", rows=library.passages(con),
-                           drafts=library.drafts(con, 10), results=None, problems=library.problems,
+                           drafts=library.drafts(con, 60), results=None, problems=library.problems,
                            info=library.draft_info, make=MAKE, groups=_source_groups(con))
 
 
@@ -2476,12 +2476,14 @@ def batch_page(bid: str):
 def jobs_page():
     """만드는 중 · 끝남 · 실패 — 최근 작업 (까닭까지)."""
     con = get_db()
+    jobs.auto_tidy(con)
     rows = con.execute("SELECT * FROM jobs WHERE hidden = 0 ORDER BY created_at DESC LIMIT 40").fetchall()
     live = {r["id"]: jobs.info(con, r) for r in rows if r["status"] in ("queued", "running")}
     names = {r["id"]: jobs.describe(con, r) for r in rows}
     resp = current_app.make_response(render_template("web/t_jobs.html.j2", nav="passages", rows=rows,
                                                       labels=JOB_LABELS, live=live, names=names,
-                                                      msg=request.args.get("msg", "")))
+                                                      msg=request.args.get("msg", ""),
+                                                      auto_days=jobs.AUTO_HIDE_DAYS))
     if any(r["status"] in ("queued", "running") for r in rows):
         resp.headers["Refresh"] = "5"
     return resp
@@ -2520,6 +2522,84 @@ def job_hide(jid: str):
     ok = jobs.hide(con, jid)
     msg = "목록에서 지웠어요" if ok else "만드는 중인 작업은 먼저 취소해 주세요"
     return redirect(url_for("studio.jobs_page", msg=msg))
+
+
+@bp.post("/jobs/bulk")
+@teacher_required
+def jobs_bulk():
+    """여러 작업 한꺼번에 — 취소 · 목록에서 지우기 (선생님 2026-12-04: 하나씩은 너무 귀찮다)."""
+    check_csrf()
+    con = get_db()
+    ids = _bulk_ids()
+    op = request.form.get("op", "")
+    if op == "cancel":
+        states = [jobs.cancel(con, j) for j in ids]
+        msg = (f"취소 {states.count('queued')}개 · 멈추는 중 {states.count('running')}개"
+               + (f" · 이미 끝난 것 {states.count('over')}개" if states.count("over") else ""))
+    elif op == "hide":
+        n = sum(jobs.hide(con, j) for j in ids)
+        msg = f"{n}개를 목록에서 지웠어요"
+        if n < len(ids):
+            msg += f" (만드는 중인 {len(ids) - n}개는 먼저 취소해 주세요)"
+    else:
+        msg = "무엇을 할지 골라 주세요"
+    return redirect(url_for("studio.jobs_page", msg=msg))
+
+
+def _bulk_ids() -> list[str]:
+    """여러 개 고르기 — 같은 ID는 한 번, 너무 많으면 잘라서."""
+    return list(dict.fromkeys(x for x in request.form.getlist("ids") if x))[:300]
+
+
+def _with_msg(url: str, msg: str) -> str:
+    base, _, frag = url.partition("#")
+    return f"{base}{'&' if '?' in base else '?'}msg={quote(msg)}" + (f"#{frag}" if frag else "")
+
+
+@bp.post("/prints/bulk")
+@teacher_required
+def prints_bulk():
+    """만든 PDF · 학생 자료함 — 고른 자료를 한꺼번에 옮기기 · 지우기."""
+    check_csrf()
+    con = get_db()
+    ids = [r for r in _bulk_ids() if printing.get(con, r) is not None]
+    op = request.form.get("op", "")
+    back = _safe_next(url_for("studio.prints_page"))
+    if not ids:
+        return redirect(_with_msg(back, "고른 자료가 없어요"))
+    if op == "move":
+        sid = request.form.get("student_id", "")
+        if sid and service.student(con, sid) is None:
+            abort(400, "모르는 학생")
+        cat = request.form.get("category", "")
+        with db.Tx(con):
+            for r in ids:
+                printing.file_to(con, r, sid, cat)
+        who = _aliases(con).get(sid, "") if sid else "정하지 않음"
+        msg = f"{len(ids)}개를 옮겼어요 → {who} · {printing.CATEGORIES.get(cat, '칸 정하지 않음')}"
+    elif op == "delete":
+        for r in ids:
+            printing.delete(con, _data(), r)
+        msg = f"{len(ids)}개를 지웠어요"
+    else:
+        msg = "무엇을 할지 골라 주세요"
+    return redirect(_with_msg(back, msg))
+
+
+@bp.post("/drafts/bulk")
+@teacher_required
+def drafts_bulk():
+    """배정 전 초안 여러 개 지우기 — 배정한 과제는 그대로 (delete_draft가 배정 안 한 것만 지운다)."""
+    check_csrf()
+    con = get_db()
+    ids = _bulk_ids()
+    if request.form.get("op") != "delete" or not ids:
+        return redirect(_with_msg(url_for("studio.passages_page") + "#drafts", "고른 초안이 없어요"))
+    before = con.execute("SELECT COUNT(*) FROM drafts").fetchone()[0]
+    for d in ids:
+        library.delete_draft(con, d)
+    n = before - con.execute("SELECT COUNT(*) FROM drafts").fetchone()[0]
+    return redirect(_with_msg(url_for("studio.passages_page") + "#drafts", f"초안 {n}개를 지웠어요"))
 
 
 @bp.post("/jobs/clear")
