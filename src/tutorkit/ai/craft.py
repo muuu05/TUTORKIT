@@ -142,6 +142,28 @@ SYSTEM = f"""{MARK}
   "why": ["…"]}}, …]}}
 """
 
+HARD_GUIDE = """고난도 모드 (내신 3~4점 · 수능 3점 수준) — 모든 칸에 적용
+- 객관식은 매력적인 오답을 2개 이상: 지문 낱말을 그대로 가져와 뜻을 비틀기 · 일부만 맞음 · 원인과 결과 뒤집기 ·
+  지나친 일반화. 정답 선지는 지문 표현을 그대로 쓰지 않고 바꿔 쓴다(빈칸은 원래 말 그대로).
+- 빈칸: 세부 사항 · 예시가 아니라 글의 핵심 주장 · 결론이 담긴 자리를 비운다. 오답은 정답과 같은 형태 · 비슷한 길이로,
+  지문 낱말을 섞어 그럴듯하게. 반대 방향 선지는 하나까지만.
+- 어법 밑줄: 다섯 곳 모두 자주 나오는 문법 포인트
+  (분사 · 관계사 / 관계부사 · 멀리 떨어진 주어와의 수 일치 · 동사와 준동사 ·
+  대명사 · 병렬 · 태 · 형용사 / 부사)에. 틀린 곳은 겉보기에 자연스러워 문장 구조를 따져야 찾을 수 있게.
+- 어휘 밑줄: 단순 반의어 바꾸기를 피하고, 앞뒤 문장의 논리를 따져야 어색함이 보이는 낱말로.
+- 양자택일: 헷갈리는 짝(형태가 비슷한 낱말 · 능동/수동 · 관계사 what/that 등)으로.
+- 순서: 연결어 하나로 풀리지 않게, 지시어와 내용 흐름을 함께 따져야 하는 곳에서 자른다.
+- 삽입: 지시어 하나만으로 답이 바로 보이지 않게, 앞뒤 논리 전환이 단서가 되는 문장을 고른다.
+- 함축의미: 가장 추상적인 표현을 고르고, 오답에 글자 그대로의 풀이를 넣는다.
+- 요약: (A) · (B) 모두 바꿔 쓴 말, 한쪽만 맞는 조합을 2개 이상.
+- why: 정답 근거와 함께 가장 매력적인 오답이 왜 틀렸는지도 한 줄로."""
+
+
+def system_text(hard: bool = False) -> str:
+    """시스템 지시 — 고난도면 HARD_GUIDE를 덧붙인다."""
+    return SYSTEM + "\n\n" + HARD_GUIDE if hard else SYSTEM
+
+
 
 def task_text(p: Passage, want: list[str]) -> str:
     en = " ".join(p.en_plain(i) for i in range(1, len(p.sents) + 1))
@@ -480,10 +502,10 @@ def expand(counts: dict[str, int]) -> list[str]:
 
 
 def write(client: C.ClaudeClient, model: str, p: Passage, want: list[str], planner: AnswerPlanner,
-          progress=lambda m: None) -> Got:
+          progress=lambda m: None, hard: bool = False) -> Got:
     got = Got()
     original = " ".join(p.en_plain(i) for i in range(1, len(p.sents) + 1))
-    system = [{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}}]
+    system = [{"type": "text", "text": system_text(hard), "cache_control": {"type": "ephemeral"}}]
     for start in range(0, len(want), CHUNK):
         todo = want[start:start + CHUNK]
         messages = [{"role": "user", "content": [{"type": "text", "text": task_text(p, todo)}]}]

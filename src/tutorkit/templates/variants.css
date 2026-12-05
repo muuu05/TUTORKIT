@@ -101,3 +101,37 @@ table.combo td.cn { padding-right: 3mm; }
 .sol .why div { margin-bottom: 1.2mm; }
 .trial .sol { page-break-after: always; border-bottom: 0; }
 .trial .sol.last { page-break-after: auto; }
+
+/* ---------- 한 쪽에 두 문항 (per_page=2) — 인쇄 종이를 아끼는 촘촘한 배치 ----------
+ * 여백 · 지문 줄 간격은 L405 하한(15mm · 1.8) 그대로 지키고, 글자 · 문단 간격만 줄인다. */
+@page compact {
+  size: A4; margin: 15mm 15mm 15mm 15mm;
+  @bottom-left  { content: string(runfoot); font-family: var(--ko); font-size: 7pt; color: #A0A0A0; }
+  @bottom-right { content: counter(page); font-family: var(--ko); font-size: 7.4pt; color: #A0A0A0; }
+}
+.per2 { page: compact; font-size: 9.2pt; }
+.per2 .dochead { padding-bottom: 2.6mm; margin-bottom: 5mm; }
+.per2 .dochead h1 { font-size: 14pt; }
+.per2 .q { margin: 0; padding: 0 0 4mm 0; }
+.per2 .q + .q { border-top: .6pt solid #C4C4C4; padding-top: 4mm; }
+.per2 .qhead { margin-bottom: 1.2mm; }
+.per2 .qhead .no { width: 9mm; }
+.per2 .qhead .stem { font-size: 9.8pt; line-height: 1.5; }
+.per2 .qsrc { margin: 0 0 1.8mm 9mm; font-size: 7pt; }
+.per2 .given { margin: 0 0 2.6mm 9mm; padding: 1.4mm 1mm 1.6mm 1mm; font-size: 9pt; line-height: 1.8; }
+.per2 .vbody { margin-left: 9mm; font-size: 9.1pt; line-height: 1.8; }
+.per2 .vbody p.chunk { margin-top: 1.4mm; }
+.per2 .vfoot { margin: 1.2mm 0 0 9mm; font-size: 7.2pt; line-height: 1.5; }
+.per2 .arrow { margin: 1mm 0 0 9mm; font-size: 9pt; }
+.per2 .after { margin: 1.8mm 0 0 9mm; padding: 1.8mm 1mm 2mm 1mm; font-size: 9pt; line-height: 1.8; }
+.per2 .choices { margin: 2.4mm 0 0 9mm; font-size: 8.9pt; line-height: 1.45; }
+.per2 .choices.inline .c { font-size: 10pt; margin-right: 8mm; }
+.per2 .choices.text .c { margin-bottom: .5mm; }
+.per2 .choices.text .c.ko { font-size: 9pt; }
+.per2 table.combo th { padding-bottom: .6mm; font-size: 8pt; }
+.per2 table.combo td { padding-top: .2mm; }
+.per2 .write { margin: 3mm 0 0 9mm; }
+.per2 .write .row { margin-bottom: 3mm; }
+.per2 .write .row .line { height: 6.5mm; }
+.per2 .sol { padding: 3mm 0 3.2mm 0; }
+.per2 .sol .why { font-size: 8.8pt; line-height: 1.65; }

@@ -53,6 +53,18 @@ def test_variants_render_and_rules(original):
     assert layout(r2, "variants") == []
 
 
+def test_variants_two_per_page_halves_paper(original):
+    """dev53: per_page=2는 촘촘한 배치 — 모의고사 길이 지문이면 한 쪽에 두 문항씩 (프린트 비용)."""
+    import collections
+
+    qset = build_set([original.passage], list(GENERATORS), seed=7, name="t")
+    r = render_set(qset, teacher=False, per_page=2)
+    assert layout(r, "variants") == []
+    starts = collections.Counter(v for k, v in r.anchors.items() if k.endswith("-start") and k.startswith("q"))
+    assert len(r.document.pages) <= (len(qset.questions) + 1) // 2 + 1
+    assert max(starts.values()) >= 2
+
+
 def test_grayscale_rule_catches_color():
     html = "<html><body><p style='color:#c00'>빨간 글자</p></body></html>"
     r = render("naesin", "teacher", html, css("naesin.css"), units=[])

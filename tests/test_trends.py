@@ -6,6 +6,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 
@@ -1152,3 +1153,22 @@ def test_drop_bad_questions_keeps_the_rest():
                    solution=Solution(answer_text="① a – b"))
     keep, dropped = builder.drop_bad_questions([good, bad])
     assert keep == [good] and len(dropped) == 1 and "V504" in dropped[0][1]
+
+
+def test_craft_hard_mode_adds_guide_to_system():
+    """dev53 고난도 모드: 시스템 지시에 HARD_GUIDE가 붙고, write(hard=True)가 그대로 보낸다."""
+    from tutorkit.ai import craft as K
+    from tutorkit.io import load_passage
+
+    assert K.HARD_GUIDE not in K.system_text() and K.system_text(hard=True).endswith(K.HARD_GUIDE)
+    seen = []
+
+    class Fake:
+        def message(self, **kw):
+            seen.append(kw["system"][0]["text"])
+            return "{}", {"input_tokens": 1, "output_tokens": 1}, "end_turn"
+
+    p = load_passage(Path(__file__).parent.parent / "examples/original/01_forgetting.json").passage
+    for hard in (False, True):
+        K.write(Fake(), "claude-haiku-5-5", p, ["title:고등(상)"], K.new_planner(1), hard=hard)
+    assert K.HARD_GUIDE not in seen[0] and K.HARD_GUIDE in seen[-1]

@@ -1920,7 +1920,10 @@ def craft_start():
     except trends.TrendProblem as e:
         return _craft_page(400, error=str(e))
     db.set_meta(con, "ai_model", model)
+    hard = f.get("hard") == "1"
     name = " ".join(f.get("name", "").split())[:60] or f"변형 문제 {total}문항"
+    if hard and "고난도" not in name:
+        name = f"{name} · 고난도"[:60]
     data = _data()
     seed = int(db.today_kst().replace("-", "")) % 10000 + len(pids) * 7 + total
     jid = jobs.create(con, "craft", title=f"{name} — 지문 {len(pids)}개 · {total}문항")
@@ -1936,7 +1939,7 @@ def craft_start():
             p = library.loaded(library.passage(c, pid)).passage
             try:
                 got = K.write(client, model, p, want, planner,
-                              progress=lambda m, i=i: progress(f"지문 {i}/{len(pids)} · {m}"))
+                              progress=lambda m, i=i: progress(f"지문 {i}/{len(pids)} · {m}"), hard=hard)
             except C.ClaudeError as e:
                 raise RuntimeError(f"{p.ref}에서 멈췄어요 — {e}") from e
             imports.add_month(c, got.usage, got.usd, calls=got.calls)
