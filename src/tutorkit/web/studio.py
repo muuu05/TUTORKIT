@@ -1882,6 +1882,7 @@ def _craft_page(status: int = 200, **extra):
                            picked=picked, key=imports.key_ready(), used=imports.month_usd(con),
                            cap=imports.monthly_cap(), models=C.ready_models(), est=K.EST_Q, max_total=K.MAX_TOTAL,
                            model=db.get_meta(con, "ai_model") or C.DEFAULT_MODEL, presets=CRAFT_PRESETS,
+                           hard_pcts=K.HARD_PCTS, hard_pct=int(db.get_meta(con, "craft_hard_pct") or 20),
                            **extra), status
 
 
@@ -1920,12 +1921,18 @@ def craft_start():
     except trends.TrendProblem as e:
         return _craft_page(400, error=str(e))
     db.set_meta(con, "ai_model", model)
-    hard = f.get("hard") == "1"
+    try:
+        hard_pct = int(f.get("hard_pct") or (100 if f.get("hard") == "1" else 0))
+    except ValueError:
+        hard_pct = 0
+    hard_pct = hard_pct if hard_pct in K.HARD_PCTS else 0
+    db.set_meta(con, "craft_hard_pct", str(hard_pct))
     name = " ".join(f.get("name", "").split())[:60] or f"변형 문제 {total}문항"
-    if hard and "고난도" not in name:
-        name = f"{name} · 고난도"[:60]
+    if hard_pct and "고난도" not in name:
+        name = f"{name} · 고난도 {hard_pct}%"[:60]
     data = _data()
     seed = int(db.today_kst().replace("-", "")) % 10000 + len(pids) * 7 + total
+    slots = K.hard_slots(len(pids), len(want), hard_pct, seed)
     jid = jobs.create(con, "craft", title=f"{name} — 지문 {len(pids)}개 · {total}문항")
 
     def work(c, progress):
@@ -1938,8 +1945,8 @@ def craft_start():
                 break
             p = library.loaded(library.passage(c, pid)).passage
             try:
-                got = K.write(client, model, p, want, planner,
-                              progress=lambda m, i=i: progress(f"지문 {i}/{len(pids)} · {m}"), hard=hard)
+                got = K.write_mixed(client, model, p, want, {j for a, j in slots if a == i - 1}, planner,
+                                    progress=lambda m, i=i: progress(f"지문 {i}/{len(pids)} · {m}"))
             except C.ClaudeError as e:
                 raise RuntimeError(f"{p.ref}에서 멈췄어요 — {e}") from e
             imports.add_month(c, got.usage, got.usd, calls=got.calls)

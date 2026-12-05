@@ -1172,3 +1172,29 @@ def test_craft_hard_mode_adds_guide_to_system():
     for hard in (False, True):
         K.write(Fake(), "claude-haiku-5-5", p, ["title:고등(상)"], K.new_planner(1), hard=hard)
     assert K.HARD_GUIDE not in seen[0] and K.HARD_GUIDE in seen[-1]
+
+
+def test_craft_hard_share_is_spread_and_mixed():
+    """dev53: 고난도는 전체의 일부(예 20%)만 — 지문 · 유형에 고르게, 보통 · 고난도 칸을 따로 부른다."""
+    import collections
+
+    from tutorkit.ai import craft as K
+    from tutorkit.io import load_passage
+
+    s = K.hard_slots(8, 10, 20, seed=5)
+    assert len(s) == 16 and s == K.hard_slots(8, 10, 20, seed=5)
+    assert max(collections.Counter(j for _, j in s).values()) <= 2           # 유형마다 고르게
+    assert K.hard_slots(8, 10, 0, 1) == set() and len(K.hard_slots(3, 4, 100, 1)) == 12
+    seen = []
+
+    class Fake:
+        def message(self, **kw):
+            seen.append((K.HARD_GUIDE in kw["system"][0]["text"], kw["messages"][0]["content"][0]["text"]))
+            return "{}", {"input_tokens": 1, "output_tokens": 1}, "end_turn"
+
+    p = load_passage(Path(__file__).parent.parent / "examples/original/01_forgetting.json").passage
+    K.write_mixed(Fake(), "claude-haiku-5-5", p, ["title:고등(상)", "gist:고등(상)"], {1}, K.new_planner(1))
+    assert [h for h, _ in seen][:1] == [False] and seen[-1][0] is True
+    seen.clear()
+    K.write_mixed(Fake(), "claude-haiku-5-5", p, ["title:고등(상)"], set(), K.new_planner(1))
+    assert all(not h for h, _ in seen)

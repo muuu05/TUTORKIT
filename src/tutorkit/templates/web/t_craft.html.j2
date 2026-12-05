@@ -46,8 +46,9 @@
     <label>세트 이름<input type="text" name="name" maxlength="60" placeholder="예: 6과 중간 대비 변형" autocomplete="off"></label>
     <label>모델<select name="model">{% for k, m in models.items() %}
       <option value="{{ k }}" {{ 'selected' if k == model }}>{{ m.label|replace(' — ', ' · ') }} · 문항당 약 {{ est[k]|usd }}</option>{% endfor %}</select></label>
-    <label class="row" style="gap:8px;align-items:center"><input type="checkbox" name="hard" value="1">
-      <span><b>고난도 모드</b> <span class="muted small">— 내신 3~4점 · 수능 3점 수준. 매력적인 오답 · 핵심 자리 빈칸 · 구조를 따져야 하는 어법</span></span></label>
+    <label>고난도 비중<select name="hard_pct">{% for v in hard_pcts %}
+      <option value="{{ v }}" {{ 'selected' if v == hard_pct }}>{{ '없음 (모두 보통)' if v == 0 else '모두 고난도' if v == 100 else v ~ '%' }}</option>{% endfor %}</select>
+      <span class="muted small">전체 문항 중 이만큼만 내신 3~4점 · 수능 3점 수준으로(지문 · 유형에 고르게). 교과서는 '없음'을 권해요.</span></label>
     <div class="row"><button class="btn primary" type="submit" {{ 'disabled' if not key }}>문제 만들기</button>
       <span class="muted small">이번 달 약 {{ used|usd }} / 상한 ${{ '%.0f'|format(cap) }}</span></div>
     <p class="muted small" style="margin:0">문항 10개에 1~3분쯤 걸려요. 닫아도 서버에서 계속 만들고, [만들기]의 '배정 전 초안'에 생겨요.</p>

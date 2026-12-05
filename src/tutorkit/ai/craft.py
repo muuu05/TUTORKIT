@@ -572,5 +572,48 @@ def estimate(n: int, model: str) -> float:
     return round(n * EST_Q.get(model, max(EST_Q.values())), 3)
 
 
+HARD_PCTS = (0, 10, 20, 30, 50, 100)      # 고난도 비중(%) — 화면 고르기
+
+
+def hard_slots(n_passages: int, n_want: int, pct: int, seed: int) -> set[tuple[int, int]]:
+    """전체 문항(지문 × 칸) 가운데 pct%만 고난도로 — (지문 번호, 칸 번호) 집합. 지문 · 유형에 고르게 흩뿌린다."""
+    total = n_passages * n_want
+    k = round(total * max(0, min(100, pct)) / 100)
+    if k <= 0:
+        return set()
+    if k >= total:
+        return {(i, j) for i in range(n_passages) for j in range(n_want)}
+    rng = random.Random(f"{seed}:hard")
+    # 칸(유형)마다 고르게: 칸 번호를 돌려 가며 지문을 섞어 고른다
+    order = [(i, j) for j in rng.sample(range(n_want), n_want) for i in rng.sample(range(n_passages), n_passages)]
+    cols = [order[j * n_passages:(j + 1) * n_passages] for j in range(n_want)]
+    picked, r = [], 0
+    while len(picked) < k:
+        for col in cols:
+            if r < len(col) and len(picked) < k:
+                picked.append(col[r])
+        r += 1
+    return set(picked)
+
+
+def write_mixed(client: C.ClaudeClient, model: str, p: Passage, want: list[str], hard_idx: set[int],
+                planner: AnswerPlanner, progress=lambda m: None) -> Got:
+    """한 지문에서 일부 칸만 고난도로 — 보통 칸 · 고난도 칸을 따로 부르고 합친다 (보통 다음 고난도)."""
+    normal = [c for j, c in enumerate(want) if j not in hard_idx]
+    hard = [c for j, c in enumerate(want) if j in hard_idx]
+    out = Got()
+    for cells, h in ((normal, False), (hard, True)):
+        if not cells:
+            continue
+        g = write(client, model, p, cells, planner, progress=progress, hard=h)
+        out.questions += g.questions
+        out.failed += g.failed
+        out.usd += g.usd
+        out.calls += g.calls
+        for k2, v in (g.usage or {}).items():
+            out.usage[k2] = out.usage.get(k2, 0) + v if isinstance(v, (int, float)) else v
+    return out
+
+
 def new_planner(seed: int) -> AnswerPlanner:
     return AnswerPlanner(random.Random(f"{seed}:craft"))
