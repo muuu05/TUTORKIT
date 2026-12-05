@@ -1944,6 +1944,11 @@ def craft_start():
             skipped += [Skipped(source=p.ref, vtype=K.label(cell), reason=why[:300]) for cell, why in got.failed]
         for n, q in enumerate(questions, 1):
             q.no = n
+        questions, bad = builder.drop_bad_questions(questions, ignore={"V505"})   # 한 문항 오류로 묶음 전체를 잃지 않게
+        skipped += [Skipped(source=q.source, vtype=q.type_label or q.vtype, reason=f"검사 오류로 뺌 — {why}")
+                    for q, why in bad]
+        for n, q in enumerate(questions, 1):
+            q.no = n
         qset = QuestionSet(name=name, seed=seed, questions=questions, skipped=skipped)
         made = builder.finish_set(qset, data, name, db.today_kst(), ignore={"V505"})
         made["info"]["notes"] = notes

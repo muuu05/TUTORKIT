@@ -1124,3 +1124,30 @@ def test_craft_order_answer_as_letters_does_not_crash():
     p = SimpleNamespace(ref="t", title="t", effective_license="own", foot=[])
     out = K.to_question("etc:순서", q, p, lambda: 0)
     assert out.choices[out.answer] == "(C) – (A) – (B)"
+
+
+def test_craft_summary_needs_a_before_b():
+    """dev53: 요약문 빈칸이 (B) · (A) 순서면 문항 단계에서 걸러 고쳐 쓰게 (묶음 검사 V504로 전체가 멈추지 않게)."""
+    from tutorkit.ai import craft as K
+
+    orig = "Memory fades over time. We forget most things quickly."
+    q = {"text": orig, "after": "We (B) things because memory (A).", "combos": [["a", "b"]] * 5, "answer": 1,
+         "why": ["x"]}
+    assert any("(A)가 (B)보다 앞에" in e for e in K.verify("summary:고등(상)", q, orig))
+    ok = {**q, "after": "Memory (A) and we (B) things."}
+    assert not any("(A)가 (B)보다 앞에" in e for e in K.verify("summary:고등(상)", ok, orig))
+
+
+def test_drop_bad_questions_keeps_the_rest():
+    from tutorkit.variants.model import Paragraph, Question, Run, Solution
+    from tutorkit.web import builder
+
+    good = Question(vtype="title", type_label="제목", source="t", stem="s", body=[Paragraph(runs=[Run(kind="text", text="x")])],
+                    choice_style="text", choices=list("abcde"), answer=0, solution=Solution(answer_text="① a"))
+    bad = Question(vtype="summary", type_label="요약문 완성", source="t", stem="s",
+                   body=[Paragraph(runs=[Run(kind="text", text="x")])],
+                   after=[Paragraph(runs=[Run(kind="blank", label="(B)"), Run(kind="blank", label="(A)")])],
+                   choice_style="combo", combo_header=["(A)", "(B)"], combos=[["a", "b"]] * 5, answer=0,
+                   solution=Solution(answer_text="① a – b"))
+    keep, dropped = builder.drop_bad_questions([good, bad])
+    assert keep == [good] and len(dropped) == 1 and "V504" in dropped[0][1]

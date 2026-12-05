@@ -253,6 +253,8 @@ def verify(cell: str, q: dict, original: str) -> list[str]:
         after = q.get("after", "")
         if after.count("(A)") != 1 or after.count("(B)") != 1:
             errs.append("after(요약문)에 (A) · (B) 한 번씩")
+        elif after.index("(A)") > after.index("(B)"):          # dev53: (B)가 먼저면 묶음 검사(V504)에서 전체가 멈췄음
+            errs.append("after(요약문)에서 (A)가 (B)보다 앞에 — 요약문 순서대로 (A) 먼저")
         combos = q.get("combos")
         if not (_five(combos) and all(isinstance(r, list) and len(r) == 2 for r in combos)):
             errs.append("combos는 [A, B] 5줄")

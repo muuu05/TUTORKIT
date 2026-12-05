@@ -225,6 +225,21 @@ def build_practice(picks: list, data: str | Path, name: str, *, seed: int = 1, d
     return _finish(qset, data, name, date)
 
 
+def drop_bad_questions(questions: list, ignore: set[str] | frozenset = frozenset()) -> tuple[list, list[tuple]]:
+    """문항 하나씩 검사해 오류 난 문항만 뺀다 — (남은 문항, [(문항, 까닭)]). AI가 만든 묶음에서 한 문항 때문에
+    전체 초안이 사라지지 않게 (dev53, 2026-12-05: 요약문 (B)(A) 한 문항 때문에 80문항 묶음이 실패)."""
+    ctx = Context(profile="personal", doc_kind="variants", ignore=set(ignore))
+    keep, bad = [], []
+    for q in questions:
+        rep = Report()
+        rep.extend(run(Scope.QUESTION, q, ctx, where=f"{q.no}번 ({q.source})"))
+        if rep.ok:
+            keep.append(q)
+        else:
+            bad.append((q, " / ".join(x.line() for x in rep.errors)[:300]))
+    return keep, bad
+
+
 def _finish(qset, data: str | Path, name: str, date: str | None, ignore: set[str] | frozenset = frozenset()) -> dict:
     from .service import objective_only
 
