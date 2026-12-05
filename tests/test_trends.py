@@ -1142,7 +1142,8 @@ def test_drop_bad_questions_keeps_the_rest():
     from tutorkit.variants.model import Paragraph, Question, Run, Solution
     from tutorkit.web import builder
 
-    good = Question(vtype="title", type_label="제목", source="t", stem="s", body=[Paragraph(runs=[Run(kind="text", text="x")])],
+    body = [Paragraph(runs=[Run(kind="text", text="x")])]
+    good = Question(vtype="title", type_label="제목", source="t", stem="s", body=body,
                     choice_style="text", choices=list("abcde"), answer=0, solution=Solution(answer_text="① a"))
     bad = Question(vtype="summary", type_label="요약문 완성", source="t", stem="s",
                    body=[Paragraph(runs=[Run(kind="text", text="x")])],
