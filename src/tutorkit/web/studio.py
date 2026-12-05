@@ -97,7 +97,8 @@ def _upload_items() -> list[tuple[str, str]]:
     return items
 
 
-def _save_items(con, items: list[tuple[str, str]]) -> list[dict]:
+def _save_items(con, items: list[tuple[str, str]], fresh: bool = False) -> list[dict]:
+    """fresh: 단원 섹션처럼 원문이 바뀐 지문 — 예전 원문(source)과 대조하지 않고 새로 (dev54: 섹션 나눈 뒤 S201)."""
     results = []
     for name, text in items:
         if not text:
@@ -111,7 +112,7 @@ def _save_items(con, items: list[tuple[str, str]]) -> list[dict]:
                 results.append({"name": "붙여 넣은 글", "ok": False, "error": str(e)})
                 continue
         try:
-            row, created = library.save_passage(con, name, text)
+            row, created = library.save_passage(con, name, text, sources={} if fresh else None)
         except BuildError as e:
             results.append({"name": name, "ok": False, "error": str(e)})
             continue
@@ -1439,7 +1440,7 @@ def unit_passages(uid: str):
         items = units.to_passages(row)
     except units.UnitProblem as e:
         return _unit_refuse(uid, str(e))
-    results = _save_items(con, items)
+    results = _save_items(con, items, fresh=True)
     return render_template("web/t_passages.html.j2", nav="passages", rows=library.passages(con),
                            drafts=library.drafts(con, 10), results=results, problems=library.problems,
                            info=library.draft_info, make=MAKE, groups=_source_groups(con)), \

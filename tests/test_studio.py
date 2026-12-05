@@ -660,3 +660,16 @@ def test_bulk_jobs_prints_drafts_and_auto_tidy(srv, monkeypatch):
     assert len(dids) >= 2 and 'form="bulkd"' in t.get("/t/passages").get_data(as_text=True)
     r = t.post("/t/drafts/bulk", data={"csrf": srv["csrf"], "op": "delete", "ids": dids})
     assert r.status_code == 302 and not library.drafts(con, 60)
+
+
+def test_fresh_save_drops_stale_source(srv):
+    """dev55: 단원 섹션을 나눠 다시 올리면 예전 원문(source)과 대조하지 않는다 (S201로 목록에서 빠지던 것)."""
+    from tutorkit.web import library
+
+    con = wdb.connect(srv["data"] / wdb.DB_NAME)
+    text = (EXAMPLES / "original" / "01_forgetting.json").read_text(encoding="utf-8")
+    library.save_passage(con, "교과서_t_2", text, sources={"x|1": "Completely different source text."})
+    row, _ = library.save_passage(con, "교과서_t_2", text)                 # 예전처럼: 옛 원문과 계속 대조
+    assert any(p["rule"] == "S201" for p in library.problems(row))
+    row, _ = library.save_passage(con, "교과서_t_2", text, sources={})     # 단원에서 새로
+    assert not any(p["rule"] == "S201" for p in library.problems(row)) and not row["source"]
