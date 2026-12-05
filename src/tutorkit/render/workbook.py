@@ -1,4 +1,4 @@
-"""단원 워크북 렌더러 — 학생용 / 교사용(정답 · 이유를 채워서). workbook.Unit → PDF."""
+"""단원 워크북 렌더러 — 학생용 / 교사용 답지(정답 · 이유만 — dev56, 선생님 2026-12-05). workbook.Unit → PDF."""
 
 from __future__ import annotations
 
@@ -33,7 +33,8 @@ def html(u: WB.Unit, teacher: bool) -> str:
         if q.kind not in kinds:
             kinds.append(q.kind)
     ko_words = [w for w in u.words if w.ko_test]
-    return env().get_template("workbook.html.j2").render(
+    name = "workbook_key.html.j2" if teacher else "workbook.html.j2"     # 교사용은 답지만
+    return env().get_template(name).render(
         **_tables_ctx(u), u=u, teacher=teacher, circled=CIRCLED, roles=WB.ROLES, parts=WB.pick_parts,
         split_blanks=_split_blanks,
         words_rows=_columns(u.words), ko_words=ko_words, ko_rows=_columns(ko_words), qkinds=" · ".join(kinds))

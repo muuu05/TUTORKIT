@@ -396,7 +396,7 @@ def student_delete(sid: str):
     s = service.student(con, sid) or abort(404)
     if request.form.get("confirm_alias", "").strip() != s["alias"]:
         abort(400, "확인용 별칭이 맞지 않음")
-    for r in con.execute("SELECT id FROM prints WHERE student_id = ?", (sid,)).fetchall():
+    for r in con.execute("SELECT id FROM all_prints WHERE student_id = ?", (sid,)).fetchall():
         printing.file_to(con, r["id"], "", "")        # 자료함의 자료는 '정하지 않음'으로 (30일 뒤 지워짐)
     con.execute("UPDATE units SET student_id = '' WHERE student_id = ?", (sid,))
     service.delete_student(con, sid)
@@ -473,6 +473,13 @@ def _sqlite_copy(src: sqlite3.Connection, name: str, schema: str = "main"):
 def backup():
     """운영 DB 백업 (학생 별칭 · 코드 해시 · 과제 · 시도)."""
     return _sqlite_copy(get_db(), "tutorkit")
+
+
+@bp.get("/backup-teacher.db")
+@teacher_required
+def backup_teacher():
+    """교사용 자료 DB 백업 (교사용 · 교사용 리포트 PDF 목록 — 파일은 /data/prints)."""
+    return _sqlite_copy(get_db(), "tutorkit_teacher_prints", schema="tp")
 
 
 @bp.get("/export/analytics.db")

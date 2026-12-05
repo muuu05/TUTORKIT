@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tutorkit"
-version = "2.0.0.dev55"
+version = "2.0.0.dev56"
 description = "과외 자료 제작 툴킷 — 지문 데이터로 내신 자료·변형 문제·어휘 시험지·설명 영상을 만들고 규칙으로 검수한다"
 readme = "README.md"
 requires-python = ">=3.10"

@@ -106,6 +106,11 @@ def test_render_student_and_teacher():
         assert sent not in s
     r = render_unit(u, False)
     assert r.pages >= 8 and r.edition == "student"
+    # dev56 (선생님 2026-12-05): 교사용은 답지만 — 표지 · 지문 분석 · 빈 줄 없이 정답 · 이유
+    assert "답지" in t and "교과서를 옆에 펴 놓고" not in t and "문장별 구문 분석" not in t
+    assert 'class="line"' not in t and "핵심 어휘 정리" not in t
+    rt = render_unit(u, True)
+    assert rt.edition == "teacher" and rt.pages < r.pages
     from tutorkit.rules import Context as C
 
     assert not [v for v in run(Scope.DOCUMENT, r, C(doc_kind="workbook")) if v.severity.value == "error"]
@@ -231,11 +236,11 @@ def test_unit_upload_confirm_pdf_and_homework(srv):
     r = follow(srv, t.post(f"/t/u/{uid}/pdf", data={"csrf": srv["csrf"], "editions": ["student", "teacher"]}))
     assert "단원 워크북 PDF 2개를 만들었어요" in r.get_data(as_text=True), r.get_data(as_text=True)[-1500:]
     con = con_of(srv)
-    rows = con.execute("SELECT * FROM prints WHERE kind = 'workbook'").fetchall()
+    rows = con.execute("SELECT * FROM all_prints WHERE kind = 'workbook'").fetchall()
     assert len(rows) == 2 and all(x["set_id"] for x in rows)                                # 종이 답용 세트
     r = follow(srv, t.post(f"/t/u/{uid}/analysis", data={"csrf": srv["csrf"]}))
     assert "지문 분석(수업용) PDF 1개를 만들었어요" in r.get_data(as_text=True), r.get_data(as_text=True)[-1500:]
-    ana = con.execute("SELECT * FROM prints WHERE kind = 'analysis'").fetchall()
+    ana = con.execute("SELECT * FROM all_prints WHERE kind = 'analysis'").fetchall()
     assert len(ana) == 1 and "수업용" in printing_name(ana[0])
     # 다시 올리면 확인이 풀린다
     upload(srv, d)

@@ -1,5 +1,6 @@
 {#- 변형 문제 — 문항마다 앵커 q{i}-start / q{i}-end (규칙 L407: 한 문항이 두 쪽에 걸치지 않음).
-    풀이(.sol, .is-answer, .why)는 교사용에만, 문제(.q) 밖에만 나온다 (규칙 L406). -#}
+    풀이(.sol, .is-answer, .why)는 교사용에만, 문제(.q) 밖에만 나온다 (규칙 L406).
+    교사용은 답지만 (dev56, 선생님 2026-12-05) — 문제는 싣지 않고 번호 · 정답 · 정답 이유. 시범 수업형(trial)만 문제 바로 뒤 풀이. -#}
 {%- macro runs(rs) -%}
 {%- for r in rs -%}
 {%- if r.kind == "text" %}{{ r.text }}
@@ -49,19 +50,20 @@
 
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>{{ qset.name }}</title></head>
-<body class="per{{ per_page }}{{ ' trial' if trial }}">
-<div class="runfoot">{{ qset.name }} · {{ "교사용" if teacher else "학생용" }}</div>
+{%- set key = teacher and not trial -%}
+<body class="per{{ per_page }}{{ ' trial' if trial }}{{ ' key' if key }}">
+<div class="runfoot">{{ qset.name }} · {{ "교사용 답지" if key else ("교사용" if teacher else "학생용") }}</div>
 <div class="dochead"><div class="l"><div class="meta"><b>변형 문제</b> &nbsp;·&nbsp; {{ qset.questions | length }}문항 &nbsp;·&nbsp; 원 지문 {{ sources }}개</div><h1>{{ qset.name }}</h1></div><div class="r">
-{%- if teacher %}<span class="badge tch">교사용</span>{% else %}<span class="badge stu">학생용</span>{% endif -%}
+{%- if key %}<span class="badge tch">교사용 · 답지</span>{% elif teacher %}<span class="badge tch">교사용</span>{% else %}<span class="badge stu">학생용</span>{% endif -%}
 </div></div>
-{%- for q in qset.questions %}
+{%- for q in qset.questions if not key %}
 {{ problem(q, loop.index0, loop.last and not (teacher and trial)) }}
 {%- if teacher and trial %}
 {{ solution(q, True, loop.last) }}
 {%- endif %}
 {%- endfor %}
-{%- if teacher and not trial %}
-<section class="solutions"><div class="solhead">정답 및 해설 <span>교사용 · 문제 쪽에는 정답을 표시하지 않습니다</span></div>
+{%- if key %}
+<section class="solutions"><div class="solhead">정답 및 해설 <span>교사용 답지 · 문제는 학생용을 보세요</span></div>
 <div class="keyline">{% for q in qset.questions %}<span class="k">{{ q.no }} {{ q.answer_mark }}</span>{% endfor %}</div>
 {%- for q in qset.questions %}
 {{ solution(q, loop.first, loop.last) }}

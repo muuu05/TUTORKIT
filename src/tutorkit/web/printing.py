@@ -8,6 +8,7 @@
 
 만들기는 작업 큐(jobs)에서 따로 띄운 프로세스로 (printjob.py — 메모리 300MB를 쓰고 돌려주려고).
 파일은 /data/prints/<ID>/. 학부모용(이름 · 의견이 들어감)은 하루 뒤, 나머지는 30일 뒤 지운다 — 목록을 열 때 정리.
+교사용 · 교사용 리포트 행은 교사용 자료 DB(tp.prints, dev56)에, 나머지는 운영 DB에 — 읽을 때는 all_prints로 함께.
 기출 원문이 든 PDF는 수업용으로만 (CLAUDE.md 8번) — 학부모용에는 지문 글을 넣지 않는다.
 """
 
@@ -45,6 +46,20 @@ UPLOAD_EXT = {".pdf": "application/pdf", ".hwp": "application/x-hwp", ".hwpx": "
               ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
               ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
 UPLOAD_MAX = 30 * 1024 * 1024
+
+
+VIEW = "all_prints"                     # 운영 DB + 교사용 자료 DB (db._teacher_prints)
+EDITIONS = {"student": "학생용 · 수업용", "teacher": "교사용"}     # 목록 거르기 (?e=) — 운영 DB · 교사용 자료 DB
+
+
+def table_for(edition: str) -> str:
+    """새 행을 넣을 표 — 교사용은 교사용 자료 DB, 나머지는 운영 DB."""
+    return "tp.prints" if edition in db.TEACHER_EDITIONS else "main.prints"
+
+
+def _both(con, sql: str, args: tuple = ()) -> int:
+    """UPDATE · DELETE를 두 DB의 prints에 — sql 안의 {t}를 표 이름으로 바꿔서."""
+    return sum(con.execute(sql.format(t=t), args).rowcount for t in ("main.prints", "tp.prints"))
 
 
 def fingerprint(kind: str, spec: dict) -> str:
@@ -169,8 +184,9 @@ def save(con, jid: str, kind: str, title: str, out: Path, files: list[dict], set
             rid = out.name if i == 0 else f"{out.name}_{i}"
             ffp = f"{fp}:{f['edition']}" if fp else ""
             if ffp:                                   # 같은 내용을 새로 만들었으면 예전 것은 목록에서 숨긴다
-                con.execute("UPDATE prints SET hidden = 1 WHERE fingerprint = ? AND hidden = 0", (ffp,))
-            con.execute("INSERT INTO prints (id, job_id, kind, edition, title, file, pages, problems, created_at, "
+                _both(con, "UPDATE {t} SET hidden = 1 WHERE fingerprint = ? AND hidden = 0", (ffp,))
+            con.execute(f"INSERT INTO {table_for(f['edition'])} (id, job_id, kind, edition, title, file, pages, "
+                        "problems, created_at, "
                         "expires_at, set_id, student_id, category, source, fingerprint) "
                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (rid, jid, kind, f["edition"], title, f"{out.name}/{f['file']}", int(f.get("pages") or 0),
@@ -246,11 +262,12 @@ def clean_text(text: str, n: int) -> str:
 def sweep(con, data: str | Path) -> int:
     """기한이 지난 PDF를 지운다 (학부모용 하루 · 나머지 30일)."""
     now = db.now()
-    rows = con.execute("SELECT id, file FROM prints WHERE expires_at IS NOT NULL AND expires_at < ?", (now,)).fetchall()
+    rows = con.execute(f"SELECT id, file FROM {VIEW} WHERE expires_at IS NOT NULL AND expires_at < ?",
+                       (now,)).fetchall()
     for r in rows:
         _remove_file(data, r["file"])
     if rows:
-        con.execute("DELETE FROM prints WHERE expires_at IS NOT NULL AND expires_at < ?", (now,))
+        _both(con, "DELETE FROM {t} WHERE expires_at IS NOT NULL AND expires_at < ?", (now,))
     return len(rows)
 
 
@@ -265,17 +282,19 @@ def _remove_file(data, rel: str) -> None:
 
 
 def items(con, jid: str | None = None, n: int = 60, student: str | None = None, category: str | None = None,
-          hidden: bool = False) -> list:
+          hidden: bool = False, edition: str | None = None) -> list:
+    """edition: 'teacher'(교사용 자료 DB) · 'student'(운영 DB — 학생용 · 수업용 · 올린 자료 등) · None(둘 다)."""
     if jid:
-        return con.execute("SELECT * FROM prints WHERE job_id = ? ORDER BY id", (jid,)).fetchall()
+        return con.execute(f"SELECT * FROM {VIEW} WHERE job_id = ? ORDER BY id", (jid,)).fetchall()
     where, args = ([] if hidden else ["hidden = 0"]), []
+    src = {"teacher": "tp.prints", "student": "main.prints"}.get(edition or "", VIEW)
     if student is not None:
         where.append("student_id = ?")
         args.append(student)
     if category:
         where.append("category = ?")
         args.append(category)
-    sql = "SELECT * FROM prints" + (" WHERE " + " AND ".join(where) if where else "")
+    sql = f"SELECT * FROM {src}" + (" WHERE " + " AND ".join(where) if where else "")
     return con.execute(sql + " ORDER BY created_at DESC, id LIMIT ?", (*args, n)).fetchall()
 
 
@@ -283,14 +302,14 @@ def duplicates(con, fp: str) -> list:
     """같은 내용으로 이미 만든 PDF (숨긴 것 빼고)."""
     if not fp:
         return []
-    return con.execute("SELECT * FROM prints WHERE fingerprint LIKE ? AND hidden = 0 ORDER BY created_at DESC",
+    return con.execute(f"SELECT * FROM {VIEW} WHERE fingerprint LIKE ? AND hidden = 0 ORDER BY created_at DESC",
                        (fp + ":%",)).fetchall()
 
 
 def counts(con) -> dict:
     """학생별 · 칸별 자료 수 — {(학생, 칸): n} (숨긴 것 빼고)."""
     out: dict = {}
-    for r in con.execute("SELECT student_id, category, COUNT(*) AS n FROM prints WHERE hidden = 0 "
+    for r in con.execute(f"SELECT student_id, category, COUNT(*) AS n FROM {VIEW} WHERE hidden = 0 "
                          "GROUP BY student_id, category"):
         out[(r["student_id"], r["category"])] = r["n"]
     return out
@@ -303,20 +322,20 @@ def file_to(con, rid: str, student_id: str, category: str) -> None:
         return
     cat = category if category in CATEGORIES else ""
     exp = row["expires_at"] if row["kind"] == "parent" else _expiry(row["kind"], student_id)
-    con.execute("UPDATE prints SET student_id = ?, category = ?, expires_at = ? WHERE id = ?",
-                (student_id, cat, exp, rid))
+    _both(con, "UPDATE {t} SET student_id = ?, category = ?, expires_at = ? WHERE id = ?",
+          (student_id, cat, exp, rid))
 
 
 def hide_old_copies(con) -> int:
     """같은 내용(또는 예전 자료는 같은 이름 · 종류 · 판)으로 여러 번 만든 것 — 가장 새것만 두고 숨긴다."""
     n = 0
-    rows = con.execute("SELECT id, kind, edition, title, fingerprint, created_at FROM prints WHERE hidden = 0 "
+    rows = con.execute(f"SELECT id, kind, edition, title, fingerprint, created_at FROM {VIEW} WHERE hidden = 0 "
                        "AND kind != 'upload' ORDER BY created_at DESC").fetchall()
     seen = set()
     for r in rows:
         key = r["fingerprint"] or f"old:{r['kind']}:{r['edition']}:{' '.join((r['title'] or '').split())}"
         if key in seen:
-            con.execute("UPDATE prints SET hidden = 1 WHERE id = ?", (r["id"],))
+            _both(con, "UPDATE {t} SET hidden = 1 WHERE id = ?", (r["id"],))
             n += 1
         seen.add(key)
     return n
@@ -324,7 +343,7 @@ def hide_old_copies(con) -> int:
 
 def copy_groups(con) -> int:
     """hide_old_copies가 숨길 개수 (화면 안내용)."""
-    rows = con.execute("SELECT kind, edition, title, fingerprint FROM prints WHERE hidden = 0 AND kind != 'upload'"
+    rows = con.execute(f"SELECT kind, edition, title, fingerprint FROM {VIEW} WHERE hidden = 0 AND kind != 'upload'"
                        ).fetchall()
     keys = [r["fingerprint"] or f"old:{r['kind']}:{r['edition']}:{' '.join((r['title'] or '').split())}"
             for r in rows]
@@ -354,8 +373,8 @@ def save_upload(con, data: str | Path, student_id: str, category: str, name: str
             pages = len(pdfium.PdfDocument(blob))
         except Exception:  # noqa: BLE001 — 쪽수는 몰라도 저장은 한다
             pages = 0
-    con.execute("INSERT INTO prints (id, job_id, kind, edition, title, file, pages, problems, created_at, expires_at, "
-                "student_id, category, source, orig_name) "
+    con.execute("INSERT INTO main.prints (id, job_id, kind, edition, title, file, pages, problems, created_at, "
+                "expires_at, student_id, category, source, orig_name) "
                 "VALUES (?, '', 'upload', '', ?, ?, ?, '{}', ?, NULL, ?, ?, ?, ?)",
                 (rid, title, f"{rid}/file{ext}", pages, db.now(), student_id,
                  category if category in CATEGORIES else "class", title, Path(filename).name[:120]))
@@ -367,7 +386,7 @@ def mimetype_of(row) -> str:
 
 
 def get(con, rid: str):
-    return con.execute("SELECT * FROM prints WHERE id = ?", (rid,)).fetchone()
+    return con.execute(f"SELECT * FROM {VIEW} WHERE id = ?", (rid,)).fetchone()
 
 
 def path_of(data: str | Path, row) -> Path | None:
@@ -390,4 +409,4 @@ def delete(con, data: str | Path, rid: str) -> None:
     row = get(con, rid)
     if row is not None:
         _remove_file(data, row["file"])
-        con.execute("DELETE FROM prints WHERE id = ?", (rid,))
+        _both(con, "DELETE FROM {t} WHERE id = ?", (rid,))

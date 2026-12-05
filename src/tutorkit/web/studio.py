@@ -1000,8 +1000,10 @@ def prints_page():
     who = request.args.get("s", "")
     cat = request.args.get("c", "")
     cat = cat if cat in printing.CATEGORIES else ""
+    ed = request.args.get("e", "")
+    ed = ed if ed in printing.EDITIONS else ""          # 교사용(교사용 자료 DB) · 학생용(운영 DB)만 보기
     student = None if who in ("", "all") else ("" if who == "none" else who)
-    rows = [r for r in printing.items(con, n=200, student=student, category=cat or None)
+    rows = [r for r in printing.items(con, n=200, student=student, category=cat or None, edition=ed or None)
             if not jid or r["job_id"] != jid]
     alias = _aliases(con)
     studs = service.students(con)
@@ -1020,6 +1022,7 @@ def prints_page():
                            kind_ko=printing.KIND_KO, ed_ko=printing.EDITION_KO, fromjson=json.loads,
                            students=studs, per=per, none_n=sum(n for (sid, _c), n in cnt.items() if not sid),
                            who=who or "all", cat=cat, cats=printing.CATEGORIES, copies=printing.copy_groups(con),
+                           ed=ed, eds=printing.EDITIONS,
                            name=lambda r: printing.nice_name(r, alias.get(r["student_id"], "")))
 
 
@@ -1222,7 +1225,7 @@ def unit_owner(uid: str):
     con.execute("UPDATE units SET student_id = ?, category = ? WHERE id = ?", (sid, cat, uid))
     if request.form.get("move") == "1":
         u = units.unit(row)
-        for r in con.execute("SELECT id FROM prints WHERE kind IN ('workbook', 'analysis') AND (source = ? OR "
+        for r in con.execute("SELECT id FROM all_prints WHERE kind IN ('workbook', 'analysis') AND (source = ? OR "
                              "title IN (?, ?))", (u.title, f"{u.title} 워크북", f"{u.title} 지문 분석 (수업용)")):
             printing.file_to(con, r["id"], sid, cat or printing.guess_category(
                 "workbook", u.title, json.loads(row["body"]).get("note") or ""))
@@ -1547,7 +1550,7 @@ def paper_page(sid: str):
         n = max(1, min(40, int(request.args.get("n") or 0)))
     except ValueError:
         n = 0
-    printed = {r["set_id"] for r in con.execute("SELECT DISTINCT set_id FROM prints WHERE set_id != ''")}
+    printed = {r["set_id"] for r in con.execute("SELECT DISTINCT set_id FROM all_prints WHERE set_id != ''")}
     return render_template("web/t_paper.html.j2", nav="students", s=s, sets=_bank_sets(), printed=printed,
                            records=service.paper_records(con, sid), n=n if request.args.get("n") else 0,
                            types=PAPER_TYPES, today=db.today_kst(), circled=("①", "②", "③", "④", "⑤"))

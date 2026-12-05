@@ -137,3 +137,19 @@ p.whole { font-family: var(--en); font-size: 9.4pt; line-height: 1.95; text-alig
 p.whole + p.whole { text-indent: 0; margin-top: 2.4mm; padding-top: 2.4mm; border-top: .5pt dashed #9A9A9A; }
 .sl .pbreak { font-size: 7.8pt; font-weight: 700; letter-spacing: .02em; margin: 3.2mm 0 0; padding: 1mm 0 .6mm; border-bottom: 1.2pt solid #161616; break-after: avoid; }
 .sl .pbreak:first-child { margin-top: 0; }
+
+/* 교사용 답지 (dev56) — 표지 없이 정답 · 이유만 이어서 */
+.key .keyhead { border-bottom: 1.6pt solid #161616; padding-bottom: 4mm; margin-bottom: 6mm; }
+.key .keyhead .meta { font-size: 8.4pt; color: #6B6B6B; margin-bottom: 2mm; }
+.key .keyhead h1 { margin: 0; font-size: 17pt; font-weight: 900; line-height: 1.32; }
+.key .keyhead h1 .subt { font-size: 11pt; font-weight: 700; color: #444; }
+.key .keyhead .note { font-size: 8.4pt; color: #444; margin-top: 2mm; }
+.key .bar { margin-top: 7mm; break-after: avoid; }
+.key table.t tr, .key table.ox tr, .key .ref, .key .q, .key .mc { break-inside: avoid; }
+.key table.words td { height: auto; padding: 1.5mm 2mm; }
+.key .keyline { background: #161616; color: #fff; border-radius: 1.5mm; padding: 3mm 4mm; font-size: 9.5pt; font-weight: 700; margin-bottom: 3mm; }
+.key .keyline .k { display: inline-block; margin-right: 4.5mm; }
+.key .mc.key { padding: 2mm 0; border-bottom: .5pt solid #DADADA; font-size: 9pt; }
+.key .mc.key .why { margin-top: 1mm; line-height: 1.7; }
+.key table.kt { table-layout: fixed; }
+.key table.kt td.why { font-weight: 400; }

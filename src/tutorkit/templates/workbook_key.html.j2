@@ -1,0 +1,71 @@
+{#- 단원 워크북 교사용 답지 (dev56, 선생님 2026-12-05: 교사용은 지문 분석을 빼고 답지만 · 정답 이유도 함께).
+    표지 · 지문 분석 · 빈 줄 없이, 학생용 워크북의 순서(섹션 → 단어 → 종합 문제)대로 정답과 이유만 이어서 싣는다. -#}
+{%- macro chainline(line) -%}
+{%- for part in split_blanks(line) -%}{%- if part.blank -%}<span class="blank fill">{{ part.text }}</span>{%- else -%}{{ part.text | rich }}{%- endif -%}{%- endfor -%}
+{%- endmacro -%}
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>{{ u.title }} 워크북 답지</title></head><body class="key">
+<div class="runfoot">{{ u.title | replace(" · ", "") }} 내신 대비 워크북 (교사용 답지)</div>
+<section class="page">
+<div class="keyhead"><div class="meta">내신 대비 워크북 · 교사용 답지{% if u.book %} · {{ u.book }}{% endif %}</div>
+<h1>{{ u.title }}{% if u.subtitle %} <span class="subt">{{ u.subtitle }}</span>{% endif %}</h1>
+<div class="note">문제는 학생용 워크북을 보세요. 학생용과 같은 순서 · 같은 번호로 정답과 이유만 싣습니다.</div></div>
+
+{%- for s in u.sections if s.has_check or s.has_flow %}
+<div class="bar">{{ s.key }} · {{ s.title }}{% if s.ko %}<span class="sub">{{ s.ko }}</span>{% endif %}</div>
+{%- set n = namespace(k=0) %}
+{%- if s.grammar %}{% set n.k = n.k + 1 %}
+<div class="h"><span class="num">{{ circled[n.k - 1] }}</span>어법 선택</div>
+<table class="t pick kt"><tr><th style="width:13mm">문장</th><th style="width:36mm">정답</th><th>이유</th></tr>
+{%- for g in s.grammar | sort(attribute="s") %}{% set p = parts(g.frag) %}
+<tr><td class="no sm"><b>{{ g.s }}</b></td><td class="frag"><span class="ans">{{ p[1][p[2]] }}</span></td><td class="why">{{ g.why | rich }}</td></tr>
+{%- endfor %}
+</table>
+{%- endif %}
+{%- if s.refs %}{% set n.k = n.k + 1 %}
+<div class="h"><span class="num">{{ circled[n.k - 1] }}</span>지시어 · 연결 단서</div>
+{%- for r in s.refs %}<div class="ref">문장 <b class="en">{{ r.s }}</b> · {{ r.q | rich }}<div class="q"><div class="teacher ko">{{ r.a | rich }}</div></div></div>{% endfor %}
+{%- endif %}
+{%- if s.writing %}{% set n.k = n.k + 1 %}
+<div class="h"><span class="num">{{ circled[n.k - 1] }}</span>서술형 조건영작</div>
+{%- for w in s.writing %}
+<div class="q">{{ loop.index }}. {{ w.ko | rich }}{% if w.answer %}<div class="teacher">{{ w.answer }}</div>{% endif %}</div>
+{%- endfor %}
+{%- endif %}
+{%- set m = namespace(k=3 if s.has_check else 0) %}
+{%- if s.flow %}{% set m.k = m.k + 1 %}
+<div class="h"><span class="num">{{ circled[m.k - 1] }}</span>구조 지도</div>
+<table class="t"><tr><th style="width:22mm">문장</th><th style="width:28mm">역할</th><th>내용 한 줄</th></tr>
+{%- for f in s.flow %}<tr><td class="no sm"><b>{{ f.label }}</b></td><td><b>{{ f.role }}</b></td><td>{{ f.text | rich }}</td></tr>{% endfor %}
+</table>
+{%- endif %}
+{%- if s.chain %}{% set m.k = m.k + 1 %}
+<div class="h"><span class="num">{{ circled[m.k - 1] }}</span>흐름 도식</div>
+<div class="chain">{% for line in s.chain %}<div>{% if not loop.first %}<span class="arr">↓</span>{% endif %}{{ chainline(line) }}</div>{% endfor %}</div>
+{%- endif %}
+{%- if s.ox %}{% set m.k = m.k + 1 %}
+<div class="h"><span class="num">{{ circled[m.k - 1] }}</span>내용 확인</div>
+<table class="ox">{% for o in s.ox %}<tr><td class="o">{{ loop.index }}</td><td>{{ o.text | rich }}</td>
+<td class="o"><span class="circ">{{ "O" if o.answer else "X" }}</span></td><td class="why">{% if o.why %}{{ o.why | rich }}{% endif %}</td></tr>{% endfor %}</table>
+{%- endif %}
+{%- endfor %}
+
+{%- if u.words %}
+<div class="bar">단어 시험<span class="sub">영 → 한 · 한 → 영 정답</span></div>
+<table class="words key"><tr><th style="width:30%">단어·표현</th><th style="width:19%">뜻</th><th class="gap" style="width:2%"></th><th style="width:30%">단어·표현</th><th style="width:19%">뜻</th></tr>
+{%- for row in words_rows %}
+<tr>{% for w in row %}{% if not loop.first %}<td class="gap"></td>{% endif %}{% if w %}<td class="w">{{ w.en }}<small>{{ w.sec }}·{{ w.s }}</small></td><td>{{ w.ko }}</td>{% else %}<td></td><td></td>{% endif %}{% endfor %}</tr>
+{%- endfor %}
+</table>
+{%- endif %}
+
+{%- if u.questions %}
+<div class="bar">종합 문제<span class="sub">{{ qkinds }}</span></div>
+<div class="keyline">{% for q in u.questions %}<span class="k">{{ loop.index }} {{ circled[q.answer - 1] }}</span>{% endfor %}</div>
+{%- for q in u.questions %}
+<div class="mc key"><div class="stem"><b>{{ loop.index }}. [{{ q.kind }}]</b></div>
+<div class="why">정답 {{ circled[q.answer - 1] }}{% if q.why %} · {{ q.why | rich }}{% endif %}</div></div>
+{%- endfor %}
+{%- endif %}
+</section>
+</body></html>

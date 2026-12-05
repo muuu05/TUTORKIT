@@ -636,19 +636,19 @@ def test_bulk_jobs_prints_drafts_and_auto_tidy(srv, monkeypatch):
         (out / n).write_bytes(b"%PDF-1.4")
     printing.save(con, "j_x", "set", "변형 묶음", out, [{"edition": "student", "file": "s.pdf"},
                                                           {"edition": "teacher", "file": "t.pdf"}])
-    ids = [r["id"] for r in con.execute("SELECT id FROM prints WHERE job_id = 'j_x'")]
+    ids = [r["id"] for r in con.execute("SELECT id FROM all_prints WHERE job_id = 'j_x'")]
     page = t.get("/t/prints").get_data(as_text=True)
     assert 'form="bulkp"' in page and "모두 고르기" in page
     sid = srv["sids"]["민지"]
     r = t.post("/t/prints/bulk", data={"csrf": srv["csrf"], "op": "move", "ids": ids, "student_id": sid,
                                        "category": "mock", "next": "/t/prints?s=none"})
     assert r.status_code == 302 and r.headers["Location"].startswith("/t/prints?s=none&msg=")
-    rows = con.execute("SELECT student_id, category FROM prints WHERE job_id = 'j_x'").fetchall()
+    rows = con.execute("SELECT student_id, category FROM all_prints WHERE job_id = 'j_x'").fetchall()
     assert all(x["student_id"] == sid and x["category"] == "mock" for x in rows)
     assert 'form="bulkp"' in t.get(f"/t/s/{sid}?tab=files").get_data(as_text=True)
     r = t.post("/t/prints/bulk", data={"csrf": srv["csrf"], "op": "delete", "ids": ids, "next": "https://evil.example"})
     assert r.headers["Location"].startswith("/t/prints")
-    assert con.execute("SELECT COUNT(*) FROM prints WHERE job_id = 'j_x'").fetchone()[0] == 0
+    assert con.execute("SELECT COUNT(*) FROM all_prints WHERE job_id = 'j_x'").fetchone()[0] == 0
     assert t.post("/t/prints/bulk", data={"csrf": srv["csrf"], "op": "move", "ids": ["r_nope"],
                                           "student_id": "s_nope"}).status_code == 302   # 고른 것이 없으면 그냥 안내
 

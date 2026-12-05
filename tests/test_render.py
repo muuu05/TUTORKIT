@@ -1,8 +1,10 @@
 """렌더링 + 레이아웃 규칙 (느림: WeasyPrint)."""
 
+import re
+
 import pytest
 
-from tutorkit.render import css, naesin, render
+from tutorkit.render import css, naesin, render, rich
 from tutorkit.render.variants import render_set
 from tutorkit.render.vocab import render_test
 from tutorkit.rules import Context, Scope, run
@@ -51,6 +53,22 @@ def test_variants_render_and_rules(original):
         assert ("class=\"sol" in r.html) == teacher
     r2 = render_set(qset, teacher=True, per_page=2, trial=True)
     assert layout(r2, "variants") == []
+
+
+def test_variants_teacher_is_answer_key_only(original):
+    """dev56 (선생님 2026-12-05): 교사용은 답지만 — 문제를 다시 싣지 않고 번호 · 정답 · 정답 이유."""
+    qset = build_set([original.passage], list(GENERATORS), seed=7, name="t")
+    s, t = render_set(qset, False), render_set(qset, True)
+    assert 'class="q' not in t.html and "vbody" not in t.html            # 문제(지문 · 선지)는 없음
+    assert len(re.findall(r'class="sol[ "]', t.html)) == len(qset.questions)
+    assert "답지" in t.html and "keyline" in t.html
+    for q in qset.questions:                                              # 정답 이유가 다 들어감
+        for line in q.solution.lines:
+            assert str(rich(line)) in t.html
+    assert layout(t, "variants") == []
+    assert t.pages < s.pages
+    tr = render_set(qset, teacher=True, trial=True)                       # 시범 수업형은 그대로 (문제 바로 뒤 풀이)
+    assert 'class="q' in tr.html and 'class="sol' in tr.html
 
 
 def test_variants_two_per_page_halves_paper(original):

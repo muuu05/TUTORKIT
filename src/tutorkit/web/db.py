@@ -1,4 +1,4 @@
-"""웹 서비스 저장소 — SQLite 파일 두 개.
+"""웹 서비스 저장소 — SQLite 파일 세 개.
 
 운영 DB (tutorkit.db) — 수업을 굴리는 데 필요한 것
     students     학생 — 별칭과 코드 해시. id는 무작위 's_…' (학습 분석 DB에서 이름 대신 쓰는 ID)
@@ -20,7 +20,10 @@
 학습 분석 DB (analytics.db) — 어떤 콘텐츠가 학생에게 도움이 되는지 판단하려고 따로 쌓는 것.
     별칭 · 코드 · 과제 제목 · 문항 글이 없다. 표는 analytics.py 참고.
 
-두 파일은 한 연결에 붙여(ATTACH, 이름 an) 한 트랜잭션으로 쓴다 — 시도와 행동 기록이 어긋나지 않게.
+교사용 자료 DB (teacher_prints.db, dev56 — 선생님 2026-12-05: 교사용 · 학생용 파일을 다른 DB에 구분해 저장)
+    prints       교사용 · 교사용 리포트 PDF. 운영 DB의 prints와 칸이 같다. 화면은 임시 뷰 all_prints로 둘을 함께 본다.
+
+세 파일은 한 연결에 붙여(ATTACH, 이름 an · tp) 한 트랜잭션으로 쓴다 — 시도와 행동 기록이 어긋나지 않게.
 시각은 UTC ISO 문자열('…Z'), 날짜(기록 파일의 date)는 한국 시간으로 계산한다.
 """
 
@@ -43,6 +46,8 @@ ANALYTICS_VERSION = "2"           # 2: contents.params — 만든 설정 기록 
 KST = dt.timezone(dt.timedelta(hours=9))
 DB_NAME = "tutorkit.db"
 ANALYTICS_NAME = "analytics.db"
+TEACHER_NAME = "teacher_prints.db"
+TEACHER_EDITIONS = ("teacher", "report")      # 교사용 자료 DB에 두는 판
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
@@ -371,7 +376,56 @@ def connect(path: str | Path, analytics: str | Path | None = None) -> sqlite3.Co
     con.execute("PRAGMA busy_timeout = 15000")
     if analytics is not None:
         con.execute("ATTACH DATABASE ? AS an", (str(analytics),))
+    if Path(str(path)).name == DB_NAME:                # 운영 DB면 교사용 자료 DB를 'tp'로 붙인다
+        con.execute("ATTACH DATABASE ? AS tp", (str(Path(str(path)).with_name(TEACHER_NAME)),))
+        _teacher_prints(con)
     return con
+
+
+def _prints_cols(con: sqlite3.Connection, schema: str = "main") -> list:
+    return con.execute(f"PRAGMA {schema}.table_info(prints)").fetchall()
+
+
+def _teacher_prints(con: sqlite3.Connection) -> None:
+    """tp.prints를 운영 DB의 prints와 같은 칸으로 맞추고 임시 뷰 all_prints(둘을 합친 것)를 만든다."""
+    main = _prints_cols(con)
+    if not main:                                       # 아직 init 전
+        return
+    have = {r[1] for r in _prints_cols(con, "tp")}
+    if not have:
+        decls = []
+        for r in main:
+            d = f"{r[1]} {r[2]}"
+            if r[5]:
+                d += " PRIMARY KEY"
+            elif r[3]:
+                d += " NOT NULL"
+            if r[4] is not None:
+                d += f" DEFAULT {r[4]}"
+            decls.append(d)
+        con.execute(f"CREATE TABLE IF NOT EXISTS tp.prints ({', '.join(decls)})")
+    else:
+        for r in main:
+            if r[1] not in have:
+                d = f"{r[2]}" + (" NOT NULL" if r[3] else "") + (f" DEFAULT {r[4]}" if r[4] is not None else "")
+                con.execute(f"ALTER TABLE tp.prints ADD COLUMN {r[1]} {d}")
+    cols = ", ".join(r[1] for r in main)
+    con.execute("DROP VIEW IF EXISTS temp.all_prints")
+    con.execute(f"CREATE TEMP VIEW all_prints AS SELECT {cols} FROM main.prints "
+                f"UNION ALL SELECT {cols} FROM tp.prints")
+
+
+def move_teacher_prints(con: sqlite3.Connection) -> int:
+    """예전 판(한 DB)에 쌓인 교사용 행을 교사용 자료 DB로 — 서버를 켤 때 init이 부른다. 파일은 그대로."""
+    if not has_table(con, "prints", "tp"):
+        return 0
+    cols = ", ".join(r[1] for r in _prints_cols(con))
+    marks = ", ".join("?" for _ in TEACHER_EDITIONS)
+    with Tx(con):
+        n = con.execute(f"INSERT OR IGNORE INTO tp.prints ({cols}) SELECT {cols} FROM main.prints "
+                        f"WHERE edition IN ({marks})", TEACHER_EDITIONS).rowcount
+        con.execute(f"DELETE FROM main.prints WHERE edition IN ({marks})", TEACHER_EDITIONS)
+    return n
 
 
 # 이미 있는 표에 더하는 칸 (새 판을 올리면 prepare가 한 번 더한다)
@@ -409,6 +463,9 @@ def init(con: sqlite3.Connection) -> None:
     con.execute("INSERT OR IGNORE INTO meta (k, v) VALUES ('schema', ?)", (SCHEMA_VERSION,))
     if int(get_meta(con, "schema") or 0) < int(SCHEMA_VERSION):
         set_meta(con, "schema", SCHEMA_VERSION)
+    if any(r[1] == "tp" for r in con.execute("PRAGMA database_list")):
+        _teacher_prints(con)
+        move_teacher_prints(con)
 
 
 # 학습 분석 DB의 이미 있는 표에 더하는 칸 (서버를 켤 때 init_analytics가 한 번 더한다)

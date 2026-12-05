@@ -1,8 +1,8 @@
-"""변형 문제 렌더러 — 학생용(문제만) / 교사용(문제 + 정답·해설).
+"""변형 문제 렌더러 — 학생용(문제만) / 교사용(답지: 번호 · 정답 · 정답 이유 — dev56, 선생님 2026-12-05).
 
     per_page=1  한 쪽에 한 문항 (기본)
     per_page=2  한 쪽에 두 문항 — 촘촘한 배치(@page compact), 문항을 이어서 (한 문항이 두 쪽에 걸치면 L407 오류)
-    trial=True  시범 수업형 — 교사용에서 문제 바로 뒤에 풀이 쪽
+    trial=True  시범 수업형 — 교사용에서 문제 바로 뒤에 풀이 쪽 (이때만 교사용에 문제가 실린다)
 """
 
 from __future__ import annotations
@@ -42,4 +42,5 @@ def html(qset: QuestionSet, teacher: bool, per_page: int = 1, trial: bool = Fals
 def render_set(qset: QuestionSet, teacher: bool, per_page: int = 1, trial: bool = False) -> Rendered:
     return render("variants", "teacher" if teacher else "student",
                   html(qset, teacher, per_page, trial), css("variants.css"),
-                  units=[f"{q.no}번 ({q.source} · {q.type_label})" for q in qset.questions])
+                  units=[] if teacher and not trial else          # 답지에는 문항 앵커(L407)가 없다
+                  [f"{q.no}번 ({q.source} · {q.type_label})" for q in qset.questions])

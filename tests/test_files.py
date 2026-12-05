@@ -112,8 +112,8 @@ def test_same_pdf_asks_before_making_again(srv):
     follow(srv, t.post("/t/print/naesin", data=form | {"again": "1"}))
     assert srv["calls"] == ["naesin", "naesin"]
     con = con_of(srv)
-    assert con.execute("SELECT COUNT(*) FROM prints WHERE hidden = 0").fetchone()[0] == 2
-    assert con.execute("SELECT COUNT(*) FROM prints WHERE hidden = 1").fetchone()[0] == 2
+    assert con.execute("SELECT COUNT(*) FROM all_prints WHERE hidden = 0").fetchone()[0] == 2
+    assert con.execute("SELECT COUNT(*) FROM all_prints WHERE hidden = 1").fetchone()[0] == 2
 
 
 def test_same_job_running_is_not_started_twice(srv):
@@ -133,7 +133,7 @@ def test_tidy_hides_old_copies_of_old_prints(srv):
     page = srv["t"].get("/t/prints").get_data(as_text=True)
     assert "2개</b> 있어요" in page
     follow(srv, srv["t"].post("/t/prints/tidy", data={"csrf": srv["csrf"]}))
-    left = [r["id"] for r in con.execute("SELECT id FROM prints WHERE hidden = 0")]
+    left = [r["id"] for r in con.execute("SELECT id FROM all_prints WHERE hidden = 0")]
     assert left == ["r_2"]                                                    # 가장 새것만
 
 
@@ -159,7 +159,7 @@ def test_unit_owner_files_pdfs_into_student_box(srv):
     follow(srv, t.post(f"/t/u/{uid}/owner", data={"csrf": srv["csrf"], "student_id": gun, "category": "textbook"}))
     follow(srv, t.post(f"/t/u/{uid}/pdf", data={"csrf": srv["csrf"], "editions": ["student", "teacher"]}))
     con = con_of(srv)
-    rows = con.execute("SELECT * FROM prints").fetchall()
+    rows = con.execute("SELECT * FROM all_prints").fetchall()
     assert len(rows) == 2 and {r["student_id"] for r in rows} == {gun} and {r["category"] for r in rows} == {"textbook"}
     assert all(r["expires_at"] is None for r in rows)                        # 자료함에 든 것은 지우지 않음
     box = t.get(f"/t/s/{gun}").get_data(as_text=True)                        # 기본 탭 = 자료함
@@ -168,7 +168,7 @@ def test_unit_owner_files_pdfs_into_student_box(srv):
     assert "%EA%B1%B4%ED%9D%AC" in f.headers["Content-Disposition"]            # 내려받는 이름도 규칙대로 (건희_…)
     # 다른 학생 자료함으로 옮기기 · 빼기 (빼면 30일 뒤 지움)
     t.post(f"/t/prints/{rows[0]['id']}/file", data={"csrf": srv["csrf"], "student_id": "", "category": ""})
-    r0 = con.execute("SELECT * FROM prints WHERE id = ?", (rows[0]["id"],)).fetchone()
+    r0 = con.execute("SELECT * FROM all_prints WHERE id = ?", (rows[0]["id"],)).fetchone()
     assert r0["student_id"] == "" and r0["expires_at"]
     page = t.get("/t/prints").get_data(as_text=True)
     assert "자료함을 정하지 않은 PDF" in page and "건희" in page
@@ -203,7 +203,7 @@ def test_upload_class_material_to_student_box(srv):
     page = follow(srv, r).get_data(as_text=True)
     assert "2개를 올렸어요" in page and "수특 3강" in page and "어휘 정리" in page and "부교재" in page
     con = con_of(srv)
-    hwp = con.execute("SELECT * FROM prints WHERE orig_name = '어휘 정리.hwp'").fetchone()
+    hwp = con.execute("SELECT * FROM all_prints WHERE orig_name = '어휘 정리.hwp'").fetchone()
     assert hwp["kind"] == "upload" and hwp["category"] == "sub" and hwp["expires_at"] is None
     f = t.get(f"/t/prints/{hwp['id']}/file?dl=1")
     assert f.status_code == 200 and f.data == b"HWP" and ".hwp" in f.headers["Content-Disposition"]

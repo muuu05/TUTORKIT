@@ -12,13 +12,17 @@
 {% if new %}<h2 style="margin-top:8px">방금 만든 것</h2><div class="files" style="margin-bottom:18px">{% for r in new %}{{ file_row(r, name(r), students, cats, here, fromjson, 'bulkp') }}{% endfor %}</div>{% endif %}
 
 <div class="catbar" role="navigation" aria-label="학생별">
-  <a class="chip {{ 'sel' if who == 'all' }}" href="{{ url_for('studio.prints_page', c=cat or None) }}">전체</a>
-  {% for s in students %}<a class="chip {{ 'sel' if who == s.id }}" href="{{ url_for('studio.prints_page', s=s.id, c=cat or None) }}">{{ s.alias }} <span class="muted">{{ per.get(s.id, 0) }}</span></a>{% endfor %}
-  {% if none_n %}<a class="chip {{ 'sel' if who == 'none' }}" href="{{ url_for('studio.prints_page', s='none', c=cat or None) }}">정하지 않음 <span class="muted">{{ none_n }}</span></a>{% endif %}
+  <a class="chip {{ 'sel' if who == 'all' }}" href="{{ url_for('studio.prints_page', e=ed or None, c=cat or None) }}">전체</a>
+  {% for s in students %}<a class="chip {{ 'sel' if who == s.id }}" href="{{ url_for('studio.prints_page', e=ed or None, s=s.id, c=cat or None) }}">{{ s.alias }} <span class="muted">{{ per.get(s.id, 0) }}</span></a>{% endfor %}
+  {% if none_n %}<a class="chip {{ 'sel' if who == 'none' }}" href="{{ url_for('studio.prints_page', e=ed or None, s='none', c=cat or None) }}">정하지 않음 <span class="muted">{{ none_n }}</span></a>{% endif %}
 </div>
 <div class="catbar" aria-label="칸">
-  <a class="chip {{ 'sel' if not cat }}" href="{{ url_for('studio.prints_page', s=who if who != 'all' else None) }}">모든 칸</a>
-  {% for k, v in cats.items() %}<a class="chip {{ 'sel' if cat == k }}" href="{{ url_for('studio.prints_page', s=who if who != 'all' else None, c=k) }}">{{ v }}</a>{% endfor %}
+  <a class="chip {{ 'sel' if not cat }}" href="{{ url_for('studio.prints_page', e=ed or None, s=who if who != 'all' else None) }}">모든 칸</a>
+  {% for k, v in cats.items() %}<a class="chip {{ 'sel' if cat == k }}" href="{{ url_for('studio.prints_page', e=ed or None, s=who if who != 'all' else None, c=k) }}">{{ v }}</a>{% endfor %}
+<div class="catbar" aria-label="판">
+  <a class="chip {{ 'sel' if not ed }}" href="{{ url_for('studio.prints_page', s=who if who != 'all' else None, c=cat or None) }}">모든 판</a>
+  {% for k, v in eds.items() %}<a class="chip {{ 'sel' if ed == k }}" href="{{ url_for('studio.prints_page', s=who if who != 'all' else None, c=cat or None, e=k) }}">{{ v }}</a>{% endfor %}
+</div>
 </div>
 {% if copies %}
 <form method="post" action="{{ url_for('studio.prints_tidy') }}" class="note small row" style="gap:8px;margin-bottom:12px">

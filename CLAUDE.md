@@ -148,6 +148,9 @@ tutorkit은 김병무 선생님의 수능·내신 영어 과외 자료를 만드
   AI로 짓지 않는다. 같은 내용 판단은 `fingerprint`(제목 뺀 spec) — 새 PDF 만드는 코드는 `_print_job`/`printing.make`에 meta(student_id · category · source)를
   넘기고 중복이면 먼저 묻는다(조용히 덮어쓰거나 조용히 건너뛰지 않는다). 학생 자료함에 든 자료는 기한 없이 두고, 학생을 지우면 '정하지 않음'으로 돌린다.
   올린 파일은 정해 둔 확장자만(UPLOAD_EXT). 작업 진행 소식은 `jobs._say`로 — 'n/m'을 넣으면 화면 막대가 된다.
+- **교사용은 답지 · 교사용 자료 DB**(dev56, 2026-12-05 선생님): 변형 문제 · 워크북의 교사용은 답지(번호 · 정답 · 정답 이유)만 — 문제를 다시 싣지 않는다
+  (시범 수업형 trial과 지문 분석 자료는 예외). 교사용 · 교사용 리포트 PDF 행은 `teacher_prints.db`(tp.prints)에 — 새로 prints를 읽는 코드는
+  `all_prints`, 넣기는 `printing.table_for(edition)`, 고치기 · 지우기는 `printing._both`로.
 - **종이 답 입력**(`/t/s/<학생>/paper`, `service.record_paper`): 종이로 푼 워크북 · 시험지 · 보충 자료지 · 직접 만든 시험의 답을 선생님이 넣으면 서버가
   세트의 정답으로 채점해 학생 화면에 안 보이는 과제(`paper=1`)로 적는다 — 리포트 · 학부모 분석지 · web sync가 함께 센다. 서술형은 [점수, 만점].
 

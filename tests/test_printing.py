@@ -119,7 +119,7 @@ def test_naesin_pdf_from_web(srv):
     html = r.get_data(as_text=True)
     assert r.status_code == 200 and "내신 자료 PDF 2개를 만들었어요" in html, html[-2000:]
     con = wdb.connect(srv["data"] / wdb.DB_NAME)
-    rows = con.execute("SELECT * FROM prints ORDER BY edition").fetchall()
+    rows = con.execute("SELECT * FROM all_prints ORDER BY edition").fetchall()
     assert [x["edition"] for x in rows] == ["student", "teacher"] and all(x["kind"] == "naesin" for x in rows)
     f = t.get(f"/t/prints/{rows[1]['id']}.pdf?dl=1")
     assert f.status_code == 200 and f.mimetype == "application/pdf" and "attachment" in f.headers["Content-Disposition"]
@@ -177,7 +177,7 @@ def test_draft_set_pdf_supplement_and_reports(srv):
                                                           "note": "꾸준히 했어요", "plan": "어법 보충"}))
     assert "학부모용 분석지 PDF 1개" in r.get_data(as_text=True)
     con = wdb.connect(srv["data"] / wdb.DB_NAME)
-    par = con.execute("SELECT * FROM prints WHERE kind = 'parent'").fetchone()
+    par = con.execute("SELECT * FROM all_prints WHERE kind = 'parent'").fetchone()
     raw = t.get(f"/t/prints/{par['id']}.pdf").data
     import pypdfium2
 
@@ -187,12 +187,13 @@ def test_draft_set_pdf_supplement_and_reports(srv):
     # 이름 · 의견은 DB에 남지 않는다 (PDF만, 하루 뒤 지움)
     dump = "\n".join(con.iterdump())
     assert "김민지" not in dump and "꾸준히 했어요" not in dump
-    assert par["expires_at"] < con.execute("SELECT MIN(expires_at) FROM prints WHERE kind != 'parent'").fetchone()[0]
+    others = con.execute("SELECT MIN(expires_at) FROM all_prints WHERE kind != 'parent'").fetchone()[0]
+    assert par["expires_at"] < others
     # 기한이 지나면 지운다
     con.execute("UPDATE prints SET expires_at = '2000-01-01T00:00:00.000Z' WHERE kind = 'parent'")
     path = printing.path_of(srv["data"], par)
     t.get("/t/prints")
-    assert not path.exists() and con.execute("SELECT COUNT(*) FROM prints WHERE kind = 'parent'").fetchone()[0] == 0
+    assert not path.exists() and con.execute("SELECT COUNT(*) FROM all_prints WHERE kind = 'parent'").fetchone()[0] == 0
 
 
 def test_print_job_error_is_shown(srv, monkeypatch):

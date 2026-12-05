@@ -97,7 +97,7 @@ def describe(con, row) -> str:
             if r:
                 return r["title"]
         if row["kind"] == "print":
-            r = con.execute("SELECT title FROM prints WHERE job_id = ? ORDER BY id LIMIT 1",
+            r = con.execute("SELECT title FROM all_prints WHERE job_id = ? ORDER BY id LIMIT 1",
                             (row["id"],)).fetchone()
             if r:
                 return r["title"]
