@@ -575,6 +575,33 @@ def estimate(n: int, model: str) -> float:
 HARD_PCTS = (0, 10, 20, 30, 50, 100)      # 고난도 비중(%) — 화면 고르기
 
 
+def exam_plan(n_passages: int, cells: list[str], seed: int) -> list[list[str]]:
+    """실전 시험지형(dev57): 칸 목록(시험지 전체) → 지문마다 칸 목록. 지문마다 문항 수가 고르고(차이 1 이하),
+    한 지문에 같은 유형(gist · grammar …)이 겹치지 않게 나눈다. 같은 날 · 같은 묶음이면 같은 배치."""
+    rng = random.Random(f"{seed}:exam")
+    plan: list[list[str]] = [[] for _ in range(max(1, n_passages))]
+    todo = list(cells)
+    rng.shuffle(todo)
+    todo.sort(key=lambda c: -sum(x.split(":")[0] == c.split(":")[0] for x in cells))   # 많은 유형부터 흩뿌림
+    for c in todo:
+        kind = c.split(":")[0]
+        low = min(len(x) for x in plan)
+        pool = [i for i, x in enumerate(plan) if len(x) == low and all(y.split(":")[0] != kind for y in x)]
+        if not pool:
+            pool = [i for i, x in enumerate(plan) if all(y.split(":")[0] != kind for y in x)] or \
+                   [i for i, x in enumerate(plan) if len(x) == low]
+        plan[rng.choice(pool)].append(c)
+    rank = {c: n for n, c in enumerate(CELLS)}
+    return [sorted(x, key=lambda c: rank.get(c, 0)) for x in plan]
+
+
+def hard_pairs(plan: list[list[str]], pct: int, seed: int) -> set[tuple[int, int]]:
+    """칸 수가 지문마다 다른 계획(실전형)에서 전체의 pct%를 고난도로 — (지문 번호, 칸 번호)."""
+    pairs = [(i, j) for i, x in enumerate(plan) for j in range(len(x))]
+    k = round(len(pairs) * max(0, min(100, pct)) / 100)
+    return set(random.Random(f"{seed}:hard").sample(pairs, k)) if k else set()
+
+
 def hard_slots(n_passages: int, n_want: int, pct: int, seed: int) -> set[tuple[int, int]]:
     """전체 문항(지문 × 칸) 가운데 pct%만 고난도로 — (지문 번호, 칸 번호) 집합. 지문 · 유형에 고르게 흩뿌린다."""
     total = n_passages * n_want

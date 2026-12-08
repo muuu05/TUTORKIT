@@ -1909,7 +1909,8 @@ def craft_start():
     pids = _ordered_pids(con, f)
     counts = {c: max(0, min(10, int(f.get("c:" + c) or 0))) for c in K.CELLS if (f.get("c:" + c) or "0").isdigit()}
     want = K.expand(counts)
-    total = len(want) * len(pids)
+    exam = f.get("layout") == "exam"          # 실전 시험지형: 칸의 숫자 = 시험지 전체 문항 수 (dev57)
+    total = len(want) if exam else len(want) * len(pids)
     model = f.get("model", "")
     model = model if model in C.MODELS else C.DEFAULT_MODEL
     if not pids:
@@ -1920,6 +1921,9 @@ def craft_start():
         return _craft_page(400, error=f"한 번에 {K.MAX_TOTAL}문항까지예요 "
                                       f"(지금 지문 {len(pids)}개 × {len(want)}문항 = {total}) — "
                                       "나눠서 만들어 주세요")
+    if exam and len(want) < len(pids):
+        return _craft_page(400, error=f"실전 시험지형은 지문마다 한 문항 이상 — 칸 합({len(want)})을 "
+                                      f"지문 수({len(pids)}) 이상으로 적어 주세요")
     try:
         trends.check_budget(con, K.estimate(total, model))
     except trends.TrendProblem as e:
@@ -1935,8 +1939,13 @@ def craft_start():
     if hard_pct and "고난도" not in name:
         name = f"{name} · 고난도 {hard_pct}%"[:60]
     data = _data()
-    seed = int(db.today_kst().replace("-", "")) % 10000 + len(pids) * 7 + total
-    slots = K.hard_slots(len(pids), len(want), hard_pct, seed)
+    seed = int(db.today_kst().replace("-", "")) % 10000 + len(pids) * 7 + total + (int(f.get("variant") or 0) * 101)
+    if exam:
+        plan = K.exam_plan(len(pids), want, seed)
+        slots = K.hard_pairs(plan, hard_pct, seed)
+    else:
+        plan = [want] * len(pids)
+        slots = K.hard_slots(len(pids), len(want), hard_pct, seed)
     jid = jobs.create(con, "craft", title=f"{name} — 지문 {len(pids)}개 · {total}문항")
 
     def work(c, progress):
@@ -1949,7 +1958,7 @@ def craft_start():
                 break
             p = library.loaded(library.passage(c, pid)).passage
             try:
-                got = K.write_mixed(client, model, p, want, {j for a, j in slots if a == i - 1}, planner,
+                got = K.write_mixed(client, model, p, plan[i - 1], {j for a, j in slots if a == i - 1}, planner,
                                     progress=lambda m, i=i: progress(f"지문 {i}/{len(pids)} · {m}"))
             except C.ClaudeError as e:
                 raise RuntimeError(f"{p.ref}에서 멈췄어요 — {e}") from e

@@ -46,6 +46,9 @@
     <label>세트 이름<input type="text" name="name" maxlength="60" placeholder="예: 6과 중간 대비 변형" autocomplete="off"></label>
     <label>모델<select name="model">{% for k, m in models.items() %}
       <option value="{{ k }}" {{ 'selected' if k == model }}>{{ m.label|replace(' — ', ' · ') }} · 문항당 약 {{ est[k]|usd }}</option>{% endfor %}</select></label>
+    <label class="row" style="gap:8px;align-items:flex-start"><input type="checkbox" name="layout" value="exam">
+      <span><b>실전 시험지형</b> <span class="muted small">— 칸의 숫자를 <b>시험지 전체</b> 문항 수로 읽어요. 지문마다 1~2문항씩,
+        한 지문에 같은 유형이 겹치지 않게 나눠요 (예: 지문 13개 · 칸 합 27 → 27문항 한 회). 위의 '모두 n문항' 계산은 지문 × 칸 합이라 이때는 칸 합이 맞아요.</span></span></label>
     <label>고난도 비중<select name="hard_pct">{% for v in hard_pcts %}
       <option value="{{ v }}" {{ 'selected' if v == hard_pct }}>{{ '없음 (모두 보통)' if v == 0 else '모두 고난도' if v == 100 else v ~ '%' }}</option>{% endfor %}</select>
       <span class="muted small">전체 문항 중 이만큼만 내신 3~4점 · 수능 3점 수준으로(지문 · 유형에 고르게). 교과서는 '없음'을 권해요.</span></label>

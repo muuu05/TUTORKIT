@@ -549,6 +549,14 @@ def test_craft_page_and_job(srv, claude):
     form2 = {**form, "c:title:고등(상)": "10", "c:blank:절 빈칸": "10", "c:etc:순서": "10", "c:etc:삽입": "10"}
     form2.update({f"c:{c}": "10" for c in K.CELLS[:6]})
     assert "까지예요" in t.post("/t/craft", data=form2).get_data(as_text=True)
+    # dev57 실전 시험지형: 칸 합이 곧 전체 문항 수 (지문 1개 × 칸 합 3 = 3문항)
+    form3 = {"csrf": srv["csrf"], "pid": pid, "model": "claude-haiku-5-5", "name": "실전형", "layout": "exam",
+             "c:title:고등(상)": "1", "c:gist:고등(상)": "1", "c:etc:순서": "1"}
+    claude.mode = ""
+    follow(srv, t.post("/t/craft", data=form3))
+    d3 = con.execute("SELECT * FROM drafts ORDER BY created_at DESC, rowid DESC").fetchone()
+    q3 = json.loads(d3["qset"])["questions"]
+    assert {x["meta"]["craft"] for x in q3} == {"title:고등(상)", "gist:고등(상)", "etc:순서"} and len(q3) == 3
 
 
 # ---------------------------------------------------------------------------
@@ -1198,3 +1206,25 @@ def test_craft_hard_share_is_spread_and_mixed():
     seen.clear()
     K.write_mixed(Fake(), "claude-haiku-5-5", p, ["title:고등(상)"], set(), K.new_planner(1))
     assert all(not h for h, _ in seen)
+
+
+def test_craft_exam_plan_spreads_cells_over_passages():
+    """dev57 실전 시험지형: 칸 합 = 시험지 전체, 지문마다 고르게(차이 1 이하) · 한 지문에 같은 유형 없이."""
+    import collections
+
+    from tutorkit.ai import craft as K
+
+    cells = K.expand({"grammar:밑줄": 3, "grammar:양자택일": 1, "vocab:밑줄": 4, "match:고등(상)": 2,
+                      "mismatch:고등(상)": 2, "blank:절 빈칸": 2, "blank:구 빈칸": 1,
+                      "title:고등(상)": 3, "summary:고등(상)": 2, "etc:순서": 2,
+                      "topic:고등(상)": 2, "etc:함축의미": 1, "etc:삽입": 1, "gist:고등(상)": 1})
+    plan = K.exam_plan(13, cells, seed=3)
+    assert sorted(c for x in plan for c in x) == sorted(cells) and len(cells) == 27
+    sizes = [len(x) for x in plan]
+    assert max(sizes) - min(sizes) <= 1 and min(sizes) >= 2
+    for x in plan:
+        kinds = collections.Counter(c.split(":")[0] for c in x)
+        assert max(kinds.values()) == 1, x
+    assert plan == K.exam_plan(13, cells, seed=3) and plan != K.exam_plan(13, cells, seed=4)
+    hard = K.hard_pairs(plan, 20, seed=3)
+    assert len(hard) == round(27 * 0.2) and all(j < len(plan[i]) for i, j in hard)
