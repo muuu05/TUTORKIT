@@ -1228,3 +1228,21 @@ def test_craft_exam_plan_spreads_cells_over_passages():
     assert plan == K.exam_plan(13, cells, seed=3) and plan != K.exam_plan(13, cells, seed=4)
     hard = K.hard_pairs(plan, 20, seed=3)
     assert len(hard) == round(27 * 0.2) and all(j < len(plan[i]) for i, j in hard)
+
+
+def test_craft_focus_and_study_notes():
+    """dev58: '꼭 낼 포인트'는 어법 · 어휘 칸이 있을 때만 지시에 들어가고, '학습 정리'는 교사용 답지 끝에만 실린다."""
+    from tutorkit.ai import craft as K
+    from tutorkit.io import load_passage
+    from tutorkit.render.variants import html as vhtml
+    from tutorkit.variants import GENERATORS, build_set
+
+    p = load_passage(Path(__file__).parent.parent / "examples/original/01_forgetting.json").passage
+    assert "가정법" in K.task_text(p, ["grammar:밑줄"], "가정법")
+    assert "가정법" not in K.task_text(p, ["title:고등(상)"], "가정법")
+    assert "꼭 내라고" not in K.task_text(p, ["grammar:밑줄"])
+    qset = build_set([p], list(GENERATORS)[:3], seed=1, name="t")
+    qset = qset.model_copy(update={"study": ["# 가정법 정리", "- `without` + 명사 = `if it had not been for`", "문단"]})
+    key, stu = vhtml(qset, teacher=True), vhtml(qset, teacher=False)
+    assert "학습 정리" in key and "<h3>가정법 정리</h3>" in key and 'class="li"' in key
+    assert "학습 정리" not in stu

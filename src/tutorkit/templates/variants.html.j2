@@ -70,4 +70,9 @@
 {%- endfor %}
 </section>
 {%- endif %}
+{%- if teacher and qset.study %}
+<section class="study"><div class="solhead">학습 정리 <span>교사용 · 수업에서 함께 보기</span></div>
+{%- for line in qset.study %}{% if line.startswith('# ') %}<h3>{{ line[2:] | rich }}</h3>{% elif line.startswith('- ') %}<div class="li">{{ line[2:] | rich }}</div>{% elif line.strip() %}<p>{{ line | rich }}</p>{% endif %}{% endfor %}
+</section>
+{%- endif %}
 </body></html>

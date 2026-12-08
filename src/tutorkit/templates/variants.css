@@ -136,3 +136,10 @@ table.combo td.cn { padding-right: 3mm; }
 .per2 .write .row .line { height: 6.5mm; }
 .per2 .sol { padding: 3mm 0 3.2mm 0; }
 .per2 .sol .why { font-size: 8.8pt; line-height: 1.65; }
+
+/* ---------- 답지 끝 학습 정리 (dev58) ---------- */
+.study { break-before: page; }
+.study h3 { font-size: 10.6pt; font-weight: 900; margin: 5mm 0 2mm; padding-bottom: 1.2mm; border-bottom: .6pt solid #9A9A9A; break-after: avoid; }
+.study p { font-size: 9.4pt; line-height: 1.75; margin: 0 0 2mm; }
+.study .li { font-size: 9.4pt; line-height: 1.75; padding-left: 4.5mm; text-indent: -3mm; margin: 0 0 1.2mm; }
+.study .li::before { content: "· "; font-weight: 900; }

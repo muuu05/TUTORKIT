@@ -84,6 +84,7 @@ class QuestionSet(BaseModel):
     date: str = ""                        # 수업 날짜 (YYYY-MM-DD)
     questions: list[Question]
     skipped: list[Skipped] = Field(default_factory=list)
+    study: list[str] = Field(default_factory=list)   # 답지 끝 '학습 정리' (# 제목 · - 항목 · 문단, dev58)
 
 
 def question_id(q: Question) -> str:

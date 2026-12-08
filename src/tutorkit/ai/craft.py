@@ -165,12 +165,18 @@ def system_text(hard: bool = False) -> str:
 
 
 
-def task_text(p: Passage, want: list[str]) -> str:
+def task_text(p: Passage, want: list[str], focus: str = "") -> str:
     en = " ".join(p.en_plain(i) for i in range(1, len(p.sents) + 1))
     ko = " ".join(markup.plain(k) for _, k in p.sents)
     asks = "\n".join(f"- {c}" for c in want)
+    must = ""
+    if focus and any(c.startswith(("grammar:", "vocab:")) for c in want):
+        must = (f"[선생님이 꼭 내라고 한 포인트] {focus}\n"
+                "— 이 지문에 해당 구문이 있으면, 어법(밑줄 · 양자택일) 칸은 반드시 그 구문을 밑줄 · 네모 하나로 넣고"
+                " 그 자리를 정답(틀린 형태 · 고를 자리)으로 삼는다. why에 그 문법을 한 줄로 설명. "
+                "해당 구문이 없으면 이 줄은 무시.\n\n")
     return (f"[지문 — {p.ref} · {p.title}]\n{en}\n\n[해석 (이해용 — 문제에 옮기지 않는다)]\n{ko}\n\n"
-            f"[쓸 문항 — 한 줄에 하나씩, 같은 칸이 여러 번이면 서로 다르게]\n{asks}\n\nJSON 하나만.")
+            f"{must}[쓸 문항 — 한 줄에 하나씩, 같은 칸이 여러 번이면 서로 다르게]\n{asks}\n\nJSON 하나만.")
 
 
 # ---------------------------------------------------------------------------
@@ -502,13 +508,13 @@ def expand(counts: dict[str, int]) -> list[str]:
 
 
 def write(client: C.ClaudeClient, model: str, p: Passage, want: list[str], planner: AnswerPlanner,
-          progress=lambda m: None, hard: bool = False) -> Got:
+          progress=lambda m: None, hard: bool = False, focus: str = "") -> Got:
     got = Got()
     original = " ".join(p.en_plain(i) for i in range(1, len(p.sents) + 1))
     system = [{"type": "text", "text": system_text(hard), "cache_control": {"type": "ephemeral"}}]
     for start in range(0, len(want), CHUNK):
         todo = want[start:start + CHUNK]
-        messages = [{"role": "user", "content": [{"type": "text", "text": task_text(p, todo)}]}]
+        messages = [{"role": "user", "content": [{"type": "text", "text": task_text(p, todo, focus)}]}]
         done: dict[int, dict] = {}
         why: dict[int, str] = {}
         for rnd in range(FIX_ROUNDS + 1):
@@ -624,7 +630,7 @@ def hard_slots(n_passages: int, n_want: int, pct: int, seed: int) -> set[tuple[i
 
 
 def write_mixed(client: C.ClaudeClient, model: str, p: Passage, want: list[str], hard_idx: set[int],
-                planner: AnswerPlanner, progress=lambda m: None) -> Got:
+                planner: AnswerPlanner, progress=lambda m: None, focus: str = "") -> Got:
     """한 지문에서 일부 칸만 고난도로 — 보통 칸 · 고난도 칸을 따로 부르고 합친다 (보통 다음 고난도)."""
     normal = [c for j, c in enumerate(want) if j not in hard_idx]
     hard = [c for j, c in enumerate(want) if j in hard_idx]
@@ -632,7 +638,7 @@ def write_mixed(client: C.ClaudeClient, model: str, p: Passage, want: list[str],
     for cells, h in ((normal, False), (hard, True)):
         if not cells:
             continue
-        g = write(client, model, p, cells, planner, progress=progress, hard=h)
+        g = write(client, model, p, cells, planner, progress=progress, hard=h, focus=focus)
         out.questions += g.questions
         out.failed += g.failed
         out.usd += g.usd

@@ -1940,6 +1940,10 @@ def craft_start():
         name = f"{name} · 고난도 {hard_pct}%"[:60]
     data = _data()
     seed = int(db.today_kst().replace("-", "")) % 10000 + len(pids) * 7 + total + (int(f.get("variant") or 0) * 101)
+    focus = " ".join(f.get("focus", "").split())[:200]                     # 꼭 낼 포인트 (dev58)
+    study = [x.rstrip() for x in f.get("study", "")[:6000].splitlines()]   # 답지 끝 학습 정리 (dev58)
+    while study and not study[-1].strip():
+        study.pop()
     if exam:
         plan = K.exam_plan(len(pids), want, seed)
         slots = K.hard_pairs(plan, hard_pct, seed)
@@ -1959,7 +1963,7 @@ def craft_start():
             p = library.loaded(library.passage(c, pid)).passage
             try:
                 got = K.write_mixed(client, model, p, plan[i - 1], {j for a, j in slots if a == i - 1}, planner,
-                                    progress=lambda m, i=i: progress(f"지문 {i}/{len(pids)} · {m}"))
+                                    progress=lambda m, i=i: progress(f"지문 {i}/{len(pids)} · {m}"), focus=focus)
             except C.ClaudeError as e:
                 raise RuntimeError(f"{p.ref}에서 멈췄어요 — {e}") from e
             imports.add_month(c, got.usage, got.usd, calls=got.calls)
@@ -1972,7 +1976,7 @@ def craft_start():
                     for q, why in bad]
         for n, q in enumerate(questions, 1):
             q.no = n
-        qset = QuestionSet(name=name, seed=seed, questions=questions, skipped=skipped)
+        qset = QuestionSet(name=name, seed=seed, questions=questions, skipped=skipped, study=study)
         made = builder.finish_set(qset, data, name, db.today_kst(), ignore={"V505"})
         made["info"]["notes"] = notes
         return library.save_draft(c, "homework", pids[0] if len(pids) == 1 else None, made["title"], made["qset"],
