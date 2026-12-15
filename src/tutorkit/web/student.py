@@ -169,10 +169,11 @@ def homework_page(a, s, att, preview: bool = False):
     first = json.loads(att["first"]) if att else {}
     results = [{"chosen": first.get(str(i)), "correct": first.get(str(i)) == q.answer}
                for i, q in enumerate(qset.questions)] if finished else None
+    score = att["score"] if att else None
     resp = make_response(render_template(
         "web/homework.html.j2", a=a, student=s, qset=qset, answers=answers, finished=finished, results=results,
-        show_answers=bool(a["show_answers"]), score=att["score"] if att else None,
-        total=len(qset.questions), preview=preview))
+        show_answers=bool(a["show_answers"]), score=score, total=len(qset.questions), preview=preview,
+        passed=service.passed(score, len(qset.questions), qset.pass_wrong) if finished else None))
     resp.headers["Cache-Control"] = "no-store"
     return resp
 

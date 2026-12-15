@@ -2166,7 +2166,8 @@ def _wordtest_page(status: int = 200, **extra):
                            d1=f.get("d1", ""), d2=f.get("d2", ""), models=C.ready_models(), model=_wordtest_model(con),
                            est={m: W.estimate(sum(W.COUNTS.values()), m) for m in C.ready_models()},
                            counts=W.COUNTS, labels=W.LABEL, key=imports.key_ready(), used=imports.month_usd(con),
-                           cap=imports.monthly_cap(), max_days=W.MAX_DAYS, **extra), status
+                           cap=imports.monthly_cap(), max_days=W.MAX_DAYS, max_missing=W.MAX_MISSING,
+                           pass_wrong=W.PASS_WRONG, **extra), status
 
 
 @bp.get("/wordtest")
@@ -2234,16 +2235,18 @@ def wordtest_start():
             W.make(C.AIClient(), model, pool, (d1, d2), seed, progress=progress, got=got)
         finally:
             imports.add_month(c, got.usage, got.usd, calls=got.calls)      # 멈춰도 쓴 비용은 적는다
-        if len(got.questions) < W.MIN_OK:
+        problem = W.shortfall(got.questions)
+        if problem:
             why = " · ".join(f"{k}: {w}" for k, w in got.failed[:3])
-            raise RuntimeError(f"검사를 통과한 문항이 {len(got.questions)}개뿐이라 보내지 않았어요 "
-                               f"(쓴 비용 약 ${got.usd:.3f}) — 다시 만들어 주세요" + (f" [{why}]" if why else ""))
+            raise RuntimeError(f"{problem} 보내지 않았어요 (쓴 비용 약 ${got.usd:.3f}) — 다시 만들어 주세요"
+                               + (f" [{why}]" if why else ""))
         skipped = [Skipped(source=f"워드마스터 {span}", vtype=W.LABEL.get(next((k for k, p in W.PREFIX.items()
                                                                               if key.startswith(p)), "blank"), "어휘"),
                            reason=why[:300]) for key, why in got.failed]
-        qset = QuestionSet(name=title, seed=seed, questions=got.questions, skipped=skipped)
+        qset = QuestionSet(name=title, seed=seed, questions=got.questions, skipped=skipped, pass_wrong=W.PASS_WRONG)
         made = builder.finish_set(qset, data, title, db.today_kst())
-        aid, _ = service.create_assignment(c, "homework", title, made["qset"], None, aliases, due, True)
+        final = made["qset"].model_copy(update={"pass_wrong": W.PASS_WRONG})     # 6개 넘게 틀리면 '통과 못 함'
+        aid, _ = service.create_assignment(c, "homework", title, final, None, aliases, due, True)
         if notify_on and app.config.get("PUSH_READY"):
             notify.dispatch(app, notify.plan_new(c, aid, sids), aid)
         progress(f"{len(got.questions)}문항을 {', '.join(aliases)}에게 보냈어요 · 선지 중 DAY 단어 "

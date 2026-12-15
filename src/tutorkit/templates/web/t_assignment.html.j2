@@ -6,7 +6,7 @@
 <span class="badge">{{ '수업 페이지' if a.kind == 'lesson' else '숙제' }}</span>
 {% if not a.active %}<span class="chip late">닫힘</span>{% endif %}
 <h1>{{ a.title }}</h1>
-<p class="muted small">세트 {{ a.set_id or '–' }} · 만든 날 {{ a.created_at|kst }}{% if a.due %} · 마감 {{ a.due }}{% endif %}</p>
+<p class="muted small">세트 {{ a.set_id or '–' }} · 만든 날 {{ a.created_at|kst }}{% if a.due %} · 마감 {{ a.due }}{% endif %}{% if pass_wrong is not none %} · {{ pass_wrong }}개까지 틀리면 통과{% endif %}</p>
 {% if made %}<p class="note small" role="status">{{ made }}</p>{% endif %}
 
 <div class="card">
@@ -16,7 +16,7 @@
   <div class="row" style="margin-top:10px"><a class="btn small ghost" href="{{ url_for('teacher.assignment_preview', aid=a.id) }}" target="_blank" rel="noopener">미리보기 (기록 안 됨)</a></div>
 </div>
 
-<h2>학생별 <span class="muted small">완료 {{ sum.done }}/{{ sum.assigned }}{% if sum.doing %} · 하는 중 {{ sum.doing }}{% endif %}{% if sum.extra %} · 배정 외 {{ sum.extra }}{% endif %}</span></h2>
+<h2>학생별 <span class="muted small">완료 {{ sum.done }}/{{ sum.assigned }}{% if pass_wrong is not none and sum.done %} · 통과 {{ passed_n }}/{{ sum.done }}{% endif %}{% if sum.doing %} · 하는 중 {{ sum.doing }}{% endif %}{% if sum.extra %} · 배정 외 {{ sum.extra }}{% endif %}</span></h2>
 {% if rows %}
 <div class="tbl-wrap"><table class="tbl">
 <tr><th>학생</th><th>상태</th><th class="num">점수</th><th class="num">다시 봄</th><th>끝낸 때</th><th>최근</th><th></th></tr>
@@ -24,7 +24,9 @@
 <tr>
   <td><a href="{{ url_for('teacher.student_page', sid=r.sid) }}">{{ r.alias }}</a>{% if not r.assigned %} <span class="badge">배정 외</span>{% endif %}</td>
   <td>{{ status_chip(r, a.due, today, name=False) }}</td>
-  <td class="num">{% if r.status == 'done' and r.total %}{{ r.score|int }}/{{ r.total }}{% else %}–{% endif %}</td>
+  <td class="num">{% if r.status == 'done' and r.total %}{{ r.score|int }}/{{ r.total }}
+    {%- if verdict.get(r.sid) is not none %} <span class="chip {{ 'done' if verdict[r.sid] else 'late' }}">{{ '통과' if verdict[r.sid] else '통과 못 함' }}</span>{% endif %}
+    {%- else %}–{% endif %}</td>
   <td class="num">{{ r.replays or '–' }}</td>
   <td>{{ r.finished_at|kst or '–' }}</td>
   <td>{{ r.updated_at|kst or '–' }}</td>

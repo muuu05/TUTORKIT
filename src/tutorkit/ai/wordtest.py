@@ -15,7 +15,10 @@
   * 빈칸 · 공통 빈칸의 선지는 5개 중 3개 이상이 고른 DAY 단어 (상우 시험지는 전체 85%)
   * 다시 풀기: 같은 모델이 정답을 모른 채 풀어 보고, 고른 번호가 다르거나 '정답이 둘'이라고 하면
     그 문항을 고쳐 쓰게 한다
-  통과하지 못한 문항은 빼고, 남은 문항이 MIN_OK보다 적으면 보내지 않는다(부르는 쪽이 오류로).
+  통과하지 못한 문항은 빼고, 빈 자리는 아직 안 쓴 DAY 단어로 한 번 더 채운다(같은 검사).
+  그래도 MAX_MISSING개보다 많이 비거나 한 유형이 절반 아래면 보내지 않는다 — shortfall()을 부르는 쪽이 오류로.
+
+통과 기준(선생님 2026-12-15): 틀린 개수가 PASS_WRONG개를 넘으면 '통과 못 함' — 세트의 pass_wrong에 적어 둔다.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from __future__ import annotations
 import json
 import random
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 
 from ..variants.model import CIRCLED, Paragraph, Question, Run, Solution, question_id
@@ -39,7 +43,9 @@ STEM = {"blank": "빈칸에 들어갈 말로 가장 적절한 것은?",
 LABEL = {"blank": "어휘 · 빈칸", "syn": "어휘 · 밑줄 의미", "odd": "어휘 · 어색한 것", "common": "어휘 · 공통 빈칸"}
 CHUNK = 15
 FIX_ROUNDS = 2
-MIN_OK = 24
+MAX_MISSING = 6                                  # 이만큼까지 빠져도 보냄 — 30문항이면 최소 24 (선생님 2026-12-15)
+MIN_OK = sum(COUNTS.values()) - MAX_MISSING
+PASS_WRONG = 6                                   # 이만큼까지 틀리면 통과, 넘으면 '통과 못 함' (선생님 2026-12-15)
 MAX_DAYS = 10
 EST_Q = C.extend_est({"claude-haiku-5-5": 0.0004, "claude-sonnet-5-5": 0.006, "claude-opus-5-5": 0.012})
 
@@ -330,7 +336,11 @@ def _check_text(items: list[tuple[str, str, dict, list[str]]]) -> str:
 # ---------------------------------------------------------------------------
 def make(client, model: str, pool: list[tuple[int, str]], days: tuple[int, int], seed: int,
          progress=lambda m: None, got: Got | None = None, counts: dict[str, int] | None = None) -> Got:
-    """pool = [(DAY, 단어)…] (고른 DAY 범위). → Got(questions = 검사 · 다시 풀기를 통과한 문항, 유형 순서대로)."""
+    """pool = [(DAY, 단어)…] (고른 DAY 범위). → Got(questions = 검사 · 다시 풀기를 통과한 문항, 유형 순서대로).
+
+    ① 모두 쓰기 → 검사에 걸린 문항 고쳐 쓰기(FIX_ROUNDS번) → 다시 풀기(흔들리면 고쳐 쓰기, FIX_ROUNDS번)
+    ② 빈 자리 다시 채우기 — 아직 target으로 쓰지 않은 DAY 단어로 새로 한 번(고쳐 쓰기 · 다시 풀기는 1번씩).
+    보낼지(빈 자리 · 유형별 수)는 부르는 쪽이 shortfall()로 정한다."""
     got = got if got is not None else Got()
     counts = counts or COUNTS
     words = [w for _, w in pool]
@@ -342,39 +352,45 @@ def make(client, model: str, pool: list[tuple[int, str]], days: tuple[int, int],
     rng = random.Random(f"{seed}:targets")
     order = list(dict.fromkeys(w.lower() for w in words))
     rng.shuffle(order)
-    slots: list[tuple[str, str, str]] = []                     # (key, kind, 처음 정한 target — common은 '')
+    kind_of: dict[str, str] = {}                               # 문항 key → 유형 (key 순서 = 유형 순서)
+    target_of: dict[str, str] = {}                             # 서버가 정한 target ('' = common, AI가 고름)
     k = 0
     for kind in KINDS:
         for n in range(1, counts.get(kind, 0) + 1):
-            tgt = order[k] if kind != "common" else ""
+            key = f"{PREFIX[kind]}{n}"
+            kind_of[key] = kind
+            target_of[key] = order[k] if kind != "common" else ""
             k += kind != "common"
-            slots.append((f"{PREFIX[kind]}{n}", kind, tgt))
+    keys = list(kind_of)
     done: dict[str, dict] = {}
     fixes: dict[str, str] = {}
     used: set[str] = set()
+    checked: set[str] = set()
+    retired: set[str] = set()                                  # 빈 자리를 채우며 내려놓은 target
     source = f"워드마스터 수능 2000 DAY {days[0]}" + (f"~{days[1]}" if days[1] != days[0] else "")
 
     def free_words() -> list[str]:
-        taken = used | {t for _, _, t in slots if t}
+        taken = used | {t for t in target_of.values() if t} | retired
         return [w for w in order if w not in taken][:160]
 
-    def write_round(todo: list[tuple[str, str, str]], label: str) -> None:
+    def write_round(todo: list[str], label: str) -> None:
         for start in range(0, len(todo), CHUNK):
             part = todo[start:start + CHUNK]
             progress(f"{label} {min(start + CHUNK, len(todo))}/{len(todo)}")
+            task = task_text([(k_, kind_of[k_], target_of[k_]) for k_ in part], pool, free_words(), fixes)
             try:
-                items = _parse(_ask(client, model, SYSTEM, task_text(part, pool, free_words(), fixes), got), "items")
+                items = _parse(_ask(client, model, SYSTEM, task, got), "items")
             except WordTestError as e:
-                for key, _, _ in part:
+                for key in part:
                     fixes[key] = str(e)
                 continue
             by_key = {_norm(x.get("key")): x for x in items}
-            for key, kind, _ in part:
+            for key in part:
                 it = by_key.get(key)
                 if it is None:
                     fixes[key] = "답에 이 문항이 없어요"
                     continue
-                errs = verify(kind, it, idx, used)
+                errs = verify(kind_of[key], it, idx, used)
                 if errs:
                     fixes[key] = " / ".join(errs)
                     continue
@@ -382,70 +398,108 @@ def make(client, model: str, pool: list[tuple[int, str]], days: tuple[int, int],
                 used.add(_norm(it["target"]).lower())
                 fixes.pop(key, None)
 
-    write_round(slots, "단어 문항 쓰는 중")
+    def drop(key: str, why: str) -> None:
+        used.discard(_norm(done.pop(key)["target"]).lower())
+        fixes[key] = why
+
+    def ask_check(pending: list[str], shown: dict[str, tuple[list[str], int]]) -> dict[str, dict] | None:
+        text = _check_text([(k_, kind_of[k_], done[k_], shown[k_][0]) for k_ in pending])
+        for attempt in range(2):                               # 답이 깨지면 한 번 더 묻는다
+            try:
+                return {_norm(x.get("key")): x for x in _parse(_ask(client, model, CHECK, text, got, max_tokens=8000),
+                                                               "answers")}
+            except WordTestError:
+                if attempt:
+                    return None
+        return None
+
+    def check_rounds(scope: list[str], phase: int, rounds: int) -> None:
+        """다시 풀기 — 정답을 모른 채 풀게 해서, 고른 번호가 다르거나 '정답이 둘'이라 하면 고쳐 쓰게(rounds번).
+        끝까지 흔들리거나 확인하지 못한 문항은 뺀다(보내지 않는다)."""
+        for rnd in range(rounds + 1):
+            pending = [k_ for k_ in scope if k_ in done and k_ not in checked]
+            if not pending:
+                break
+            shown: dict[str, tuple[list[str], int]] = {}
+            for key in pending:
+                perm = [_norm(o) for o in done[key]["options"]]
+                random.Random(f"{seed}:{key}:{phase}:{rnd}").shuffle(perm)
+                shown[key] = (perm, [o.lower() for o in perm].index(_norm(done[key]["answer"]).lower()))
+            progress(f"다시 풀어 확인하는 중 {len(pending)}문항" + ("" if rnd == 0 else f" ({rnd})"))
+            picks = ask_check(pending, shown)
+            if picks is None:
+                if phase == 0:
+                    raise WordTestError("다시 풀기 답을 읽지 못했어요 — 다시 만들어 주세요")
+                break                                          # 빈 자리 채우기는 확인 못 한 채로 두면 빠진다
+            wrong = []
+            for key in pending:
+                p = picks.get(key) or {}
+                try:
+                    pick = int(p.get("pick")) - 1
+                except (TypeError, ValueError):
+                    pick = -1
+                doubt = _norm(p.get("doubt"))
+                if pick == shown[key][1] and not doubt:
+                    checked.add(key)
+                    continue
+                mark = CIRCLED[pick] if 0 <= pick < 5 else "답 없음"
+                why = f"정답을 모른 채 다시 풀었더니 {mark}을 골랐어요" + (f" — {doubt}" if doubt else "")
+                wrong.append(key)
+                drop(key, why + " · 정답이 하나만 되게 고쳐 주세요")
+            if wrong and rnd < rounds:
+                write_round(wrong, f"정답이 흔들린 문항 고치는 중 ({rnd + 1})")
+        for key in [k_ for k_ in scope if k_ in done and k_ not in checked]:
+            drop(key, "다시 풀기 확인을 못 했어요")
+
+    # ① 모두 쓰기 · 고쳐 쓰기 · 다시 풀기
+    write_round(keys, "단어 문항 쓰는 중")
     for rnd in range(1, FIX_ROUNDS + 1):
-        todo = [s for s in slots if s[0] not in done]
+        todo = [k_ for k_ in keys if k_ not in done]
         if not todo:
             break
         write_round(todo, f"고쳐 쓰는 중 ({rnd})")
+    check_rounds(keys, 0, FIX_ROUNDS)
 
-    # 다시 풀기 — 정답을 모른 채 풀게 해서, 고른 번호가 다르거나 '정답이 둘'이라 하면 고쳐 쓰게 (새로 쓴 문항만 다시)
-    checked: set[str] = set()
-    for rnd in range(FIX_ROUNDS + 1):
-        pending = [s for s in slots if s[0] in done and s[0] not in checked]
-        if not pending:
-            break
-        shown: dict[str, tuple[list[str], int]] = {}
-        for key, _kind, _ in pending:
-            perm = [_norm(o) for o in done[key]["options"]]
-            random.Random(f"{seed}:{key}:{rnd}").shuffle(perm)
-            shown[key] = (perm, [o.lower() for o in perm].index(_norm(done[key]["answer"]).lower()))
-        progress(f"다시 풀어 확인하는 중 {len(pending)}문항" + ("" if rnd == 0 else f" ({rnd})"))
-        try:
-            picks = {_norm(x.get("key")): x for x in _parse(
-                _ask(client, model, CHECK, _check_text([(k_, kd, done[k_], shown[k_][0]) for k_, kd, _ in pending]),
-                     got, max_tokens=8000), "answers")}
-        except WordTestError as e:
-            raise WordTestError(f"다시 풀기 답을 읽지 못했어요 — {e}") from e
-        wrong = []
-        for key, kind, _ in pending:
-            p = picks.get(key) or {}
-            try:
-                pick = int(p.get("pick")) - 1
-            except (TypeError, ValueError):
-                pick = -1
-            doubt = _norm(p.get("doubt"))
-            if pick == shown[key][1] and not doubt:
-                checked.add(key)
-                continue
-            mark = CIRCLED[pick] if 0 <= pick < 5 else "답 없음"
-            why = f"정답을 모른 채 다시 풀었더니 {mark}을 골랐어요" + (f" — {doubt}" if doubt else "")
-            wrong.append((key, kind, why + " · 정답이 하나만 되게 고쳐 주세요"))
-        if not wrong:
-            continue
-        for key, _, why in wrong:
-            used.discard(_norm(done.pop(key)["target"]).lower())
-            fixes[key] = why
-            if rnd == FIX_ROUNDS:
-                got.failed.append((key, why))
-        if rnd < FIX_ROUNDS:
-            redo = {w[0] for w in wrong}
-            write_round([s for s in slots if s[0] in redo], f"정답이 흔들린 문항 고치는 중 ({rnd + 1})")
-    for key in [k_ for k_ in done if k_ not in checked]:            # 확인 못 한 문항은 보내지 않는다
-        used.discard(_norm(done.pop(key)["target"]).lower())
-        got.failed.append((key, "다시 풀기 확인을 못 했어요"))
+    # ② 빈 자리 다시 채우기 — 아직 쓰지 않은 DAY 단어로 (없으면 같은 단어로 한 번 더)
+    empty = [k_ for k_ in keys if k_ not in done]
+    if empty:
+        spare = [w for w in free_words() if w not in used]
+        for key in empty:
+            if kind_of[key] != "common" and spare:
+                retired.add(target_of[key])
+                target_of[key] = spare.pop(0)
+            fixes.pop(key, None)
+        write_round(empty, "빈 자리 다시 채우는 중")
+        again = [k_ for k_ in empty if k_ not in done]
+        if again:
+            write_round(again, "빈 자리 고쳐 쓰는 중")
+        check_rounds(empty, 1, 1)
 
-    for key, _, _ in slots:
-        if key not in done and not any(f[0] == key for f in got.failed):
-            got.failed.append((key, fixes.get(key, "만들지 못했어요")))
-    seq = [s for s in slots if s[0] in done]
+    got.failed = [(k_, fixes.get(k_, "만들지 못했어요")) for k_ in keys if k_ not in done]
+    seq = [k_ for k_ in keys if k_ in done]
     at = plan_answers(len(seq), seed)
-    got.questions = [to_question(kind, done[key], at[i], source, day_of, model) for i, (key, kind, _) in enumerate(seq)]
+    got.questions = [to_question(kind_of[key], done[key], at[i], source, day_of, model) for i, key in enumerate(seq)]
     for n, q in enumerate(got.questions, 1):
         q.no = n
     opts = [o for q in got.questions for o in q.choices]
     got.pool_share = round(sum(o.lower() in idx for o in opts) / len(opts), 2) if opts else 0.0
     return got
+
+
+def shortfall(questions: list[Question], counts: dict[str, int] | None = None) -> str:
+    """보내면 안 되는 까닭(한국어, '…라'로 끝남) — 보내도 되면 ''.
+    빈 자리가 MAX_MISSING개보다 많거나, 한 유형이 정한 수의 절반 아래면 보내지 않는다."""
+    counts = counts or COUNTS
+    total = sum(counts.values())
+    if len(questions) < total - MAX_MISSING:
+        return f"검사를 통과한 문항이 {len(questions)}개뿐이라({total}개 중 {total - MAX_MISSING}개 이상 필요)"
+    have = Counter(q.meta.get("kind") for q in questions)
+    for kind, n in counts.items():
+        need = (n + 1) // 2
+        if have[kind] < need:
+            name = LABEL[kind].split(" · ")[-1]
+            return f"'{name}' 문항이 {have[kind]}개뿐이라({n}개 중 {need}개 이상 필요)"
+    return ""
 
 
 def estimate(n: int, model: str) -> float:

@@ -437,6 +437,14 @@ def summary(rows: list[Row]) -> dict:
             "extra": sum(not r.assigned for r in rows)}
 
 
+def passed(score: float | None, total: int | None, pass_wrong: int | None) -> bool | None:
+    """통과 기준(틀린 개수 pass_wrong개까지 통과 — 단어 시험, dev59)이 있는 세트의 결과 → 통과했는지.
+    기준이 없거나 아직 점수가 없으면 None. 안 푼 문항도 틀린 것으로 센다(점수 = 첫 답이 맞은 수)."""
+    if pass_wrong is None or score is None or not total:
+        return None
+    return total - score <= pass_wrong
+
+
 def item_stats(con: sqlite3.Connection, a: sqlite3.Row) -> list[dict]:
     """문항별 정답률 · 선택 분포 (끝낸 시도의 첫 답 기준)."""
     qs = qset_of(a).questions

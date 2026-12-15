@@ -85,6 +85,7 @@ class QuestionSet(BaseModel):
     questions: list[Question]
     skipped: list[Skipped] = Field(default_factory=list)
     study: list[str] = Field(default_factory=list)   # 답지 끝 '학습 정리' (# 제목 · - 항목 · 문단, dev58)
+    pass_wrong: int | None = None         # 이만큼까지 틀리면 통과, 넘으면 '통과 못 함' (단어 시험, dev59)
 
 
 def question_id(q: Question) -> str:

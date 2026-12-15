@@ -205,7 +205,11 @@ def assignment(aid: str):
     assigned = {r.sid for r in rows if r.assigned}
     others = [s for s in service.students(con, active_only=True) if s["id"] not in assigned]
     devices = notify.device_counts(con)
+    pass_wrong = service.qset_of(a).pass_wrong                        # 단어 시험: 이만큼까지 틀리면 통과
+    verdict = {r.sid: service.passed(r.score, r.total, pass_wrong) for r in rows if r.status == "done"}
     return render_template("web/t_assignment.html.j2", a=a, rows=rows, sum=service.summary(rows),
+                           pass_wrong=pass_wrong, verdict=verdict,
+                           passed_n=sum(1 for r in rows if r.assigned and verdict.get(r.sid) is True),
                            items=service.item_stats(con, a), others=others, devices=devices,
                            notices=notify.recent_notices(con, aid), push_ready=current_app.config["PUSH_READY"],
                            sent=request.args.get("sent"), push_error=request.args.get("push_error"),

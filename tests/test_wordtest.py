@@ -20,10 +20,11 @@ POOL = [(40 + i // 40, f"{a}{b}word") for i, (a, b) in
 
 class FakeAI:
     """mode: '' 정상 · 'bad_first'(b2 첫 답의 빈칸이 없음) · 'doubt_once'(b1을 처음 풀 때 다른 번호) ·
-    'doubt_always'(b1은 늘 다른 번호 → 빠짐)."""
+    'doubt_always'(b1은 늘 다른 번호 → 빠짐) · 'stuck'(b3은 처음 받은 단어로는 늘 빈칸 없는 문장 → 새 단어로 채움)."""
 
     def __init__(self, mode: str = ""):
         self.mode, self.calls, self.answers, self.writes, self.checks = mode, 0, {}, 0, 0
+        self.stuck = ""
 
     def message(self, *, model, system, messages, max_tokens=0):
         self.calls += 1
@@ -55,6 +56,10 @@ class FakeAI:
                           options=[tgt] + others, answer=tgt)
                 if self.mode == "bad_first" and key == "b2" and self.writes == 1:
                     it["sentence"] = "Most students in the class tried hard to follow the new rules this term."
+                if self.mode == "stuck" and key == "b3":
+                    self.stuck = self.stuck or tgt
+                    if tgt == self.stuck:
+                        it["sentence"] = "Most students in the class tried hard to follow the new rules this term."
             elif kind == "syn":
                 it.update(sentence=f"The council voted to [[{tgt}]] the plan after a long and careful discussion.",
                           options=["approve", "delay", "cancel", "ignore", "question"], answer="approve")
@@ -131,6 +136,28 @@ def test_make_drops_items_that_stay_ambiguous():
     got = W.make(FakeAI("doubt_always"), "claude-haiku-5-5", POOL, (40, 42), seed=5)
     assert len(got.questions) == 29 and [k for k, _ in got.failed] == ["b1"]
     assert "다시 풀었더니" in got.failed[0][1]
+    assert W.shortfall(got.questions) == ""                               # 하나 빠진 건 보낸다
+
+
+def test_make_refills_an_empty_slot_with_a_new_word():
+    """처음 받은 단어로는 끝내 못 쓴 자리 → 아직 안 쓴 DAY 단어로 한 번 더 채워 30문항을 맞춘다."""
+    ai = FakeAI("stuck")
+    got = W.make(ai, "claude-haiku-5-5", POOL, (40, 42), seed=5)
+    assert len(got.questions) == 30 and not got.failed
+    b3 = [q for q in got.questions if q.meta["kind"] == "blank"][2]
+    assert b3.meta["target"] != ai.stuck and len({q.meta["target"] for q in got.questions}) == 30
+    assert ai.stuck not in {q.meta["target"] for q in got.questions}       # 내려놓은 단어는 다시 쓰지 않음
+
+
+def test_shortfall_needs_enough_items_and_every_kind():
+    qs = W.make(FakeAI(), "claude-haiku-5-5", POOL, (40, 42), seed=5).questions
+    common = [q for q in qs if q.meta["kind"] == "common"]
+    rest = [q for q in qs if q.meta["kind"] != "common"]
+    assert W.shortfall(qs) == "" and W.shortfall(rest + common[:3]) == ""     # 27개 · 공통 3개면 보냄
+    assert "23개뿐" in W.shortfall(qs[:23])                                   # 6개 넘게 빔
+    msg = W.shortfall(rest + common[:2])                                      # 26개지만 공통 빈칸이 절반 아래
+    assert "공통 빈칸" in msg and "2개뿐" in msg
+    assert W.MIN_OK == 24 and W.PASS_WRONG == 6
 
 
 def test_make_needs_enough_words():
@@ -198,6 +225,42 @@ def test_wordtest_goes_straight_to_student(srv, monkeypatch):
                     for v in dict(r_).values() if v is not None)
     assert not any(x["meta"]["target"] in vals for x in q)
     assert db_month(con) > 0
+    assert json.loads(a["qset"])["pass_wrong"] == W.PASS_WRONG
+
+
+XH = {"X-Requested-With": "tutorkit"}
+
+
+def test_pass_mark_shows_for_student_and_teacher(srv, monkeypatch):
+    """6개 넘게 틀리면 '통과 못 함' — 학생 결과 화면 · 선생님 과제 화면 (선생님 2026-12-15, 재시험은 없음)."""
+    monkeypatch.setattr("tutorkit.ai.claude.AIClient", lambda: FakeAI())
+    con = _con(srv)
+    vocab.save_list(con, vocab.WORDMASTER, [{"day": d, "word": w, "meaning": ""} for d, w in POOL])
+    s1, code1 = service.add_student(con, "승우")
+    s2, code2 = service.add_student(con, "상우")
+    t = srv["t"]
+    assert "6개 넘게 틀리면" in t.get("/t/wordtest").get_data(as_text=True)
+    r = t.post("/t/wordtest", data={"csrf": srv["csrf"], "d1": "40", "d2": "41", "sids": [s1["id"], s2["id"]],
+                                    "model": "claude-haiku-5-5"})
+    while r.status_code == 302:
+        r = t.get(r.headers["Location"])
+    a = con.execute("SELECT * FROM assignments ORDER BY created_at DESC").fetchone()
+    qs = json.loads(a["qset"])["questions"]
+    for code, wrong in ((code1, 7), (code2, 6)):                 # 승우 7개 틀림 → 통과 못 함, 상우 6개 → 통과
+        c = srv["app"].test_client()
+        assert c.post("/login", data={"code": code}).status_code == 302
+        before = c.get(f"/a/{a['id']}").get_data(as_text=True)
+        assert "6개까지 틀려도 통과" in before and "통과 못 함" not in before
+        for i, q in enumerate(qs):
+            pick = (q["answer"] + 1) % 5 if i < wrong else q["answer"]
+            assert c.post(f"/api/a/{a['id']}/answer", json={"q": i, "choice": pick}, headers=XH).status_code == 200
+        assert c.post(f"/api/a/{a['id']}/submit", headers=XH).get_json()["score"] == 30 - wrong
+        after = c.get(f"/a/{a['id']}").get_data(as_text=True)
+        assert ("통과 못 함" in after) == (wrong > 6) and f"{wrong}개 틀림" in after
+    html = t.get(f"/t/a/{a['id']}").get_data(as_text=True)
+    assert "통과 1/2" in html and "통과 못 함" in html and "6개까지 틀리면 통과" in html
+    assert service.passed(23, 30, 6) is False and service.passed(24, 30, 6) is True
+    assert service.passed(10, 30, None) is None                    # 기준 없는 숙제는 그대로
 
 
 def db_month(con) -> float:
