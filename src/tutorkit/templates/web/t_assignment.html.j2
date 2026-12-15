@@ -7,6 +7,7 @@
 {% if not a.active %}<span class="chip late">닫힘</span>{% endif %}
 <h1>{{ a.title }}</h1>
 <p class="muted small">세트 {{ a.set_id or '–' }} · 만든 날 {{ a.created_at|kst }}{% if a.due %} · 마감 {{ a.due }}{% endif %}</p>
+{% if made %}<p class="note small" role="status">{{ made }}</p>{% endif %}
 
 <div class="card">
   <div class="small muted" style="margin-bottom:6px">학생에게 보낼 링크 — 학생은 코드로 들어와요</div>

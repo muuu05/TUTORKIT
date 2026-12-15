@@ -366,6 +366,31 @@ def test_words(con: sqlite3.Connection, sid: str, n: int = 30) -> list[sqlite3.R
                        (sid, max(5, min(100, n)))).fetchall()
 
 
+# ---------------------------------------------------------------------------
+# 단어 시험 (2.0.0.dev59, 선생님 2026-12-15: 만들기 → 단어 시험은 워드마스터 수능 2000으로 고정, DAY만 고른다)
+# 목록 글은 선생님 서버에만 (저장소에 넣지 않는다) — 여기서는 이름으로 찾기만.
+# ---------------------------------------------------------------------------
+WORDMASTER = "워드마스터 수능 2000"
+
+
+def wordmaster(con: sqlite3.Connection) -> sqlite3.Row | None:
+    """단어 시험의 출처 목록 — 이름이 정확히 같으면 그것, 아니면 '워드마스터'가 들어간 가장 오래된 목록."""
+    row = con.execute("SELECT * FROM word_lists WHERE name = ? ORDER BY created_at LIMIT 1", (WORDMASTER,)).fetchone()
+    return row or con.execute("SELECT * FROM word_lists WHERE name LIKE ? ORDER BY created_at LIMIT 1",
+                              ("%워드마스터%",)).fetchone()
+
+
+def day_counts(con: sqlite3.Connection, lid: str) -> list[tuple[int, int]]:
+    return [(r[0], r[1]) for r in con.execute("SELECT day, COUNT(*) FROM words WHERE list_id = ? AND day > 0 "
+                                              "GROUP BY day ORDER BY day", (lid,))]
+
+
+def day_words(con: sqlite3.Connection, lid: str, d1: int, d2: int) -> list[tuple[int, str]]:
+    rows = con.execute("SELECT day, word FROM words WHERE list_id = ? AND day BETWEEN ? AND ? ORDER BY day, ord",
+                       (lid, d1, d2))
+    return [(r["day"], r["word"]) for r in rows]
+
+
 def dumps(obj) -> str:
     return json.dumps(obj, ensure_ascii=False)
 

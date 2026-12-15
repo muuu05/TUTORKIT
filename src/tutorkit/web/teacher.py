@@ -209,6 +209,7 @@ def assignment(aid: str):
                            items=service.item_stats(con, a), others=others, devices=devices,
                            notices=notify.recent_notices(con, aid), push_ready=current_app.config["PUSH_READY"],
                            sent=request.args.get("sent"), push_error=request.args.get("push_error"),
+                           made=" ".join(request.args.get("made", "").split())[:200],
                            link=public_url(url_for("student.open_assignment", aid=aid)), today=db.today_kst())
 
 

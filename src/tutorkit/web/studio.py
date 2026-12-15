@@ -255,6 +255,9 @@ def job_page(jid: str):
     imp = imports.by_job(con, jid) if job["kind"] == "import" else None
     if job["kind"] == "print" and job["status"] in ("done", "error"):
         return redirect(url_for("studio.prints_page", job=jid))                # 내려받기 · 까닭은 PDF 목록 위에
+    if job["kind"] == "wordtest" and job["status"] == "done" and "|" in job["progress"]:
+        msg, aid = job["progress"].rsplit("|", 1)
+        return redirect(url_for("teacher.assignment", aid=aid, made=msg))       # 보낸 과제 화면 (단어 시험, dev59)
     if job["kind"] == "vocab" and job["status"] == "done" and "|" in job["progress"]:
         msg, lid = job["progress"].rsplit("|", 1)
         return redirect(url_for("studio.vocab_list", lid=lid, msg=msg))
@@ -2135,6 +2138,122 @@ def vocab_delete(lid: str):
     return redirect(url_for("studio.vocab_page"))
 
 
+# ---------------------------------------------------------------------------
+# 단어 시험 (2.0.0.dev59, ai/wordtest.py) — 선생님 2026-12-15: 만들기 → 단어는 워드마스터 수능 2000으로 고정,
+# DAY만 고르면 30문항(상우 단어 시험지 형식)을 학생 폰 숙제로 바로 — 미리보기 없이
+# (선생님 결정, 서버 검사가 마지막 관문)
+# ---------------------------------------------------------------------------
+def _wordtest_model(con) -> str:
+    from ..ai import claude as C
+
+    ready = C.ready_models()
+    saved = db.get_meta(con, "wordtest_model") or ""
+    if saved in ready:
+        return saved
+    return "gpt-6.2-sol" if "gpt-6.2-sol" in ready else C.DEFAULT_MODEL
+
+
+def _wordtest_page(status: int = 200, **extra):
+    from ..ai import claude as C
+    from ..ai import wordtest as W
+
+    con = get_db()
+    wl = vocab.wordmaster(con)
+    days = vocab.day_counts(con, wl["id"]) if wl else []
+    f = request.form if request.method == "POST" else request.args
+    return render_template("web/t_wordtest.html.j2", nav="passages", wl=wl, days=days, name=vocab.WORDMASTER,
+                           students=service.students(con, active_only=True), pick=set(f.getlist("sids")),
+                           d1=f.get("d1", ""), d2=f.get("d2", ""), models=C.ready_models(), model=_wordtest_model(con),
+                           est={m: W.estimate(sum(W.COUNTS.values()), m) for m in C.ready_models()},
+                           counts=W.COUNTS, labels=W.LABEL, key=imports.key_ready(), used=imports.month_usd(con),
+                           cap=imports.monthly_cap(), max_days=W.MAX_DAYS, **extra), status
+
+
+@bp.get("/wordtest")
+@teacher_required
+def wordtest_page():
+    return _wordtest_page()
+
+
+@bp.post("/wordtest")
+@teacher_required
+def wordtest_start():
+    from ..ai import claude as C
+    from ..ai import wordtest as W
+    from ..variants.model import QuestionSet, Skipped
+
+    check_csrf()
+    con = get_db()
+    f = request.form
+    wl = vocab.wordmaster(con)
+    if wl is None:
+        return _wordtest_page(400, error=f"'{vocab.WORDMASTER}' 단어 목록이 서버에 없어요 — "
+                                         "[단어 목록]에서 먼저 올려 주세요")
+    try:
+        d1, d2 = int(f.get("d1") or 0), int(f.get("d2") or f.get("d1") or 0)
+    except ValueError:
+        return _wordtest_page(400, error="DAY는 숫자로 골라 주세요")
+    have = {d for d, _ in vocab.day_counts(con, wl["id"])}
+    if d1 > d2:
+        d1, d2 = d2, d1
+    if d1 not in have or d2 not in have:
+        return _wordtest_page(400, error="목록에 있는 DAY를 골라 주세요")
+    if d2 - d1 + 1 > W.MAX_DAYS:
+        return _wordtest_page(400, error=f"한 번에 DAY {W.MAX_DAYS}개까지예요")
+    pool = vocab.day_words(con, wl["id"], d1, d2)
+    total = sum(W.COUNTS.values())
+    if len(pool) < total:
+        return _wordtest_page(400, error=f"DAY {d1}~{d2}의 단어가 {len(pool)}개라 {total}문항을 낼 수 없어요 "
+                                         "— DAY를 늘려 주세요")
+    known = {s["id"]: s["alias"] for s in service.students(con, active_only=True)}
+    sids = [s for s in dict.fromkeys(f.getlist("sids")) if s in known]
+    if not sids:
+        return _wordtest_page(400, error="보낼 학생을 골라 주세요")
+    model = f.get("model", "")
+    model = model if model in C.MODELS else _wordtest_model(con)
+    if not C.key_ok(C.provider_of(model)):
+        return _wordtest_page(400, error=f"{C.PROVIDER_KO[C.provider_of(model)]} API 키가 서버에 없어요")
+    due = f.get("due", "").strip() or None
+    try:
+        trends.check_budget(con, W.estimate(total, model))
+    except trends.TrendProblem as e:
+        return _wordtest_page(400, error=str(e))
+    db.set_meta(con, "wordtest_model", model)
+    aliases = [known[s] for s in sids]
+    span = f"DAY {d1}" + (f"~{d2}" if d2 != d1 else "")
+    title = f"단어 시험 {span}"
+    seed = int(db.today_kst().replace("-", "")) % 10000 + d1 * 31 + d2 + random.randrange(1000)
+    data = _data()
+    app = current_app._get_current_object()
+    notify_on = f.get("notify") == "1"
+    jid = jobs.create(con, "wordtest", title=f"{title} — {', '.join(aliases)} · {total}문항")
+
+    def work(c, progress):
+        got = W.Got()
+        try:
+            W.make(C.AIClient(), model, pool, (d1, d2), seed, progress=progress, got=got)
+        finally:
+            imports.add_month(c, got.usage, got.usd, calls=got.calls)      # 멈춰도 쓴 비용은 적는다
+        if len(got.questions) < W.MIN_OK:
+            why = " · ".join(f"{k}: {w}" for k, w in got.failed[:3])
+            raise RuntimeError(f"검사를 통과한 문항이 {len(got.questions)}개뿐이라 보내지 않았어요 "
+                               f"(쓴 비용 약 ${got.usd:.3f}) — 다시 만들어 주세요" + (f" [{why}]" if why else ""))
+        skipped = [Skipped(source=f"워드마스터 {span}", vtype=W.LABEL.get(next((k for k, p in W.PREFIX.items()
+                                                                              if key.startswith(p)), "blank"), "어휘"),
+                           reason=why[:300]) for key, why in got.failed]
+        qset = QuestionSet(name=title, seed=seed, questions=got.questions, skipped=skipped)
+        made = builder.finish_set(qset, data, title, db.today_kst())
+        aid, _ = service.create_assignment(c, "homework", title, made["qset"], None, aliases, due, True)
+        if notify_on and app.config.get("PUSH_READY"):
+            notify.dispatch(app, notify.plan_new(c, aid, sids), aid)
+        progress(f"{len(got.questions)}문항을 {', '.join(aliases)}에게 보냈어요 · 선지 중 DAY 단어 "
+                 f"{round(got.pool_share * 100)}% · 약 ${got.usd:.3f}|{aid}")
+        return None
+
+    jobs.start(_paths(), jid, work, inline=_inline())
+    return redirect(url_for("studio.job_page", jid=jid))
+
+
 @bp.post("/s/<sid>/vocab")
 @teacher_required
 def student_vocab_plan(sid: str):
@@ -2524,7 +2643,7 @@ def jobs_page():
 JOB_LABELS = {"lesson": "수업 페이지", "batch-lesson": "수업 페이지(단원)", "print": "PDF",
               "import": "모의고사 가져오기", "textbook": "단원 (교과서 · 모의고사)", "textbook-author": "교과서 → 지문",
               "vocab": "단어", "classify": "기출 경향", "trends-passages": "기출 경향 분류",
-              "trends-paper": "내신 시험지 분류", "craft": "유형 × 난이도 변형"}
+              "trends-paper": "내신 시험지 분류", "craft": "유형 × 난이도 변형", "wordtest": "단어 시험"}
 
 
 @bp.post("/jobs/<jid>/cancel")
